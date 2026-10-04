@@ -55,7 +55,7 @@ flowchart LR
 
 원칙:
 
-- DB는 서비스별로 분리 (최소 스키마 분리). 다른 서비스 테이블 직접 조인 금지
+- DB는 서비스별로 분리: Postgres 인스턴스 1개 안에 서비스별 데이터베이스(`auth`, `place`, `rc`). 다른 서비스 DB 직접 조회/조인 금지. 인스턴스 분리는 접속 URL 변경만으로 가능하게 유지
 - JWT는 게이트웨이에서 검증, 내부 서비스는 헤더(`X-User-Id`)로 유저 식별
 - 쿠버네티스 배포 기준이라 Eureka, Config Server는 쓰지 않음
 - 서비스는 4개가 상한. 더 쪼개지 않음 (recommend의 api/worker는 같은 코드베이스의 실행 단위 2개)
@@ -120,7 +120,7 @@ seoul_restaurant_recsys/
 ├── contracts/                         # OpenAPI, 이벤트 스키마
 ├── gateway/                           # Kong 선언형 설정
 ├── infra/
-│   └── postgres/init.sql              # PostGIS 확장, 서비스별 스키마/롤
+│   └── postgres/init.sql              # 서비스별 DB 생성(auth, place, rc), PostGIS 확장
 ├── seoul_restaurant_recsys_auth/      # auth: FastAPI (app/)
 ├── seoul_restaurant_recsys_place/     # place: Kotlin + Spring Boot (Gradle)
 ├── seoul_restaurant_recsys_rc/        # recommend: FastAPI (app/, api·worker·batch)
@@ -139,7 +139,9 @@ seoul_restaurant_recsys/
 
 ### 음식점 (실데이터)
 
-- 공공데이터: 소상공인 상가(상권)정보의 서울 음식점 업종
+- **확정**: 소상공인 상가(상권)정보 CSV(공공데이터포털)의 서울 음식점 업종. 경도/위도(WGS84)가 포함되어 좌표 변환이 필요 없음
+- VWorld는 배경지도 타일에만 사용 (음식점 데이터 소스로는 쓰지 않음)
+- 적재: raw 적재 → SQL로 `restaurant`에 변환(upsert). 테이블 설계는 [db-design.md](db-design.md) 참고
 - 대안: 서울시 음식점 인허가 데이터 (폐업 필터링, TM 좌표 변환 필요)
 - 저장: `geometry(Point, 4326)` + GiST 인덱스, 거리 계산은 미터 단위 좌표계로 변환
 
