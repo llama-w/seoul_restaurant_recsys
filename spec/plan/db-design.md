@@ -1,0 +1,108 @@
+# DB 설계
+
+기획서 4~7절을 구현 가능한 스키마로 풀어 쓴 문서. 마이그레이션 도구는 미정이므로 DDL이 아니라 테이블 정의로만 적는다.
+
+## 원칙
+- PostgreSQL 17 + PostGIS 한 인스턴스, 서비스별 스키마 분리 (`auth`, `place`, `recommend`, 선택 `sim`)
+- 스키마 간 FK 금지. 다른 서비스의 ID(`user_id`, `restaurant_id`)는 값으로만 보관
+- ID는 `bigint identity`, 시간은 `timestamptz`(UTC), 이름은 `snake_case`
+- 음식점 원본에 의존하지 않는다 (소스 독립): `source`, `source_id`, `raw_category`로 출처를 남기고, 업종 매핑은 적재 단계에서 처리
+
+## place
+
+### category (업종 대분류, 고정 약 10개)
+| 컬럼 | 타입 | 비고 |
+|---|---|---|
+| code | varchar PK | `KOREAN`, `CHINESE`, `CAFE`, `PUB` 등 |
+| name | varchar NOT NULL | 한식, 중식 등 |
+
+### restaurant (기준 데이터, 거의 변하지 않음)
+| 컬럼 | 타입 | 비고 |
+|---|---|---|
+| id | bigint PK | |
+| source, source_id | varchar NOT NULL | `(source, source_id)` UNIQUE |
+| name | varchar NOT NULL | |
+| category_code | varchar FK → category | 적재 때 매핑한 대분류 |
+| raw_category | varchar | 원본 업종 코드. 매핑 검증용 |
+| road_address, jibun_address | varchar | |
+| geom | geometry(Point, 4326) NOT NULL | 경도, 위도 순서 |
+| is_active | boolean NOT NULL | 폐업이면 false |
+| created_at, updated_at | timestamptz | |
+
+인덱스: `geom` GiST, `(category_code)`
+
+### restaurant_stat (파생 통계, review에서 재계산 가능)
+| 컬럼 | 타입 | 비고 |
+|---|---|---|
+| restaurant_id | bigint PK, FK → restaurant | |
+| review_count | int NOT NULL | 인기순 폴백 기준 |
+| rating_avg | numeric(3,2) | |
+| updated_at | timestamptz | |
+
+인덱스: `(review_count desc)`
+분리 이유: 리뷰마다 갱신되는 값을 좌표가 든 넓은 행과 분리해 갱신 비용을 줄이고, 깨져도 재집계로 복구한다.
+
+### review
+| 컬럼 | 타입 | 비고 |
+|---|---|---|
+| id | bigint PK | |
+| restaurant_id | bigint FK → restaurant | |
+| user_id | bigint NOT NULL | FK 없음 (auth 소유) |
+| rating | smallint NOT NULL | CHECK 1~5 |
+| content | text NULL | |
+| created_at | timestamptz | |
+
+제약: `(user_id, restaurant_id)` UNIQUE (유저당 음식점당 리뷰 1개)
+인덱스: `(restaurant_id)`, `(user_id, created_at)`
+
+### 핵심 쿼리
+- bbox 조회: `WHERE geom && ST_MakeEnvelope(minLng, minLat, maxLng, maxLat, 4326) AND is_active`
+- 인기순: bbox 후보를 `restaurant_stat`과 `id`로 조인해 `review_count desc`
+
+## auth
+### users
+`id`, `email` UNIQUE, `password_hash` NULL 허용, `is_synthetic` boolean, `created_at`
+- 합성 유저도 여기에 넣는다 (`password_hash = NULL`, `is_synthetic = true`). 실제/합성 유저가 하나의 ID 공간을 쓰므로 충돌이 없다.
+
+### refresh_token
+`id`, `user_id` FK → users, `token_hash`, `expires_at`, `revoked_at`
+
+## recommend
+### interaction (이벤트 저장소, 학습 입력)
+| 컬럼 | 타입 | 비고 |
+|---|---|---|
+| id | bigint PK | |
+| user_id, restaurant_id | bigint NOT NULL | FK 없음 |
+| event_type | varchar NOT NULL | `REVIEW`, `VISIT`, `CLICK` |
+| rating | smallint NULL | 리뷰일 때만 |
+| occurred_at | timestamptz NOT NULL | |
+
+인덱스: `(user_id, occurred_at)`, `(occurred_at)` (시간순 80/20 분할용)
+- place의 `review`와 별개: `review`는 place의 도메인 데이터, `interaction`은 recommend가 이벤트로 받아 쌓는 학습용 사본.
+
+### model_run
+`id`, `trained_at`, `params` jsonb, `metrics` jsonb (precision@10, recall@10, NDCG@10 등 포트폴리오 수치 기록)
+- 유저/음식점 벡터는 DB가 아니라 Redis에 저장한다.
+
+## sim (선택, 2일차 합성 데이터 생성기와 함께 확정)
+### persona
+`user_id`, 업종 선호 벡터, 가격대, 집/직장 좌표, 거리 민감도
+- 평가 항목 "복원한 취향과 심어둔 취향의 일치도"의 정답지. 서비스 스키마와 분리한다.
+- 도입 시 `infra/postgres/init.sql`에 `sim` 스키마를 추가한다.
+
+## 의도적으로 뺀 것
+- 가격대, 영업시간: 원본(VWorld)에 있는지 불확실. 필요해지면 추가
+- `interaction` 파티셔닝: 100만 유저 부하 테스트 때 판단
+- 타일 캐시: Redis에서 처리
+
+## 결정 사항
+| 결정 | 이유 | 버린 대안 |
+|---|---|---|
+| 소스 독립 스키마 | 원본이 VWorld에서 소상공인 등으로 바뀌어도 스키마 유지 | VWorld 컬럼 그대로 테이블화 |
+| `restaurant_stat` 분리 | 갱신이 잦은 값과 기준 데이터 분리, 재집계로 복구 가능, 나중에 분리하는 비용이 더 큼 | `restaurant`에 비정규화 컬럼 |
+| 합성 유저를 `auth.users`에 저장 | ID 공간 통일 | 합성 유저를 별도 ID 범위로 관리 |
+| `review`와 `interaction` 분리 | 서비스 소유권(place vs recommend) 분리 | 하나의 테이블 공유 |
+
+## 미정
+- 마이그레이션 도구: place(Flyway/Liquibase), auth/recommend(Alembic 예정)
+- VWorld 장소분류코드 → `category` 매핑 (샘플 데이터 확인 후 적재 스펙에서 확정)
