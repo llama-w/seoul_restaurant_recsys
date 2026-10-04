@@ -45,7 +45,7 @@ cd seoul_restaurant_recsys_place && ./gradlew build                  # place (Do
 ```
 spec/{plan, convention, features}   기획서, 규약, 기능 스펙
 contracts/                          OpenAPI, 이벤트 스키마
-infra/postgres/init.sql             PostGIS 확장, 서비스별 스키마
+infra/postgres/init.sql             서비스별 DB(auth, place, rc) 생성, PostGIS 확장
 data/                               음식점 적재, 합성 데이터 생성기
 loadtest/                           k6
 docker-compose.dev.yml

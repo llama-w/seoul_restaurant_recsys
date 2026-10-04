@@ -1,14 +1,16 @@
 # DB 설계
 
-기획서 4~7절을 구현 가능한 스키마로 풀어 쓴 문서. 마이그레이션 도구는 미정이므로 DDL이 아니라 테이블 정의로만 적는다.
+기획서 4~7절을 구현 가능한 테이블 정의로 풀어 쓴 문서. DDL은 마이그레이션 파일(Flyway, Alembic)에서 작성한다.
 
 ## 원칙
-- PostgreSQL 17 + PostGIS 한 인스턴스, 서비스별 스키마 분리 (`auth`, `place`, `recommend`, 선택 `sim`)
-- 스키마 간 FK 금지. 다른 서비스의 ID(`user_id`, `restaurant_id`)는 값으로만 보관
+- PostgreSQL 17 인스턴스 1개, 서비스별 데이터베이스 분리: `auth`, `place`, `rc` (개발용 계정은 `postgres/postgres` 공통)
+- DB가 다르므로 조인과 FK가 구조적으로 불가능. 다른 서비스의 ID(`user_id`, `restaurant_id`)는 값으로만 보관
+- PostGIS 확장은 `place` DB에만 설치
+- 인스턴스 분리가 필요해지면 각 서비스의 접속 URL만 바꾼다 (서비스는 자기 DB URL만 안다)
 - ID는 `bigint identity`, 시간은 `timestamptz`(UTC), 이름은 `snake_case`
 - 음식점 원본에 의존하지 않는다 (소스 독립): `source`, `source_id`, `raw_category`로 출처를 남기고, 업종 매핑은 적재 단계에서 처리
 
-## place
+## place (DB: `place`)
 
 ### category (업종 대분류, 고정 약 10개)
 | 컬럼 | 타입 | 비고 |
@@ -59,7 +61,7 @@
 - bbox 조회: `WHERE geom && ST_MakeEnvelope(minLng, minLat, maxLng, maxLat, 4326) AND is_active`
 - 인기순: bbox 후보를 `restaurant_stat`과 `id`로 조인해 `review_count desc`
 
-## auth
+## auth (DB: `auth`)
 ### users
 `id`, `email` UNIQUE, `password_hash` NULL 허용, `is_synthetic` boolean, `created_at`
 - 합성 유저도 여기에 넣는다 (`password_hash = NULL`, `is_synthetic = true`). 실제/합성 유저가 하나의 ID 공간을 쓰므로 충돌이 없다.
@@ -67,7 +69,7 @@
 ### refresh_token
 `id`, `user_id` FK → users, `token_hash`, `expires_at`, `revoked_at`
 
-## recommend
+## recommend (DB: `rc`)
 ### interaction (이벤트 저장소, 학습 입력)
 | 컬럼 | 타입 | 비고 |
 |---|---|---|
@@ -84,11 +86,11 @@
 `id`, `trained_at`, `params` jsonb, `metrics` jsonb (precision@10, recall@10, NDCG@10 등 포트폴리오 수치 기록)
 - 유저/음식점 벡터는 DB가 아니라 Redis에 저장한다.
 
-## sim (선택, 2일차 합성 데이터 생성기와 함께 확정)
+## sim (선택, `rc` DB의 `sim` 스키마, 2일차 합성 데이터 생성기와 함께 확정)
 ### persona
 `user_id`, 업종 선호 벡터, 가격대, 집/직장 좌표, 거리 민감도
-- 평가 항목 "복원한 취향과 심어둔 취향의 일치도"의 정답지. 서비스 스키마와 분리한다.
-- 도입 시 `infra/postgres/init.sql`에 `sim` 스키마를 추가한다.
+- 평가 항목 "복원한 취향과 심어둔 취향의 일치도"의 정답지. 서비스 테이블(`public`)과 분리하려고 별도 스키마에 둔다.
+- `rc`는 분석/평가 성격이라 `interaction`, `model_run`, `sim.persona`가 같은 DB에 모인다.
 
 ## 의도적으로 뺀 것
 - 가격대, 영업시간: 원본(VWorld)에 있는지 불확실. 필요해지면 추가

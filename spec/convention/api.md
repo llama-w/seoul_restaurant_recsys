@@ -35,7 +35,7 @@ JSON 한 줄. 필수 필드: `timestamp`(UTC ISO 8601), `level`, `service`, `req
 - 스키마 변경은 하위 호환을 지킨다 (필드 추가만, 삭제/타입 변경 금지)
 
 ## DB
-- 서비스별 스키마 분리 (`auth`, `place`, `recommend`)
+- 서비스별 데이터베이스 분리 (`auth`, `place`, `rc`). 한 Postgres 인스턴스를 공유하되 다른 서비스 DB는 접근하지 않는다
 - 마이그레이션: auth/recommend는 Alembic, place는 Flyway(`src/main/resources/db/migration/V<번호>__<설명>.sql`)
 - 테이블/컬럼은 `snake_case`, 시간은 `timestamptz` UTC
 
