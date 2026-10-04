@@ -2,7 +2,7 @@
 
 - 서비스: auth (`seoul_restaurant_recsys_auth`)
 - 관련 일차: 1일차 마무리 (기획서에서는 5일차였으나 앞당김. 2일차 합성 유저가 `auth.users`를 쓰므로 DB 스키마가 먼저 필요하고, 5일차에는 gateway의 JWT 검증 연동만 남긴다)
-- 상태: 초안 (승인 대기)
+- 상태: 승인됨
 
 ## 목적
 이메일/비밀번호로 가입하고 로그인해 JWT(RS256) 액세스 토큰과 리프레시 토큰을 발급한다. 이후 gateway(Kong)가 공개키로 토큰을 검증하고 `X-User-Id`를 내부 서비스에 전달한다.
@@ -14,7 +14,7 @@
 - 액세스 토큰: RS256 JWT, 수명 15분, 클레임 `sub`(유저 id), `iat`, `exp`, `iss`(`tastile-auth`)
 - 리프레시 토큰: 추측 불가능한 랜덤 문자열(32바이트, URL-safe). DB에는 SHA-256 해시만 저장하고 수명은 14일
 - 합성 유저(`password_hash IS NULL`)는 로그인할 수 없다
-- 개인키는 환경변수 `AUTH_JWT_PRIVATE_KEY_PATH`의 PEM 파일에서, 공개키는 `AUTH_JWT_PUBLIC_KEY_PATH`에서 읽는다. 개발용 키쌍은 스크립트로 생성하며 저장소에 커밋하지 않는다
+- 개인키는 환경변수 `AUTH_JWT_PRIVATE_KEY_PATH`의 PEM 파일에서 읽는다. auth는 개인키만 필요하고 공개키는 gateway가 사용한다. 개발용 키쌍은 스크립트(`scripts/generate_dev_keys.py`)로 `.keys/`에 생성하며 저장소에 커밋하지 않는다
 - 요청마다 `X-Request-Id`를 읽거나 생성해 응답 헤더와 오류 응답에 싣는다 ([api.md](../convention/api.md))
 - `GET /health/live`는 항상 200, `GET /health/ready`는 DB 연결이 되면 200, 아니면 503
 
@@ -98,5 +98,5 @@
 | auth를 1일차로 앞당김 | 2일차 합성 유저가 `auth.users`를 쓰므로 스키마와 마이그레이션이 먼저 필요. 5일차는 gateway 연동에 집중 | 기획서대로 5일차 |
 
 ## 열린 질문
-- 비밀번호 정책을 길이(8~128자)만으로 둘지, 영문/숫자 조합을 요구할지 (제안: 길이만, 최근 권고와 구현 단순성)
-- `iss` 값을 `tastile-auth`로 둘지 (gateway 설정과 맞춰야 함)
+- (결정됨) 비밀번호 정책은 길이(8~128자)만 검사한다
+- (결정됨) `iss`는 `tastile-auth`로 한다 (gateway 설정을 맞춘다)
