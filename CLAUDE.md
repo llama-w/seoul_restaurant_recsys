@@ -18,8 +18,9 @@
 5. **헥사고날** (`spec/convention/architecture.md`): domain은 프레임워크를 import하지 않고, adapter끼리 직접 호출하지 않는다.
 6. **Git Flow + Conventional Commits** (`spec/convention/git.md`): `main`, `develop`에 직접 커밋하지 않는다. 브랜치는 `feature/<서비스>-<내용>`.
 7. 서비스 간 계약은 `contracts/`(OpenAPI yml)가 기준이다. 계약을 먼저 바꾸고 양쪽을 맞춘다.
-8. 비밀값은 커밋하지 않는다 (`.env.*`, `.env.example`만 추적).
-9. 요청받지 않은 기능, 추상화, 빈 계층 클래스를 만들지 않는다. 아직 미정인 것(Kafka, DB 마이그레이션 도구)은 기획서의 결정 시점까지 구현하지 않는다.
+8. 영속성: 기본은 ORM, PostGIS/집계/대량 처리처럼 쿼리가 핵심인 곳은 SQL 직접 (`spec/convention/persistence.md`). 선택은 항상 port 뒤에 숨긴다.
+9. 비밀값은 커밋하지 않는다 (`.env.*`, `.env.example`만 추적).
+10. 요청받지 않은 기능, 추상화, 빈 계층 클래스를 만들지 않는다. 아직 미정인 것(Kafka, DB 마이그레이션 도구)은 기획서의 결정 시점까지 구현하지 않는다.
 
 ## 명령
 ```bash
