@@ -3,31 +3,61 @@ package com.example.seoul_restaurant_recsys_place.adapter.`in`.web
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.InvalidLimitException
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.UnknownCategoryException
 import com.example.seoul_restaurant_recsys_place.domain.InvalidBoundingBoxException
-import jakarta.servlet.http.HttpServletRequest
+import org.slf4j.LoggerFactory
+import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
+import org.springframework.http.HttpStatusCode
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
+import org.springframework.web.context.request.WebRequest
+import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler
 
-data class ErrorResponse(val code: String, val message: String, val requestId: String?)
-
+/**
+ * 전역 예외 핸들러. 모든 오류를 공통 래퍼(`{code, result: {errorCode, message}}`)로 바꾸고
+ * 예상하지 못한 예외의 내부 정보는 응답에 싣지 않고 로그에만 남긴다.
+ * Spring MVC가 던지는 표준 예외(404, 405, 잘못된 요청 등)는 부모 클래스를 거쳐 handleExceptionInternal로 모인다.
+ */
 @RestControllerAdvice
-class ApiExceptionHandler {
+class ApiExceptionHandler : ResponseEntityExceptionHandler() {
+
+    private val log = LoggerFactory.getLogger(javaClass)
 
     @ExceptionHandler(InvalidBoundingBoxException::class)
-    fun invalidBbox(e: InvalidBoundingBoxException, request: HttpServletRequest) =
-        badRequest("PLACE_INVALID_BBOX", e.message, request)
+    fun invalidBbox(e: InvalidBoundingBoxException) = error(HttpStatus.BAD_REQUEST, "PLACE_INVALID_BBOX", e.message)
 
     @ExceptionHandler(InvalidLimitException::class)
-    fun invalidLimit(e: InvalidLimitException, request: HttpServletRequest) =
-        badRequest("PLACE_INVALID_LIMIT", e.message, request)
+    fun invalidLimit(e: InvalidLimitException) = error(HttpStatus.BAD_REQUEST, "PLACE_INVALID_LIMIT", e.message)
 
     @ExceptionHandler(UnknownCategoryException::class)
-    fun unknownCategory(e: UnknownCategoryException, request: HttpServletRequest) =
-        badRequest("PLACE_INVALID_CATEGORY", e.message, request)
+    fun unknownCategory(e: UnknownCategoryException) = error(HttpStatus.BAD_REQUEST, "PLACE_INVALID_CATEGORY", e.message)
 
-    private fun badRequest(code: String, message: String?, request: HttpServletRequest) =
-        ResponseEntity.status(HttpStatus.BAD_REQUEST).body(
-            ErrorResponse(code, message ?: code, request.getAttribute(RequestIdFilter.ATTRIBUTE) as String?)
-        )
+    @ExceptionHandler(Exception::class)
+    fun unexpected(e: Exception): ResponseEntity<Any> {
+        log.error("unexpected error", e)
+        return error(HttpStatus.INTERNAL_SERVER_ERROR, "PLACE_INTERNAL_ERROR", "서버 내부 오류가 발생했습니다.")
+    }
+
+    override fun handleExceptionInternal(
+        ex: Exception,
+        body: Any?,
+        headers: HttpHeaders,
+        statusCode: HttpStatusCode,
+        request: WebRequest,
+    ): ResponseEntity<Any>? {
+        val (errorCode, message) = when (statusCode.value()) {
+            404 -> "PLACE_NOT_FOUND" to "요청한 경로를 찾을 수 없습니다."
+            405 -> "PLACE_METHOD_NOT_ALLOWED" to "허용되지 않는 메서드입니다."
+            415 -> "PLACE_UNSUPPORTED_MEDIA_TYPE" to "지원하지 않는 미디어 타입입니다."
+            in 400..499 -> "PLACE_BAD_REQUEST" to "요청 형식이 올바르지 않습니다."
+            else -> {
+                log.error("unexpected framework error", ex)
+                "PLACE_INTERNAL_ERROR" to "서버 내부 오류가 발생했습니다."
+            }
+        }
+        return ResponseEntity.status(statusCode).headers(headers).body(ApiResponse(statusCode.value(), ErrorResult(errorCode, message)))
+    }
+
+    private fun error(status: HttpStatus, errorCode: String, message: String?): ResponseEntity<Any> =
+        ResponseEntity.status(status).body(ApiResponse(status.value(), ErrorResult(errorCode, message ?: errorCode)))
 }
