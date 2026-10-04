@@ -19,6 +19,33 @@ services:
     ports:
       - "6379:6379"
 
+  auth:
+    build: ./seoul_restaurant_recsys_auth
+    profiles: ["app"]
+    environment:
+      AUTH_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/auth
+      AUTH_JWT_PRIVATE_KEY_PATH: /app/.keys/private.pem
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./seoul_restaurant_recsys_auth/.keys:/app/.keys:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  place:
+    build: ./seoul_restaurant_recsys_place
+    profiles: ["app"]
+    environment:
+      PLACE_DB_URL: jdbc:postgresql://postgres:5432/place
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   kafka:
     image: apache/kafka:3.9.0
     profiles: ["kafka"]
