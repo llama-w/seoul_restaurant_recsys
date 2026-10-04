@@ -1,0 +1,99 @@
+from collections.abc import AsyncIterator, Awaitable, Callable
+from datetime import timedelta
+from typing import Annotated
+
+from fastapi import Depends, Request
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.adapter.outbound.persistence.refresh_token_repository import (
+    SqlRefreshTokenRepository,
+)
+from app.adapter.outbound.persistence.user_repository import SqlUserRepository
+from app.adapter.outbound.security.jwt_issuer import JwtTokenIssuer
+from app.adapter.outbound.system_clock import SystemClock
+from app.application.port_in.auth import LoginUseCase, RefreshUseCase, SignupUseCase
+from app.application.service.login import LoginService
+from app.application.service.refresh import RefreshService
+from app.application.service.signup import SignupService
+from app.core.config import Settings
+
+
+def get_settings(request: Request) -> Settings:
+    return request.app.state.settings
+
+
+async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
+    """요청당 하나의 트랜잭션. 정상 종료하면 커밋하고 예외가 나면 롤백한다."""
+    async with request.app.state.session_factory() as session:
+        try:
+            yield session
+            await session.commit()
+        except BaseException:
+            await session.rollback()
+            raise
+
+
+SessionDep = Annotated[AsyncSession, Depends(get_session)]
+SettingsDep = Annotated[Settings, Depends(get_settings)]
+
+
+def get_token_issuer(request: Request) -> JwtTokenIssuer:
+    state = request.app.state
+    if getattr(state, "token_issuer", None) is None:  # 키 파일은 처음 필요할 때 읽는다
+        settings: Settings = state.settings
+        state.token_issuer = JwtTokenIssuer(
+            settings.jwt_private_key_path.read_text(),
+            settings.jwt_issuer,
+            settings.access_token_ttl_seconds,
+            SystemClock(),
+        )
+    return state.token_issuer
+
+
+IssuerDep = Annotated[JwtTokenIssuer, Depends(get_token_issuer)]
+
+
+def get_signup_use_case(request: Request, session: SessionDep) -> SignupUseCase:
+    return SignupService(SqlUserRepository(session), request.app.state.hasher)
+
+
+def get_login_use_case(
+    request: Request,
+    session: SessionDep,
+    issuer: IssuerDep,
+    settings: SettingsDep,
+) -> LoginUseCase:
+    return LoginService(
+        SqlUserRepository(session),
+        SqlRefreshTokenRepository(session),
+        request.app.state.hasher,
+        issuer,
+        SystemClock(),
+        timedelta(days=settings.refresh_token_ttl_days),
+    )
+
+
+def get_refresh_use_case(
+    session: SessionDep,
+    issuer: IssuerDep,
+    settings: SettingsDep,
+) -> RefreshUseCase:
+    return RefreshService(
+        SqlRefreshTokenRepository(session),
+        issuer,
+        SystemClock(),
+        timedelta(days=settings.refresh_token_ttl_days),
+    )
+
+
+def get_readiness_probe(request: Request) -> Callable[[], Awaitable[bool]]:
+    async def probe() -> bool:
+        try:
+            async with request.app.state.engine.connect() as connection:
+                await connection.execute(text("SELECT 1"))
+            return True
+        except Exception:  # noqa: BLE001 - 어떤 실패든 준비되지 않은 상태로 본다
+            return False
+
+    return probe

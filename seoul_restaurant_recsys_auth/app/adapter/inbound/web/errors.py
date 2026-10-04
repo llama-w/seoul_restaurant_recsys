@@ -1,0 +1,82 @@
+import logging
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from app.adapter.inbound.web.request_id import HEADER, request_id_of
+from app.adapter.inbound.web.schemas import ErrorResponse
+from app.application.errors import (
+    EmailTakenError,
+    InvalidCredentialsError,
+    InvalidRefreshTokenError,
+)
+from app.domain.errors import InvalidEmailError, InvalidPasswordError
+
+logger = logging.getLogger(__name__)
+
+# 예외 타입 → (HTTP 상태, 오류 코드, 메시지). 메시지가 None이면 예외 메시지를 그대로 쓴다
+DOMAIN_ERRORS = {
+    InvalidEmailError: (400, "AUTH_INVALID_EMAIL", None),
+    InvalidPasswordError: (400, "AUTH_INVALID_PASSWORD", None),
+    EmailTakenError: (409, "AUTH_EMAIL_TAKEN", "이미 가입된 이메일입니다."),
+    InvalidCredentialsError: (
+        401,
+        "AUTH_INVALID_CREDENTIALS",
+        "이메일 또는 비밀번호가 올바르지 않습니다.",
+    ),
+    InvalidRefreshTokenError: (
+        401,
+        "AUTH_INVALID_REFRESH_TOKEN",
+        "리프레시 토큰이 유효하지 않습니다.",
+    ),
+}
+
+HTTP_ERRORS = {
+    404: ("AUTH_NOT_FOUND", "요청한 경로를 찾을 수 없습니다."),
+    405: ("AUTH_METHOD_NOT_ALLOWED", "허용되지 않는 메서드입니다."),
+}
+
+
+def error_response(
+    request: Request, status: int, code: str, message: str
+) -> JSONResponse:
+    request_id = request_id_of(request)
+    body = ErrorResponse(code=code, message=message, requestId=request_id)
+    # 최상위(ServerErrorMiddleware)에서 만든 응답은 미들웨어를 거치지 않으므로 헤더를 직접 싣는다
+    return JSONResponse(
+        body.model_dump(), status_code=status, headers={HEADER: request_id}
+    )
+
+
+def register_error_handlers(app: FastAPI) -> None:
+    def domain_handler(request: Request, error: Exception) -> JSONResponse:
+        status, code, message = DOMAIN_ERRORS[type(error)]
+        return error_response(request, status, code, message or str(error))
+
+    for error_type in DOMAIN_ERRORS:
+        app.add_exception_handler(error_type, domain_handler)
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_handler(request: Request, error: RequestValidationError):
+        return error_response(
+            request, 400, "AUTH_INVALID_REQUEST", "요청 형식이 올바르지 않습니다."
+        )
+
+    @app.exception_handler(StarletteHTTPException)
+    async def http_handler(request: Request, error: StarletteHTTPException):
+        code, message = HTTP_ERRORS.get(
+            error.status_code, ("AUTH_HTTP_ERROR", "요청을 처리할 수 없습니다.")
+        )
+        return error_response(request, error.status_code, code, message)
+
+    @app.exception_handler(Exception)
+    async def unexpected_handler(request: Request, error: Exception):
+        # 원인은 로그에만 남기고 응답에는 내부 정보를 싣지 않는다
+        logger.exception(
+            "unexpected error requestId=%s", request_id_of(request), exc_info=error
+        )
+        return error_response(
+            request, 500, "AUTH_INTERNAL_ERROR", "서버 내부 오류가 발생했습니다."
+        )

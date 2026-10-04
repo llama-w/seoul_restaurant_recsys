@@ -49,6 +49,15 @@
 
 형식이 잘못된 요청 본문(필드 누락 등)은 `400 AUTH_INVALID_REQUEST`.
 
+### 공통 오류 처리 (전역 핸들러)
+모든 오류는 `{code, message, requestId}` 형식으로 응답한다. 위 코드 외에 다음을 추가한다.
+
+| 상태 | code | 조건 |
+|---|---|---|
+| 404 | `AUTH_NOT_FOUND` | 없는 경로 |
+| 405 | `AUTH_METHOD_NOT_ALLOWED` | 허용되지 않는 메서드 |
+| 500 | `AUTH_INTERNAL_ERROR` | 예상하지 못한 예외. 원인은 `requestId`와 함께 서버 로그에만 남기고 응답에는 내부 메시지/스택트레이스를 싣지 않는다 |
+
 ## 인수 조건
 - [ ] Given 유효한 이메일/비밀번호 When 가입하면 Then `201`과 `id`, `email`이 반환되고 비밀번호는 argon2 해시로만 저장된다
 - [ ] Given 대문자가 섞인 이메일 When 가입하면 Then 소문자로 정규화되어 저장된다
@@ -63,6 +72,8 @@
 - [ ] Given 만료된 리프레시 토큰 When 갱신하면 Then `401 AUTH_INVALID_REFRESH_TOKEN`
 - [ ] Given DB에 저장된 리프레시 토큰 Then 원문이 아니라 해시만 저장되어 있다
 - [ ] Given 요청 본문이 잘못됨 When 호출하면 Then `400 AUTH_INVALID_REQUEST`
+- [ ] Given 예상하지 못한 예외 When 요청하면 Then `500 AUTH_INTERNAL_ERROR`이고 응답에 내부 정보가 없다
+- [ ] Given 없는 경로나 허용되지 않는 메서드 When 요청하면 Then 404/405가 공통 오류 형식으로 응답된다
 - [ ] Given `X-Request-Id` 헤더 When 오류가 나면 Then 응답의 `requestId`와 응답 헤더가 같다 (없으면 생성)
 - [ ] Given DB가 정상/비정상일 때 When `/health/ready`를 호출하면 Then 각각 200/503이다. `/health/live`는 항상 200
 
