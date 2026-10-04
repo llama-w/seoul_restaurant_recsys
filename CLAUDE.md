@@ -25,7 +25,7 @@
 ## 명령
 ```bash
 # 인프라 (PostgreSQL+PostGIS, Redis)
-docker compose -f docker-compose.dev.yml --env-file .env.dev up -d
+docker compose --env-file .env.dev up -d
 
 # Python 서비스 (서비스 폴더에서)
 uv sync

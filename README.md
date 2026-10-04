@@ -109,7 +109,7 @@ flowchart LR
 
 ```bash
 cp .env.example .env.dev
-docker compose -f docker-compose.dev.yml --env-file .env.dev up -d   # PostgreSQL(PostGIS), Redis
+docker compose --env-file .env.dev up -d   # PostgreSQL(PostGIS), Redis
 
 cd seoul_restaurant_recsys_auth && uv sync && uv run pytest          # auth
 cd seoul_restaurant_recsys_rc && uv sync && uv run pytest            # recommend
@@ -123,5 +123,5 @@ contracts/                          OpenAPI, 이벤트 스키마
 infra/postgres/init.sql             서비스별 DB(auth, place, rc) 생성, PostGIS 확장
 data/                               음식점 적재, 합성 데이터 생성기
 loadtest/                           k6
-docker-compose.dev.yml
+docker-compose.yml
 ```
