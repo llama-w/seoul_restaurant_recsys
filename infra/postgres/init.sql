@@ -1,6 +1,8 @@
-CREATE EXTENSION IF NOT EXISTS postgis;
+-- 서비스별 데이터베이스. 다른 서비스 DB는 조회하지 않는다.
+-- (개발용 계정 postgres/postgres 공통. 운영에서는 서비스별 롤로 분리한다)
+CREATE DATABASE auth;
+CREATE DATABASE place;
+CREATE DATABASE rc;
 
--- 서비스별 스키마 분리. 다른 서비스 스키마의 테이블은 조인하지 않는다.
-CREATE SCHEMA IF NOT EXISTS auth;
-CREATE SCHEMA IF NOT EXISTS place;
-CREATE SCHEMA IF NOT EXISTS recommend;
+\connect place
+CREATE EXTENSION IF NOT EXISTS postgis;
