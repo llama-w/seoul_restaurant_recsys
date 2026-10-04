@@ -32,6 +32,10 @@ async def login(client, email="user@example.com", password="password123"):
     )
 
 
+async def refresh(client, token):
+    return await client.post("/api/v1/auth/refresh", json={"refreshToken": token})
+
+
 async def test_signup_login_refresh_flow(client, engine, jwt_keys):
     _, public_pem = jwt_keys
 
@@ -39,8 +43,11 @@ async def test_signup_login_refresh_flow(client, engine, jwt_keys):
     logged_in = await login(client)
 
     assert created.status_code == 201
-    assert created.json() == {"id": 1, "email": "user@example.com"}
-    pair = logged_in.json()
+    assert created.json() == {
+        "code": 201,
+        "result": {"id": 1, "email": "user@example.com"},
+    }
+    pair = logged_in.json()["result"]
     claims = jwt.decode(
         pair["accessToken"],
         public_pem,
@@ -64,23 +71,15 @@ async def test_signup_login_refresh_flow(client, engine, jwt_keys):
     assert stored != [pair["refreshToken"]] and len(stored[0]) == 64
     assert password_hash.startswith("$argon2")
 
-    refreshed = await client.post(
-        "/api/v1/auth/refresh", json={"refreshToken": pair["refreshToken"]}
-    )
+    refreshed = await refresh(client, pair["refreshToken"])
     assert refreshed.status_code == 200
-    assert refreshed.json()["refreshToken"] != pair["refreshToken"]
+    new_token = refreshed.json()["result"]["refreshToken"]
+    assert new_token != pair["refreshToken"]
 
-    reused = await client.post(
-        "/api/v1/auth/refresh", json={"refreshToken": pair["refreshToken"]}
-    )
-    assert (reused.status_code, reused.json()["code"]) == (
-        401,
-        "AUTH_INVALID_REFRESH_TOKEN",
-    )
-    next_refresh = await client.post(
-        "/api/v1/auth/refresh", json={"refreshToken": refreshed.json()["refreshToken"]}
-    )
-    assert next_refresh.status_code == 200
+    reused = await refresh(client, pair["refreshToken"])
+    assert (reused.status_code, reused.json()["code"]) == (401, 401)
+    assert reused.json()["result"]["errorCode"] == "AUTH_INVALID_REFRESH_TOKEN"
+    assert (await refresh(client, new_token)).status_code == 200
 
 
 async def test_duplicate_signup_ignores_case(client):
@@ -88,7 +87,8 @@ async def test_duplicate_signup_ignores_case(client):
 
     response = await signup(client, "USER@example.com")
 
-    assert (response.status_code, response.json()["code"]) == (409, "AUTH_EMAIL_TAKEN")
+    assert (response.status_code, response.json()["code"]) == (409, 409)
+    assert response.json()["result"]["errorCode"] == "AUTH_EMAIL_TAKEN"
 
 
 async def test_login_failures_are_indistinguishable(client, engine):
@@ -100,16 +100,28 @@ async def test_login_failures_are_indistinguishable(client, engine):
             )
         )
 
-    wrong = await login(client, password="wrong-password")
-    unknown = await login(client, email="nobody@example.com")
-    synthetic = await login(client, email="s@x.co")
+    responses = [
+        await login(client, password="wrong-password"),
+        await login(client, email="nobody@example.com"),
+        await login(client, email="s@x.co"),
+    ]
 
     bodies = {
-        (r.status_code, r.json()["code"], r.json()["message"])
-        for r in (wrong, unknown, synthetic)
+        (
+            r.status_code,
+            r.json()["code"],
+            r.json()["result"]["errorCode"],
+            r.json()["result"]["message"],
+        )
+        for r in responses
     }
     assert bodies == {
-        (401, "AUTH_INVALID_CREDENTIALS", "이메일 또는 비밀번호가 올바르지 않습니다.")
+        (
+            401,
+            401,
+            "AUTH_INVALID_CREDENTIALS",
+            "이메일 또는 비밀번호가 올바르지 않습니다.",
+        )
     }
 
 

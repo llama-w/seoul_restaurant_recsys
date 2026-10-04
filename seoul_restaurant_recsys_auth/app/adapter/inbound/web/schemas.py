@@ -1,6 +1,18 @@
 from pydantic import BaseModel
 
 
+class ApiResponse[T](BaseModel):
+    """공통 응답 래퍼. code는 HTTP 상태코드와 같은 값이다."""
+
+    code: int
+    result: T
+
+
+class ErrorResult(BaseModel):
+    errorCode: str
+    message: str
+
+
 class SignupRequest(BaseModel):
     email: str
     password: str
@@ -25,9 +37,3 @@ class TokenResponse(BaseModel):
     refreshToken: str
     tokenType: str = "Bearer"
     expiresIn: int
-
-
-class ErrorResponse(BaseModel):
-    code: str
-    message: str
-    requestId: str
