@@ -16,13 +16,88 @@
 추천은 2단계입니다. place가 bbox로 후보를 검색하고(PostGIS), recommend가 유저 벡터와의 내적으로 재정렬합니다.
 신규 유저와 recommend 장애 시에는 인기순으로 폴백합니다.
 
+## 아키텍처 (목표 설계)
+
+> 아래 구조는 설계이며, 구현은 [일정](spec/plan/seoul-restaurant-recsys-plan.md#9-1주일-일정)에 따라 진행합니다. Kafka 도입 여부는 6일차에 결정합니다.
+
+```mermaid
+flowchart LR
+  C[지도 클라이언트<br/>VWorld 타일] --> GW[gateway: Kong]
+  GW --> AUTH[auth<br/>FastAPI]
+  GW --> PLACE[place<br/>Kotlin / Spring]
+  PLACE -->|후보 재정렬 요청| REC[recommend-api<br/>FastAPI]
+  PLACE -.->|리뷰/클릭 이벤트| EV{{이벤트 전달<br/>Kafka 또는 HTTP}}
+  EV -.-> W[recommend-worker]
+  AUTH --> DB1[(DB: auth)]
+  PLACE --> DB2[(DB: place<br/>PostGIS)]
+  W --> DB3[(DB: rc)]
+  W --> R[(Redis<br/>벡터 / 타일 캐시)]
+  REC --> R
+  B[학습 배치 ALS] --> R
+  DB3 --> B
+```
+
+- Postgres 인스턴스 하나에 서비스별 데이터베이스(`auth`, `place`, `rc`)를 분리하고, 다른 서비스 DB는 직접 조회하지 않습니다.
+- JWT는 게이트웨이에서 검증하고, 내부 서비스는 `X-User-Id` 헤더로 유저를 식별합니다.
+- 각 서비스는 헥사고날 구조로 도메인을 프레임워크와 분리합니다.
+
+```mermaid
+flowchart LR
+  subgraph IN[adapter / in]
+    WEB[REST 컨트롤러]
+    MSG[이벤트 소비자]
+  end
+  subgraph APP[application]
+    PIN[port in<br/>유스케이스]
+    SVC[service]
+    POUT[port out]
+  end
+  subgraph DOM[domain]
+    D[엔티티 / 값 객체 / 규칙]
+  end
+  subgraph OUT[adapter / out]
+    DB[(영속성<br/>JPA, SQLAlchemy)]
+    CLI[HTTP 클라이언트<br/>서킷 브레이커]
+    CACHE[(Redis)]
+  end
+  WEB --> PIN
+  MSG --> PIN
+  PIN --> SVC
+  SVC --> D
+  SVC --> POUT
+  POUT -.구현.-> DB
+  POUT -.구현.-> CLI
+  POUT -.구현.-> CACHE
+```
+
 ## 개발 방식
-- **스펙 주도(SDD)**: 기능마다 `spec/features/`에 스펙과 인수 조건을 먼저 작성
-- **테스트 주도(TDD)**: 인수 조건을 테스트로 바꾸고 구현
-- **헥사고날 아키텍처**: 도메인과 프레임워크/DB/외부 서비스를 분리
-- **Git Flow**, Conventional Commits
-- **API 계약**: OpenAPI yml 통일 (`contracts/`)
-- **AI 활용**: 스펙과 설계 결정은 직접 작성/검토하고, 구현은 AI와 TDD로 진행합니다. 규칙은 [CLAUDE.md](CLAUDE.md)에 있습니다.
+
+스펙 주도(SDD) + 테스트 주도(TDD)로 진행하고, AI(Claude Code)는 이 규칙 안에서 구현을 돕는 페어로 씁니다. "프롬프트로 한 번에 생성"이 아니라, **사람이 스펙과 설계를 결정하고 AI가 규칙에 맞춰 구현하는 방식**입니다.
+
+```mermaid
+flowchart LR
+  S[1. 스펙 작성<br/>spec/features] --> R[2. 설계 리뷰/승인<br/>사람이 결정]
+  R --> T[3. 인수 조건을 테스트로<br/>실패 확인 - TDD]
+  T --> I[4. 구현<br/>AI + 사람 리뷰]
+  I --> PR[5. PR + CI<br/>테스트, 린트]
+  PR --> M[6. develop 병합]
+  M -.스펙과 대조.-> S
+```
+
+| 영역 | 내용 |
+|---|---|
+| 스펙이 기준 | [기획서](spec/plan/seoul-restaurant-recsys-plan.md), [DB 설계](spec/plan/db-design.md), [규약](spec/convention/README.md), 기능 스펙(`spec/features/`)을 먼저 쓰고 구현. 스펙과 다르게 구현하려면 스펙을 먼저 고침 |
+| AI 작업 규칙 | [CLAUDE.md](CLAUDE.md)에 원칙(SDD, TDD, 헥사고날, Git Flow, 비밀값 금지, 요청받지 않은 기능 금지)을 명시해 AI가 매 세션 같은 규칙으로 일함 |
+| 사람의 역할 | 데이터 소스, DB 분리 수준, 마이그레이션 도구, API 문서화 방식 같은 **설계 결정**은 대안과 트레이드오프를 비교해 직접 승인. 결정 이유는 문서의 "결정 사항"에 기록 |
+| 품질 게이트 | PR마다 GitHub Actions가 테스트와 린트 실행 (`ci-place`, `ci-python`). Testcontainers로 실제 PostGIS에서 테스트 |
+| 협업 규약 | Git Flow(`main`/`develop`/`feature/*`), Conventional Commits, 모든 변경은 PR로 병합 |
+| 계약 우선 | 서비스 간 API는 OpenAPI yml(`contracts/`)을 기준으로 양쪽을 맞춤 |
+
+### 이 저장소에서 실제로 한 결정 예시
+- DB를 스키마가 아니라 **서비스별 데이터베이스로 분리**: 스키마 분리는 조인이 기술적으로 가능해서 규칙으로만 막히기 때문
+- 통계를 `restaurant`에 넣지 않고 **`restaurant_stat`으로 분리**: 갱신이 잦은 값을 기준 데이터와 분리하고, 재집계로 복구 가능하게 하려고
+- **Spring REST Docs 대신 OpenAPI yml 통일**: 폴리글랏 환경에서 문서 체계를 하나로 맞추기 위해
+- Kafka는 **도입 여부를 6일차로 미루고** 포트 추상화로 교체 비용을 낮춤
 
 ## 문서
 - [기획서](spec/plan/seoul-restaurant-recsys-plan.md)
