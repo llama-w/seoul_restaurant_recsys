@@ -12,6 +12,7 @@ import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
+import org.springframework.test.web.servlet.post
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -26,6 +27,7 @@ class PlaceControllerTest {
         override fun search(query: SearchPlacesQuery): List<PlaceSummary> {
             lastQuery = query
             if (query.category == "NOPE") throw UnknownCategoryException("NOPE")
+            if (query.category == "BOOM") throw IllegalStateException("secret internal detail")
             return listOf(PlaceSummary(101, "예시식당", "KOREAN", 37.5665, 126.978, 120, 4.35))
         }
     }
@@ -53,13 +55,14 @@ class PlaceControllerTest {
     fun `유효한 요청이면 200과 items를 반환한다`() {
         mockMvc.get("/api/v1/places?bbox=$validBbox").andExpect {
             status { isOk() }
-            jsonPath("$.items[0].id") { value(101) }
-            jsonPath("$.items[0].name") { value("예시식당") }
-            jsonPath("$.items[0].category") { value("KOREAN") }
-            jsonPath("$.items[0].lat") { value(37.5665) }
-            jsonPath("$.items[0].lng") { value(126.978) }
-            jsonPath("$.items[0].reviewCount") { value(120) }
-            jsonPath("$.items[0].ratingAvg") { value(4.35) }
+            jsonPath("$.code") { value(200) }
+            jsonPath("$.result.items[0].id") { value(101) }
+            jsonPath("$.result.items[0].name") { value("예시식당") }
+            jsonPath("$.result.items[0].category") { value("KOREAN") }
+            jsonPath("$.result.items[0].lat") { value(37.5665) }
+            jsonPath("$.result.items[0].lng") { value(126.978) }
+            jsonPath("$.result.items[0].reviewCount") { value(120) }
+            jsonPath("$.result.items[0].ratingAvg") { value(4.35) }
         }
     }
 
@@ -92,7 +95,8 @@ class PlaceControllerTest {
         ).forEach { query ->
             mockMvc.get("/api/v1/places$query").andExpect {
                 status { isBadRequest() }
-                jsonPath("$.code") { value("PLACE_INVALID_BBOX") }
+                jsonPath("$.code") { value(400) }
+                jsonPath("$.result.errorCode") { value("PLACE_INVALID_BBOX") }
             }
         }
     }
@@ -102,7 +106,8 @@ class PlaceControllerTest {
         listOf("0", "201", "abc", "-1", "").forEach { limit ->
             mockMvc.get("/api/v1/places?bbox=$validBbox&limit=$limit").andExpect {
                 status { isBadRequest() }
-                jsonPath("$.code") { value("PLACE_INVALID_LIMIT") }
+                jsonPath("$.code") { value(400) }
+                jsonPath("$.result.errorCode") { value("PLACE_INVALID_LIMIT") }
             }
         }
     }
@@ -111,28 +116,74 @@ class PlaceControllerTest {
     fun `없는 category는 400 PLACE_INVALID_CATEGORY`() {
         mockMvc.get("/api/v1/places?bbox=$validBbox&category=NOPE").andExpect {
             status { isBadRequest() }
-            jsonPath("$.code") { value("PLACE_INVALID_CATEGORY") }
+            jsonPath("$.code") { value(400) }
+            jsonPath("$.result.errorCode") { value("PLACE_INVALID_CATEGORY") }
         }
     }
 
     @Test
-    fun `오류 응답은 code message requestId를 가지며 X-Request-Id를 그대로 돌려준다`() {
+    fun `X-Request-Id를 응답 헤더로 그대로 돌려주고 본문에는 넣지 않는다`() {
         mockMvc.get("/api/v1/places") { header("X-Request-Id", "req-123") }.andExpect {
             status { isBadRequest() }
-            jsonPath("$.code") { exists() }
-            jsonPath("$.message") { exists() }
-            jsonPath("$.requestId") { value("req-123") }
             header { string("X-Request-Id", "req-123") }
+            jsonPath("$.result.message") { exists() }
+            jsonPath("$.requestId") { doesNotExist() }
+            jsonPath("$.result.requestId") { doesNotExist() }
         }
     }
 
     @Test
-    fun `X-Request-Id가 없으면 생성해서 오류 응답과 헤더에 넣는다`() {
-        val result = mockMvc.get("/api/v1/places").andReturn()
+    fun `X-Request-Id가 없으면 생성해서 응답 헤더에 넣는다`() {
+        val header = mockMvc.get("/api/v1/places").andReturn().response.getHeader("X-Request-Id")
 
-        val header = result.response.getHeader("X-Request-Id")
         assert(!header.isNullOrBlank())
-        assert(result.response.contentAsString.contains("\"requestId\":\"$header\""))
+    }
+
+    @Test
+    fun `예상하지 못한 예외는 500 PLACE_INTERNAL_ERROR이고 내부 정보를 노출하지 않는다`() {
+        val response = mockMvc.get("/api/v1/places?bbox=$validBbox&category=BOOM").andExpect {
+            status { isInternalServerError() }
+            jsonPath("$.code") { value(500) }
+            jsonPath("$.result.errorCode") { value("PLACE_INTERNAL_ERROR") }
+        }.andReturn().response.contentAsString
+
+        assert("secret" !in response)
+        assert("IllegalStateException" !in response)
+        assert("trace" !in response)
+    }
+
+    @Test
+    fun `없는 경로는 404 PLACE_NOT_FOUND`() {
+        mockMvc.get("/api/v1/nothing").andExpect {
+            status { isNotFound() }
+            jsonPath("$.code") { value(404) }
+            jsonPath("$.result.errorCode") { value("PLACE_NOT_FOUND") }
+        }
+    }
+
+    @Test
+    fun `허용되지 않는 메서드는 405 PLACE_METHOD_NOT_ALLOWED`() {
+        mockMvc.post("/api/v1/places?bbox=$validBbox").andExpect {
+            status { isMethodNotAllowed() }
+            jsonPath("$.code") { value(405) }
+            jsonPath("$.result.errorCode") { value("PLACE_METHOD_NOT_ALLOWED") }
+        }
+    }
+
+    @Test
+    fun `모든 응답에서 본문 code는 HTTP 상태코드와 같다`() {
+        listOf(
+            "/api/v1/places?bbox=$validBbox",
+            "/api/v1/places",
+            "/api/v1/places?bbox=$validBbox&limit=0",
+            "/api/v1/places?bbox=$validBbox&category=NOPE",
+            "/api/v1/places?bbox=$validBbox&category=BOOM",
+            "/api/v1/nothing",
+        ).forEach { path ->
+            val response = mockMvc.get(path).andReturn().response
+            val code = com.fasterxml.jackson.databind.ObjectMapper().readTree(response.contentAsString).get("code").asInt()
+            assertEquals(response.status, code, path)
+        }
     }
 
     @Test

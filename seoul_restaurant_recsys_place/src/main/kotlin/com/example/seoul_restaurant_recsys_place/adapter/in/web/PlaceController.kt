@@ -22,13 +22,13 @@ class PlaceController(
         @RequestParam(required = false) bbox: String?,
         @RequestParam(required = false) category: String?,
         @RequestParam(required = false) limit: String?,
-    ): PlaceListResponse {
+    ): ApiResponse<PlaceListResponse> {
         val query = SearchPlacesQuery(
             bbox = parseBbox(bbox),
             category = category,
             limit = limit?.let { parseLimit(it) } ?: SearchPlacesQuery.DEFAULT_LIMIT,
         )
-        return PlaceListResponse(searchPlaces.search(query).map(PlaceResponse::from))
+        return ApiResponse.ok(PlaceListResponse(searchPlaces.search(query).map(PlaceResponse::from)))
     }
 
     private fun parseBbox(raw: String?): BoundingBox {
