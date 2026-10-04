@@ -12,7 +12,7 @@
 
 ## place (DB: `place`)
 
-### category (업종 대분류, 고정 약 10개)
+### category (업종 대분류, 고정 11개: 한식, 중식, 일식, 양식, 분식, 치킨, 패스트푸드, 카페/디저트, 주점, 아시안, 기타)
 | 컬럼 | 타입 | 비고 |
 |---|---|---|
 | code | varchar PK | `KOREAN`, `CHINESE`, `CAFE`, `PUB` 등 |
