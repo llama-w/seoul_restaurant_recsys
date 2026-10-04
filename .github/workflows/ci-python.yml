@@ -1,0 +1,34 @@
+name: ci-python
+
+on:
+  pull_request:
+    branches: [develop, main]
+    paths:
+      - "seoul_restaurant_recsys_auth/**"
+      - "seoul_restaurant_recsys_rc/**"
+      - ".github/workflows/ci-python.yml"
+  push:
+    branches: [develop, main]
+    paths:
+      - "seoul_restaurant_recsys_auth/**"
+      - "seoul_restaurant_recsys_rc/**"
+      - ".github/workflows/ci-python.yml"
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [seoul_restaurant_recsys_auth, seoul_restaurant_recsys_rc]
+    defaults:
+      run:
+        working-directory: ${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      # 첫 테스트가 생길 때까지는 "테스트 없음"(종료 코드 5)을 통과로 본다. 테스트가 생기면 이 예외를 제거한다
+      - run: uv run pytest || [ $? -eq 5 ]
