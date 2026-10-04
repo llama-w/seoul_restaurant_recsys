@@ -190,16 +190,19 @@ seoul_restaurant_recsys/
 
 ## 8. API 초안
 
+공개 API는 `/api/v1` 접두사, 내부 API는 `/internal/v1`, 헬스체크는 버전 없이 `/health/*`. 줌은 프론트(지도 라이브러리)가 다루고, 서버는 bbox로 시작해 6일차에 타일 경로(`/tiles/{z}/{x}/{y}`)를 추가한다.
+
 | 메서드 | 경로 | 서비스 | 설명 |
 |---|---|---|---|
-| POST | /auth/signup | auth | 회원가입 |
-| POST | /auth/login | auth | 로그인, 토큰 발급 |
-| POST | /auth/refresh | auth | 토큰 갱신 |
-| GET | /places?bbox=...&zoom=... | place | 화면 내 음식점 (비로그인: 인기순) |
-| GET | /places/recommend?bbox=...&zoom=... | place | 화면 내 개인화 추천 |
-| GET | /places/{id} | place | 음식점 상세 |
-| POST | /places/{id}/reviews | place | 리뷰 등록 → 이벤트 발행 |
-| POST | /internal/rank | recommend | 후보 ID 목록 + 유저 ID → 정렬 결과 (내부용) |
+| POST | /api/v1/auth/signup | auth | 회원가입 |
+| POST | /api/v1/auth/login | auth | 로그인, 토큰 발급 |
+| POST | /api/v1/auth/refresh | auth | 토큰 갱신 |
+| GET | /api/v1/places?bbox=...&category=&limit= | place | 화면 내 음식점 (비로그인: 인기순) |
+| GET | /api/v1/places/tiles/{z}/{x}/{y} | place | 줌/타일 기반 조회, 타일 캐시 (6일차 추가) |
+| GET | /api/v1/places/recommend?bbox=... | place | 화면 내 개인화 추천 |
+| GET | /api/v1/places/{id} | place | 음식점 상세 |
+| POST | /api/v1/places/{id}/reviews | place | 리뷰 등록 → 이벤트 발행 |
+| POST | /internal/v1/rank | recommend | 후보 ID 목록 + 유저 ID → 정렬 결과 (내부용) |
 
 ## 9. 1주일 일정
 
