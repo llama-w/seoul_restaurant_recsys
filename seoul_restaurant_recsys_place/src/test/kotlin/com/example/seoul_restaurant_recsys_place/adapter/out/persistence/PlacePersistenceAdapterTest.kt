@@ -147,4 +147,9 @@ class PlacePersistenceAdapterTest {
         assertTrue(adapter.categoryExists("KOREAN"))
         assertFalse(adapter.categoryExists("NOPE"))
     }
+
+    @Test
+    fun `ASIAN 카테고리가 존재한다`() {
+        assertTrue(adapter.categoryExists("ASIAN"))
+    }
 }
