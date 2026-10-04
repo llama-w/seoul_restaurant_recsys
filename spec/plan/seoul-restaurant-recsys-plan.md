@@ -126,7 +126,7 @@ seoul_restaurant_recsys/
 ├── seoul_restaurant_recsys_rc/        # recommend: FastAPI (app/, api·worker·batch)
 ├── data/                              # 음식점 적재, 합성 데이터 생성기
 ├── loadtest/                          # k6
-├── docker-compose.dev.yml             # PostgreSQL(PostGIS), Redis, (profile) Kafka
+├── docker-compose.yml             # PostgreSQL(PostGIS), Redis, (profile) Kafka
 ├── .env.dev                           # 로컬 개발용 환경변수 (git 제외)
 └── README.md
 ```
