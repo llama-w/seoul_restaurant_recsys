@@ -1,0 +1,42 @@
+# Tastile (seoul_restaurant_recsys)
+
+지도 화면 기준 서울 음식점 개인화 추천. 폴리글랏 MSA 모노리포. 1주일 MVP + 포트폴리오.
+
+| 서비스 | 폴더 | 스택 |
+|---|---|---|
+| auth | `seoul_restaurant_recsys_auth` | Python 3.12, FastAPI |
+| place | `seoul_restaurant_recsys_place` | Kotlin 2.3, Spring Boot 4.1, Java 25, PostGIS |
+| recommend | `seoul_restaurant_recsys_rc` | Python 3.12, FastAPI, implicit(ALS), Redis |
+
+문서에서는 짧은 서비스명(auth, place, recommend)을 쓰고, 경로를 다룰 때는 위 폴더명을 쓴다.
+
+## 작업 원칙
+1. **SDD**: 기능 구현 전에 `spec/features/<서비스>-<기능>.md`(동작, API, 인수 조건)를 먼저 쓰고 합의한 뒤 구현한다. 인수 조건이 곧 테스트 목록이다.
+2. 작업 전에 `spec/plan/seoul-restaurant-recsys-plan.md`와 `spec/convention/*`을 읽는다. 스펙이 기준이다.
+3. 스펙과 다르게 구현해야 하면 코드보다 먼저 스펙을 고치고 이유를 적는다.
+4. **TDD**: 실패하는 테스트를 먼저 쓰고 확인한 뒤 구현한다. 테스트 없는 로직 추가 금지.
+5. **헥사고날** (`spec/convention/architecture.md`): domain은 프레임워크를 import하지 않고, adapter끼리 직접 호출하지 않는다.
+6. **Git Flow + Conventional Commits** (`spec/convention/git.md`): `main`, `develop`에 직접 커밋하지 않는다. 브랜치는 `feature/<서비스>-<내용>`.
+7. 서비스 간 계약은 `contracts/`(OpenAPI yml)가 기준이다. 계약을 먼저 바꾸고 양쪽을 맞춘다.
+8. 비밀값은 커밋하지 않는다 (`.env.*`, `.env.example`만 추적).
+9. 요청받지 않은 기능, 추상화, 빈 계층 클래스를 만들지 않는다. 아직 미정인 것(Kafka, DB 마이그레이션 도구)은 기획서의 결정 시점까지 구현하지 않는다.
+
+## 명령
+```bash
+# 인프라 (PostgreSQL+PostGIS, Redis)
+docker compose -f docker-compose.dev.yml --env-file .env.dev up -d
+
+# Python 서비스 (서비스 폴더에서)
+uv sync
+uv run pytest
+uv run ruff check . && uv run ruff format .
+
+# place (서비스 폴더에서, 테스트는 Docker 필요: Testcontainers)
+./gradlew test
+./gradlew bootRun
+```
+
+## 구조 메모
+- Python: `app/` 레이아웃(빌드 없음). `app/{domain, application, adapter/{inbound,outbound}, core}`, 테스트는 `tests/`
+- place: 기준 패키지 `com.example.seoul_restaurant_recsys_place` 아래 `domain`, `application`, `adapter`, `config`
+- DB는 서비스별 스키마(`auth`, `place`, `recommend`)로 분리. 다른 서비스 스키마를 조인하지 않는다.

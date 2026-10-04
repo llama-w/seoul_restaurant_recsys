@@ -1,0 +1,9 @@
+spring:
+  application:
+    name: seoul_restaurant_recsys_place
+  datasource:
+    url: ${PLACE_DB_URL:jdbc:postgresql://localhost:5432/postgres?currentSchema=place}
+    username: ${POSTGRES_USER:postgres}
+    password: ${POSTGRES_PASSWORD:postgres}
+  jpa:
+    open-in-view: false

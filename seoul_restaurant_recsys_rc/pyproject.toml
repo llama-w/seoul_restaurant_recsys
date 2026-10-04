@@ -1,0 +1,23 @@
+[project]
+name = "seoul-restaurant-recsys-rc"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "llama-w", email = "tmdqja96@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "aiokafka>=0.14.0",
+    "fastapi[standard]>=0.142.2",
+    "implicit>=0.7.3",
+    "numpy>=2.5.3",
+    "redis>=8.1.0",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28.1",
+    "pytest>=9.1.1",
+    "ruff>=0.16.10",
+]
