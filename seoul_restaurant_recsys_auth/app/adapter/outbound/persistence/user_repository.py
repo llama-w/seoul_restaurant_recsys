@@ -1,6 +1,8 @@
-from sqlalchemy import text
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.adapter.outbound.persistence.models import UserModel
 from app.application.errors import EmailTakenError
 from app.domain.user import User
 
@@ -10,29 +12,26 @@ class SqlUserRepository:
         self._session = session
 
     async def add(self, email: str, password_hash: str) -> User:
-        # ON CONFLICT로 동시 가입 경합도 DB 유니크 제약이 직렬화한다
-        row = (
-            await self._session.execute(
-                text(
-                    "INSERT INTO users (email, password_hash) VALUES (:email, :password_hash) "
-                    "ON CONFLICT (email) DO NOTHING RETURNING id"
-                ),
-                {"email": email, "password_hash": password_hash},
-            )
-        ).first()
-        if row is None:
+        # ON CONFLICT DO NOTHING으로 동시 가입 경합도 DB 유니크 제약이 직렬화한다 (예외로 흐름을 제어하지 않는다)
+        statement = (
+            insert(UserModel)
+            .values(email=email, password_hash=password_hash)
+            .on_conflict_do_nothing(index_elements=[UserModel.email])
+            .returning(UserModel.id)
+        )
+        user_id = (await self._session.execute(statement)).scalar_one_or_none()
+        if user_id is None:
             raise EmailTakenError(email)
-        return User(id=row.id, email=email, password_hash=password_hash)
+        return User(id=user_id, email=email, password_hash=password_hash)
 
     async def find_by_email(self, email: str) -> User | None:
-        row = (
+        model = (
             await self._session.execute(
-                text("SELECT id, email, password_hash FROM users WHERE email = :email"),
-                {"email": email},
+                select(UserModel).where(UserModel.email == email)
             )
-        ).first()
+        ).scalar_one_or_none()
         return (
-            User(id=row.id, email=row.email, password_hash=row.password_hash)
-            if row
+            User(id=model.id, email=model.email, password_hash=model.password_hash)
+            if model
             else None
         )
