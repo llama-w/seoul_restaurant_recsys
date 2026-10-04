@@ -1,0 +1,17 @@
+package com.example.seoul_restaurant_recsys_place
+
+import org.springframework.boot.test.context.TestConfiguration
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection
+import org.springframework.context.annotation.Bean
+import org.testcontainers.postgresql.PostgreSQLContainer
+import org.testcontainers.utility.DockerImageName
+
+/** 모든 통합 테스트가 하나의 PostGIS 컨테이너를 공유한다 (같은 컨텍스트 캐시 사용). */
+@TestConfiguration(proxyBeanMethods = false)
+class TestcontainersConfig {
+
+    @Bean
+    @ServiceConnection
+    fun postgis(): PostgreSQLContainer =
+        PostgreSQLContainer(DockerImageName.parse("postgis/postgis:17-3.5").asCompatibleSubstituteFor("postgres"))
+}
