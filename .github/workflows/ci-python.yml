@@ -3,16 +3,8 @@ name: ci-python
 on:
   pull_request:
     branches: [develop, main]
-    paths:
-      - "seoul_restaurant_recsys_auth/**"
-      - "seoul_restaurant_recsys_rc/**"
-      - ".github/workflows/ci-python.yml"
   push:
     branches: [develop, main]
-    paths:
-      - "seoul_restaurant_recsys_auth/**"
-      - "seoul_restaurant_recsys_rc/**"
-      - ".github/workflows/ci-python.yml"
 
 jobs:
   check:
