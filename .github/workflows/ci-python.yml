@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [seoul_restaurant_recsys_auth, seoul_restaurant_recsys_rc]
+        service: [seoul_restaurant_recsys_auth, seoul_restaurant_recsys_rc, data]
     defaults:
       run:
         working-directory: ${{ matrix.service }}
