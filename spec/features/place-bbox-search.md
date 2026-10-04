@@ -22,30 +22,36 @@
 | category | X | `place.category.code` 중 하나 (예: `KOREAN`, `CAFE`) |
 | limit | X | 1~200 정수, 기본 50 |
 
-응답 `200`:
+응답 `200` (공통 래퍼, [api.md](../convention/api.md)):
 ```json
 {
-  "items": [
-    {
-      "id": 101,
-      "name": "예시식당",
-      "category": "KOREAN",
-      "lat": 37.5665,
-      "lng": 126.9780,
-      "reviewCount": 120,
-      "ratingAvg": 4.35
-    }
-  ]
+  "code": 200,
+  "result": {
+    "items": [
+      {
+        "id": 101,
+        "name": "예시식당",
+        "category": "KOREAN",
+        "lat": 37.5665,
+        "lng": 126.9780,
+        "reviewCount": 120,
+        "ratingAvg": 4.35
+      }
+    ]
+  }
 }
 ```
 - `ratingAvg`는 리뷰가 없으면 `null`, `reviewCount`는 `restaurant_stat`이 없어도 `0`
-- 오류 응답은 `{code, message, requestId}` ([api.md](../convention/api.md))
+- 오류 응답은 `{"code": 400, "result": {"errorCode": "...", "message": "..."}}`
 
-| 상태 | code | 조건 |
+| 상태 | errorCode | 조건 |
 |---|---|---|
 | 400 | `PLACE_INVALID_BBOX` | 누락, 형식 오류, 범위 이탈, `min >= max` |
 | 400 | `PLACE_INVALID_LIMIT` | 정수가 아니거나 1~200 밖 |
 | 400 | `PLACE_INVALID_CATEGORY` | 존재하지 않는 category 코드 |
+| 404 | `PLACE_NOT_FOUND` | 없는 경로 |
+| 405 | `PLACE_METHOD_NOT_ALLOWED` | 허용되지 않는 메서드 |
+| 500 | `PLACE_INTERNAL_ERROR` | 예상하지 못한 예외. 원인은 로그에만 남기고 응답에는 내부 정보를 싣지 않는다 |
 
 ## 인수 조건
 - [ ] Given 음식점이 bbox 안팎에 있을 때 When 조회하면 Then bbox 안의 음식점만 반환된다 (경계선 위 포함)
@@ -59,6 +65,10 @@
 - [ ] Given `limit=0`, `limit=201`, `limit=abc` When 조회하면 Then `400 PLACE_INVALID_LIMIT`
 - [ ] Given 없는 category 코드 When 조회하면 Then `400 PLACE_INVALID_CATEGORY`
 - [ ] Given 인증 헤더 없이 요청해도 Then 정상 응답한다
+- [ ] Given 성공과 모든 오류 응답 Then 본문 `code`가 HTTP 상태코드와 같다
+- [ ] Given 예상하지 못한 예외 When 요청하면 Then `500 PLACE_INTERNAL_ERROR`이고 응답에 내부 정보(스택트레이스 등)가 없다
+- [ ] Given 없는 경로나 허용되지 않는 메서드 When 요청하면 Then 404/405가 공통 형식으로 응답된다
+- [ ] Given `X-Request-Id` 헤더 When 요청하면 Then 응답 헤더에 같은 값이 있다 (없으면 생성)
 
 ## 구현 범위 (헥사고날)
 | 계층 | 구성 |

@@ -15,17 +15,17 @@
 - 리프레시 토큰: 추측 불가능한 랜덤 문자열(32바이트, URL-safe). DB에는 SHA-256 해시만 저장하고 수명은 14일
 - 합성 유저(`password_hash IS NULL`)는 로그인할 수 없다
 - 개인키는 환경변수 `AUTH_JWT_PRIVATE_KEY_PATH`의 PEM 파일에서 읽는다. auth는 개인키만 필요하고 공개키는 gateway가 사용한다. 개발용 키쌍은 스크립트(`scripts/generate_dev_keys.py`)로 `.keys/`에 생성하며 저장소에 커밋하지 않는다
-- 요청마다 `X-Request-Id`를 읽거나 생성해 응답 헤더와 오류 응답에 싣는다 ([api.md](../convention/api.md))
+- 요청마다 `X-Request-Id`를 읽거나 생성해 응답 헤더에 싣는다 ([api.md](../convention/api.md))
 - `GET /health/live`는 항상 200, `GET /health/ready`는 DB 연결이 되면 200, 아니면 503
 
 ## API
-공통 오류 응답은 `{code, message, requestId}`.
+응답은 공통 래퍼 `{code, result}`이며 `code`는 HTTP 상태코드와 같은 숫자다. 오류는 `result`에 `{errorCode, message}`를 담는다 ([api.md](../convention/api.md)).
 
 ### POST /api/v1/auth/signup
 요청: `{"email": "user@example.com", "password": "pass1234word"}`
-응답 `201`: `{"id": 1, "email": "user@example.com"}`
+응답 `201`: `{"code": 201, "result": {"id": 1, "email": "user@example.com"}}`
 
-| 상태 | code | 조건 |
+| 상태 | errorCode | 조건 |
 |---|---|---|
 | 400 | `AUTH_INVALID_EMAIL` | 이메일 형식이 아님 |
 | 400 | `AUTH_INVALID_PASSWORD` | 비밀번호가 8자 미만이거나 128자 초과 |
@@ -33,9 +33,9 @@
 
 ### POST /api/v1/auth/login
 요청: `{"email": "...", "password": "..."}`
-응답 `200`: `{"accessToken": "...", "refreshToken": "...", "tokenType": "Bearer", "expiresIn": 900}`
+응답 `200`: `{"code": 200, "result": {"accessToken": "...", "refreshToken": "...", "tokenType": "Bearer", "expiresIn": 900}}`
 
-| 상태 | code | 조건 |
+| 상태 | errorCode | 조건 |
 |---|---|---|
 | 401 | `AUTH_INVALID_CREDENTIALS` | 이메일 없음, 비밀번호 불일치, 합성 유저. 세 경우의 응답은 구분되지 않는다 |
 
@@ -43,16 +43,16 @@
 요청: `{"refreshToken": "..."}`
 응답 `200`: 로그인과 같은 형식의 새 토큰 쌍
 
-| 상태 | code | 조건 |
+| 상태 | errorCode | 조건 |
 |---|---|---|
 | 401 | `AUTH_INVALID_REFRESH_TOKEN` | 존재하지 않음, 만료, 이미 폐기됨(재사용 포함) |
 
 형식이 잘못된 요청 본문(필드 누락 등)은 `400 AUTH_INVALID_REQUEST`.
 
 ### 공통 오류 처리 (전역 핸들러)
-모든 오류는 `{code, message, requestId}` 형식으로 응답한다. 위 코드 외에 다음을 추가한다.
+모든 오류는 공통 래퍼(`result`에 `{errorCode, message}`)로 응답한다. 위 오류 외에 다음을 추가한다.
 
-| 상태 | code | 조건 |
+| 상태 | errorCode | 조건 |
 |---|---|---|
 | 404 | `AUTH_NOT_FOUND` | 없는 경로 |
 | 405 | `AUTH_METHOD_NOT_ALLOWED` | 허용되지 않는 메서드 |
@@ -74,7 +74,8 @@
 - [ ] Given 요청 본문이 잘못됨 When 호출하면 Then `400 AUTH_INVALID_REQUEST`
 - [ ] Given 예상하지 못한 예외 When 요청하면 Then `500 AUTH_INTERNAL_ERROR`이고 응답에 내부 정보가 없다
 - [ ] Given 없는 경로나 허용되지 않는 메서드 When 요청하면 Then 404/405가 공통 오류 형식으로 응답된다
-- [ ] Given `X-Request-Id` 헤더 When 오류가 나면 Then 응답의 `requestId`와 응답 헤더가 같다 (없으면 생성)
+- [ ] Given `X-Request-Id` 헤더 When 요청하면 Then 응답 헤더에 같은 값이 있다 (없으면 생성)
+- [ ] Given 성공과 모든 오류 응답 Then 본문 `code`가 HTTP 상태코드와 같다
 - [ ] Given DB가 정상/비정상일 때 When `/health/ready`를 호출하면 Then 각각 200/503이다. `/health/live`는 항상 200
 
 ## 구현 범위 (헥사고날, [architecture.md](../convention/architecture.md))

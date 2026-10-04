@@ -106,7 +106,7 @@ rm -rf <프로젝트 폴더> && uv cache clean && uv python uninstall --all && b
 | 이벤트 | Kafka 메시지는 JSON, 스키마 파일을 `contracts/`에 두고 양쪽이 참조 |
 | 유저 식별 | `X-User-Id` 헤더 |
 | 요청 추적 | `X-Request-Id` 헤더를 모든 서비스가 로그에 포함하고 다음 호출로 전달 |
-| 오류 응답 | `{code, message, requestId}` 형식 통일 |
+| 응답 형식 | 공통 래퍼 `{code, result}` (`code`는 HTTP 상태코드), 오류는 `result`에 `{errorCode, message}`. 상세는 `spec/convention/api.md` |
 | 상태 확인 | `/health/live`, `/health/ready` |
 | 로그 | JSON 한 줄 형식 |
 
