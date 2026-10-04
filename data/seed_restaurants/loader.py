@@ -2,15 +2,17 @@
 
 import psycopg
 
-from seed_restaurants.generator import SOURCE, Restaurant
+from seed_restaurants.generator import Restaurant
 
 UPSERT_SQL = """
-INSERT INTO restaurant (source, source_id, name, category_code, raw_category, geom, is_active)
-VALUES (%s, %s, %s, %s, %s, ST_SetSRID(ST_MakePoint(%s, %s), 4326), %s)
+INSERT INTO restaurant (source, source_id, name, category_code, raw_category, road_address, jibun_address, geom, is_active)
+VALUES (%s, %s, %s, %s, %s, %s, %s, ST_SetSRID(ST_MakePoint(%s, %s), 4326), %s)
 ON CONFLICT (source, source_id) DO UPDATE SET
     name = EXCLUDED.name,
     category_code = EXCLUDED.category_code,
     raw_category = EXCLUDED.raw_category,
+    road_address = EXCLUDED.road_address,
+    jibun_address = EXCLUDED.jibun_address,
     geom = EXCLUDED.geom,
     is_active = EXCLUDED.is_active,
     updated_at = now()
@@ -24,11 +26,13 @@ class SchemaNotReadyError(RuntimeError):
 def upsert_restaurants(conn: psycopg.Connection, restaurants: list[Restaurant]) -> int:
     rows = [
         (
-            SOURCE,
+            r.source,
             r.source_id,
             r.name,
             r.category_code,
             r.raw_category,
+            r.road_address,
+            r.jibun_address,
             r.lng,
             r.lat,
             r.is_active,
@@ -43,3 +47,23 @@ def upsert_restaurants(conn: psycopg.Connection, restaurants: list[Restaurant]) 
             "restaurant 테이블이 없습니다. place 앱을 먼저 실행해 Flyway 마이그레이션을 적용하세요."
         ) from e
     return len(rows)
+
+
+def deactivate_missing(conn: psycopg.Connection, source: str) -> int:
+    """같은 트랜잭션에서 upsert되지 않은(updated_at이 트랜잭션 시작보다 이른) 활성 행을 비활성화한다."""
+    with conn.cursor() as cur:
+        cur.execute(
+            "UPDATE restaurant SET is_active = false, updated_at = now() "
+            "WHERE source = %s AND is_active AND updated_at < now()",
+            (source,),
+        )
+        return cur.rowcount
+
+
+def retire_source(conn: psycopg.Connection, source: str) -> int:
+    with conn.cursor() as cur:
+        cur.execute(
+            "UPDATE restaurant SET is_active = false, updated_at = now() WHERE source = %s AND is_active",
+            (source,),
+        )
+        return cur.rowcount

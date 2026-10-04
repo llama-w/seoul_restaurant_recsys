@@ -5,22 +5,32 @@ import psycopg
 import pytest
 from testcontainers.community.postgres import PostgresContainer
 
-MIGRATION = (
+MIGRATION_DIR = (
     Path(__file__).resolve().parents[2]
-    / "seoul_restaurant_recsys_place/src/main/resources/db/migration/V1__create_place_tables.sql"
+    / "seoul_restaurant_recsys_place/src/main/resources/db/migration"
 )
+
+
+def _version(path: Path) -> int:
+    return int(path.name.split("__")[0].removeprefix("V"))
+
+
+def migrations() -> list[Path]:
+    """place의 Flyway 마이그레이션을 버전 순서대로 반환한다."""
+    return sorted(MIGRATION_DIR.glob("V*__*.sql"), key=_version)
 
 
 @pytest.fixture(scope="session")
 def postgis_url():
-    """place의 Flyway V1을 적용한 PostGIS 컨테이너 (스키마 단일 출처는 place)."""
+    """place의 Flyway 마이그레이션을 모두 적용한 PostGIS 컨테이너 (스키마 단일 출처는 place)."""
     with PostgresContainer("postgis/postgis:17-3.5", driver=None) as container:
         url = container.get_connection_url()
         # postgis 이미지는 초기화 중 한 번 재시작하므로 연결이 될 때까지 재시도한다
         for _ in range(30):
             try:
                 with psycopg.connect(url) as conn:
-                    conn.execute(MIGRATION.read_text())
+                    for migration in migrations():
+                        conn.execute(migration.read_text())
                 break
             except psycopg.OperationalError:
                 time.sleep(1)

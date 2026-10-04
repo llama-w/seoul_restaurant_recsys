@@ -53,6 +53,7 @@ CATEGORY_WEIGHTS = {
     "WESTERN": 6,
     "CHINESE": 6,
     "FASTFOOD": 5,
+    "ASIAN": 3,
     "ETC": 5,
 }
 CATEGORY_CODES = list(CATEGORY_WEIGHTS)
@@ -67,6 +68,7 @@ CATEGORY_NOUNS = {
     "WESTERN": "양식당",
     "CHINESE": "중식당",
     "FASTFOOD": "버거",
+    "ASIAN": "아시안식당",
     "ETC": "식당",
 }
 
@@ -99,6 +101,9 @@ class Restaurant:
     lng: float
     lat: float
     is_active: bool
+    road_address: str | None = None
+    jibun_address: str | None = None
+    source: str = SOURCE
 
 
 def _in_bounds(lng: float, lat: float) -> bool:
