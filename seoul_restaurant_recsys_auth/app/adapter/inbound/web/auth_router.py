@@ -8,6 +8,7 @@ from app.adapter.inbound.web.dependencies import (
     get_signup_use_case,
 )
 from app.adapter.inbound.web.schemas import (
+    ApiResponse,
     LoginRequest,
     RefreshRequest,
     SignupRequest,
@@ -28,25 +29,36 @@ LoginDep = Annotated[LoginUseCase, Depends(get_login_use_case)]
 RefreshDep = Annotated[RefreshUseCase, Depends(get_refresh_use_case)]
 
 
-def to_response(pair: TokenPair) -> TokenResponse:
-    return TokenResponse(
+OK = 200
+CREATED = 201
+
+
+def to_response(pair: TokenPair) -> ApiResponse[TokenResponse]:
+    token = TokenResponse(
         accessToken=pair.access_token,
         refreshToken=pair.refresh_token,
         expiresIn=pair.expires_in,
     )
+    return ApiResponse(code=OK, result=token)
 
 
-@router.post("/signup", status_code=201)
-async def signup(body: SignupRequest, use_case: SignupDep) -> SignupResponse:
+@router.post("/signup", status_code=CREATED)
+async def signup(
+    body: SignupRequest, use_case: SignupDep
+) -> ApiResponse[SignupResponse]:
     result = await use_case.execute(body.email, body.password)
-    return SignupResponse(id=result.id, email=result.email)
+    return ApiResponse(
+        code=CREATED, result=SignupResponse(id=result.id, email=result.email)
+    )
 
 
 @router.post("/login")
-async def login(body: LoginRequest, use_case: LoginDep) -> TokenResponse:
+async def login(body: LoginRequest, use_case: LoginDep) -> ApiResponse[TokenResponse]:
     return to_response(await use_case.execute(body.email, body.password))
 
 
 @router.post("/refresh")
-async def refresh(body: RefreshRequest, use_case: RefreshDep) -> TokenResponse:
+async def refresh(
+    body: RefreshRequest, use_case: RefreshDep
+) -> ApiResponse[TokenResponse]:
     return to_response(await use_case.execute(body.refreshToken))

@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.adapter.inbound.web.request_id import HEADER, request_id_of
-from app.adapter.inbound.web.schemas import ErrorResponse
+from app.adapter.inbound.web.schemas import ApiResponse, ErrorResult
 from app.application.errors import (
     EmailTakenError,
     InvalidCredentialsError,
@@ -40,13 +40,14 @@ HTTP_ERRORS = {
 
 
 def error_response(
-    request: Request, status: int, code: str, message: str
+    request: Request, status: int, error_code: str, message: str
 ) -> JSONResponse:
-    request_id = request_id_of(request)
-    body = ErrorResponse(code=code, message=message, requestId=request_id)
+    body = ApiResponse[ErrorResult](
+        code=status, result=ErrorResult(errorCode=error_code, message=message)
+    )
     # 최상위(ServerErrorMiddleware)에서 만든 응답은 미들웨어를 거치지 않으므로 헤더를 직접 싣는다
     return JSONResponse(
-        body.model_dump(), status_code=status, headers={HEADER: request_id}
+        body.model_dump(), status_code=status, headers={HEADER: request_id_of(request)}
     )
 
 
