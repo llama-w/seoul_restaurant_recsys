@@ -7,3 +7,14 @@ spring:
     password: ${POSTGRES_PASSWORD:postgres}
   jpa:
     open-in-view: false
+
+server:
+  error:
+    # devtools가 개발 중에 켜는 스택트레이스/메시지 노출을 끈다 (오류 응답은 전역 핸들러가 만든다)
+    include-stacktrace: never
+    include-message: never
+    include-exception: false
+
+logging:
+  pattern:
+    level: "%5p [%X{requestId:-}]"
