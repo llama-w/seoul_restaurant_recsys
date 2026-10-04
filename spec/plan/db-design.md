@@ -98,11 +98,12 @@
 ## 결정 사항
 | 결정 | 이유 | 버린 대안 |
 |---|---|---|
-| 소스 독립 스키마 | 원본이 VWorld에서 소상공인 등으로 바뀌어도 스키마 유지 | VWorld 컬럼 그대로 테이블화 |
+| 소스 독립 스키마 | 원본이 바뀌어도 스키마 유지 (소상공인 상가정보 ↔ 인허가 데이터 등) | 원본 컬럼 그대로 테이블화 |
+| Flyway (place) | SQL 파일로 버전 관리, PostGIS 타입/GiST 인덱스를 직접 기술, Testcontainers에서도 동일하게 스키마 생성 | Hibernate ddl-auto, Liquibase |
 | `restaurant_stat` 분리 | 갱신이 잦은 값과 기준 데이터 분리, 재집계로 복구 가능, 나중에 분리하는 비용이 더 큼 | `restaurant`에 비정규화 컬럼 |
 | 합성 유저를 `auth.users`에 저장 | ID 공간 통일 | 합성 유저를 별도 ID 범위로 관리 |
 | `review`와 `interaction` 분리 | 서비스 소유권(place vs recommend) 분리 | 하나의 테이블 공유 |
 
 ## 미정
-- 마이그레이션 도구: place(Flyway/Liquibase), auth/recommend(Alembic 예정)
-- VWorld 장소분류코드 → `category` 매핑 (샘플 데이터 확인 후 적재 스펙에서 확정)
+- (결정됨) 마이그레이션 도구: place는 Flyway, auth/recommend는 Alembic. 의존성은 1일차 첫 마이그레이션과 함께 추가
+- 원본 업종 → `category` 매핑 (소상공인 상가정보 CSV의 업종 분류를 확인한 뒤 적재 스펙에서 확정)

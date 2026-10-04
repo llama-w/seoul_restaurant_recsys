@@ -36,7 +36,7 @@ JSON 한 줄. 필수 필드: `timestamp`(UTC ISO 8601), `level`, `service`, `req
 
 ## DB
 - 서비스별 스키마 분리 (`auth`, `place`, `recommend`)
-- 마이그레이션: auth/recommend는 Alembic, place는 Flyway 또는 Liquibase(추후 결정)
+- 마이그레이션: auth/recommend는 Alembic, place는 Flyway(`src/main/resources/db/migration/V<번호>__<설명>.sql`)
 - 테이블/컬럼은 `snake_case`, 시간은 `timestamptz` UTC
 
 ## API 문서화 결정
