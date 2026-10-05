@@ -3,8 +3,8 @@
 | 역할 | 정의 | 권한 |
 |---|---|---|
 | 팀장 (메인 세션) | 계획, 스펙 작성, 태스크 분배, 판정, 병합 | 스펙/계약 수정, push, PR |
-| 개발자 | `.claude/agents/developer.md` | 구현 커밋만 (TDD) |
-| 테스터 | `.claude/agents/tester.md` | 읽기와 실행만, 결함 보고 |
+| 개발자 | `team/roles/developer.md` | 구현 커밋만 (TDD) |
+| 테스터 | `team/roles/tester.md` | 읽기와 실행만, 결함 보고 |
 
 ## 순환
 1. 팀장: 스펙(`spec/features/`) 작성 → 사용자 승인 → 태스크로 분할 (태스크 = 인수 조건 묶음)
