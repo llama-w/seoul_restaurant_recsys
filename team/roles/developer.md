@@ -24,3 +24,4 @@ model: sonnet
 - 상태: `DONE` | `DONE_WITH_CONCERNS` | `NEEDS_CONTEXT` | `BLOCKED`
 - 커밋 목록, 실행한 테스트 명령과 결과 한 줄, 우려 사항
 - 인수 조건별 대응 테스트 매핑
+- 빌드/캐시 산출물(`__pycache__`, `*.pyc`, `.venv` 등)을 커밋하지 않는다. 커밋 전에 `git status`와 `git diff --cached --stat`으로 확인한다.
