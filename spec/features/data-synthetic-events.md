@@ -2,7 +2,7 @@
 
 - 서비스: data (`data/`)
 - 관련 일차: 2일차 (합성 페르소나 다음 단계)
-- 상태: 초안 (승인 필요)
+- 상태: 승인됨 (구현 중)
 - 선행: [data-synthetic-users.md](data-synthetic-users.md) (`Persona`), [data-synthetic-restaurants.md](data-synthetic-restaurants.md)
 
 ## 목적
