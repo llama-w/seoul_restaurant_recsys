@@ -210,7 +210,7 @@ seoul_restaurant_recsys/
 |---|---|---|
 | ✅ ~~0 (init)~~ | ~~리포 구조, 기획서/규약/README 작성, 서비스 스캐폴딩(auth, place, rc), docker-compose 뼈대, `main`/`develop` 브랜치와 첫 커밋~~ | ~~`uv sync`, Gradle 빌드, `docker compose up` 통과~~ |
 | ✅ ~~1~~ | ~~docker-compose 기동(PostgreSQL+PostGIS, Redis), 음식점 데이터 적재, bbox 조회 API (Kotlin), **auth(FastAPI): 가입/로그인/토큰 갱신**~~ | ~~bbox로 음식점이 조회됨, 가입 후 로그인해 토큰 발급~~ |
-| 2 | 합성 유저/이벤트 생성기(파이썬), 적재 | 1만 유저의 방문/리뷰 데이터 생성 |
+| ✅ ~~2~~ | ~~합성 유저/이벤트 생성기(파이썬), 적재~~ | ~~1만 유저의 방문/리뷰 데이터 생성~~ |
 | 3 | ALS 학습 배치, 벡터 저장, 평가 스크립트 | 인기순/거리순 대비 지표 수치 확보 |
 | 4 | recommend API(FastAPI), place 연동, 콜드 스타트, 폴백 | 화면 기준 개인화 추천 동작 |
 | 5 | gateway(Kong, auth의 JWT 검증 연동) | 로그인 후 토큰으로 추천 호출 |

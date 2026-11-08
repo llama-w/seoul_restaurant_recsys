@@ -2,7 +2,7 @@
 
 - 서비스: data (`data/`)
 - 관련 일차: 2일차 마지막 단계 (생성기 → `rc` DB 적재)
-- 상태: 승인됨 (구현 전, 승인 항목 1~4 모두 추천안대로 승인)
+- 상태: 승인됨 (구현 완료, 승인 항목 1~4 모두 추천안대로 승인)
 - 선행: [data-synthetic-users.md](data-synthetic-users.md) (`Persona`), [data-synthetic-events.md](data-synthetic-events.md) (`generate_interactions`), [data-synthetic-restaurants.md](data-synthetic-restaurants.md) (적재 패턴)
 
 ## 목적
