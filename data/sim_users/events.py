@@ -211,6 +211,9 @@ def generate_interactions(
         raise ValueError("mean_events must be >= 1")
     if days < 1:
         raise ValueError("days must be >= 1")
+    if end.tzinfo is None:
+        raise ValueError("end must be timezone-aware")
+    end = end.astimezone(UTC)
     if not personas or not restaurants:
         return []
     rng = random.Random(seed)

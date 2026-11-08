@@ -3,7 +3,7 @@ import inspect
 import math
 import time
 from collections import Counter, defaultdict
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
@@ -122,6 +122,27 @@ def test_custom_end_and_days_window(refs):
         generate_personas(50, seed=1), refs, seed=1, end=end, days=10
     )
     assert result
+    assert all(end - timedelta(days=10) <= i.occurred_at <= end for i in result)
+
+
+def test_naive_end_raises_value_error(refs):
+    with pytest.raises(ValueError):
+        generate_interactions(
+            generate_personas(3, seed=1),
+            refs,
+            seed=1,
+            end=datetime(2026, 1, 1),  # noqa: DTZ001
+        )
+
+
+def test_non_utc_end_is_normalized_to_utc(refs):
+    kst = timezone(timedelta(hours=9))
+    end = datetime(2026, 1, 1, 9, 0, tzinfo=kst)  # 2026-01-01 00:00 UTC
+    result = generate_interactions(
+        generate_personas(50, seed=1), refs, seed=1, end=end, days=10
+    )
+    assert result
+    assert all(i.occurred_at.tzinfo == UTC for i in result)
     assert all(end - timedelta(days=10) <= i.occurred_at <= end for i in result)
 
 
@@ -248,10 +269,10 @@ def test_events_module_does_not_import_db_modules():
     imported: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
-            imported |= {a.name.split(".")[0] for a in node.names}
+            imported |= {a.name for a in node.names}
         elif isinstance(node, ast.ImportFrom) and node.module:
             imported.add(node.module)
-    assert "psycopg" not in imported
+    assert "psycopg" not in {m.split(".")[0] for m in imported}
     assert not {
         m
         for m in imported
