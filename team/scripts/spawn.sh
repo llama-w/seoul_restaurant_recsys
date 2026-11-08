@@ -13,10 +13,8 @@ split() { herdr pane split "$1" --direction "$2" --cwd "$ROOT" | python3 -c 'imp
 # "| 역할 | CLI | 모델 | 위치 | 비고 |" 표의 데이터 행 → "역할 CLI 모델 위치"
 rows() { awk -F'|' '/^## 구성/{on=1;next} /^## /{on=0} on && /^\|/ {gsub(/ /,"",$2);gsub(/ /,"",$3);gsub(/ /,"",$4);gsub(/ /,"",$5); if($2!="" && $2!="역할" && $2 !~ /^-+$/) print $2,$3,$4,$5}' "$MEMBERS"; }
 
-# 자리별 패널 ID (macOS 기본 bash 3.2에는 연관 배열이 없어 자리마다 변수를 쓴다)
-role_at() { rows | awk -v p="$1" '$4==p {print $1}'; }
-RIGHT_TOP="$(pane_of "$(role_at right-top)")"
-
+# 오른쪽 열의 맨 아래 팀원 패널 (새 팀원은 그 아래로 쌓는다)
+LAST=""
 start() {
   local role="$1" kind="$2" model="$3" pane="$4"
   case "$kind" in
@@ -29,15 +27,13 @@ start() {
   echo "$role: $kind/$model @ $pane"
 }
 
-# 자리 순서대로 만든다: right-top(팀장 오른쪽) → right-bottom(그 아래) → left-bottom(팀장 아래)
-for pos in right-top right-bottom left-bottom; do
-  line="$(rows | awk -v p="$pos" '$4==p')"; [ -z "$line" ] && continue
-  read -r role kind model _ <<<"$line"
-  if [ -n "$(pane_of "$role")" ]; then echo "$role: 이미 실행 중 (건너뜀)"; continue; fi
-  case "$pos" in
-    right-top)    pane="$(split "$LEAD" right)"; RIGHT_TOP="$pane" ;;
-    right-bottom) pane="$(split "${RIGHT_TOP:?right-top 자리가 먼저 있어야 합니다}" down)" ;;
-    left-bottom)  pane="$(split "$LEAD" down)" ;;
-  esac
+# 오른쪽 열에 right-1, right-2, ... 순서로 쌓는다. 이미 떠 있는 팀원은 그 자리를 기준점으로만 쓴다
+for line in $(rows | awk '$4 ~ /^right-[0-9]+$/ {split($4,a,"-"); print a[2]":"$1":"$2":"$3}' | sort -n); do
+  IFS=: read -r _ role kind model <<<"$line"
+  p="$(pane_of "$role")"
+  if [ -n "$p" ]; then echo "$role: 이미 실행 중 (건너뜀)"; LAST="$p"; continue; fi
+  if [ -z "$LAST" ]; then pane="$(split "$LEAD" right)"; else pane="$(split "$LAST" down)"; fi
+  LAST="$pane"
   start "$role" "$kind" "$model" "$pane"
 done
+echo "오른쪽 열 높이가 다르면: herdr pane resize --pane <패널> --direction up|down --amount <비율>"
