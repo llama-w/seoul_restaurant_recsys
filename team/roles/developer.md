@@ -24,4 +24,6 @@ model: sonnet
 - 상태: `DONE` | `DONE_WITH_CONCERNS` | `NEEDS_CONTEXT` | `BLOCKED`
 - 커밋 목록, 실행한 테스트 명령과 결과 한 줄, 우려 사항
 - 인수 조건별 대응 테스트 매핑
+- `cycle.sh`로 실행될 때는 리포트 파일 마지막 줄을 `STATUS: <상태>`로 끝낸다 (스크립트가 이 줄로 다음 단계를 정한다)
+- 테스터 보고서로 수정을 요청받으면 Critical/Important만 고친다. 스펙 때문에 고칠 수 없으면 `STATUS: BLOCKED`와 이유를 쓴다
 - 빌드/캐시 산출물(`__pycache__`, `*.pyc`, `.venv` 등)을 커밋하지 않는다. 커밋 전에 `git status`와 `git diff --cached --stat`으로 확인한다.
