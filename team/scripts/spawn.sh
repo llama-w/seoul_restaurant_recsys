@@ -10,12 +10,14 @@ MEMBERS="$ROOT/team/members.md"
 pane_of() { herdr agent get "$1" 2>/dev/null | python3 -c 'import sys,json;print(json.load(sys.stdin)["result"]["agent"]["pane_id"])' 2>/dev/null || true; }
 split() { herdr pane split "$1" --direction "$2" --cwd "$ROOT" | python3 -c 'import sys,json;print(json.load(sys.stdin)["result"]["pane"]["pane_id"])'; }
 
-# "| 역할 | CLI | 모델 | 위치 | 비고 |" 표의 데이터 행 → "역할 CLI 모델 위치"
+# "| 역할 | CLI | 모델 | 탭 | 비고 |" 표의 데이터 행 → "역할 CLI 모델 탭" (표의 행 순서 유지)
 rows() { awk -F'|' '/^## 구성/{on=1;next} /^## /{on=0} on && /^\|/ {gsub(/ /,"",$2);gsub(/ /,"",$3);gsub(/ /,"",$4);gsub(/ /,"",$5); if($2!="" && $2!="역할" && $2 !~ /^-+$/) print $2,$3,$4,$5}' "$MEMBERS"; }
 
-# 자리별 패널 ID (macOS 기본 bash 3.2에는 연관 배열이 없어 자리마다 변수를 쓴다)
-role_at() { rows | awk -v p="$1" '$4==p {print $1}'; }
-RIGHT_TOP="$(pane_of "$(role_at right-top)")"
+LEAD_TAB="$(herdr pane get "$LEAD" | python3 -c 'import sys,json;print(json.load(sys.stdin)["result"]["pane"]["tab_id"])')"
+tab_by_label() { herdr tab list | python3 -c 'import sys,json
+for t in json.load(sys.stdin)["result"]["tabs"]:
+    if t.get("label")==sys.argv[1]: print(t["tab_id"]); break' "$1"; }
+new_tab() { herdr tab create --cwd "$ROOT" --label "$1" | python3 -c 'import sys,json;print(json.load(sys.stdin)["result"]["root_pane"]["pane_id"])'; }
 
 start() {
   local role="$1" kind="$2" model="$3" pane="$4"
@@ -29,15 +31,21 @@ start() {
   echo "$role: $kind/$model @ $pane"
 }
 
-# 자리 순서대로 만든다: right-top(팀장 오른쪽) → right-bottom(그 아래) → left-bottom(팀장 아래)
-for pos in right-top right-bottom left-bottom; do
-  line="$(rows | awk -v p="$pos" '$4==p')"; [ -z "$line" ] && continue
-  read -r role kind model _ <<<"$line"
-  if [ -n "$(pane_of "$role")" ]; then echo "$role: 이미 실행 중 (건너뜀)"; continue; fi
-  case "$pos" in
-    right-top)    pane="$(split "$LEAD" right)"; RIGHT_TOP="$pane" ;;
-    right-bottom) pane="$(split "${RIGHT_TOP:?right-top 자리가 먼저 있어야 합니다}" down)" ;;
-    left-bottom)  pane="$(split "$LEAD" down)" ;;
-  esac
+# 탭별로, 표의 행 순서대로 왼쪽부터 나란히 놓는다. 팀장 행의 탭은 팀장 패널이 있는 탭이 된다
+herdr tab rename "$LEAD_TAB" "$(rows | awk '$1=="lead"{print $4}')" >/dev/null
+CUR_TAB=""; LAST=""
+while read -r role kind model tab; do
+  if [ "$tab" != "$CUR_TAB" ]; then CUR_TAB="$tab"; LAST=""; fi
+  if [ "$role" = lead ]; then LAST="$LEAD"; continue; fi
+  p="$(pane_of "$role")"
+  if [ -n "$p" ]; then echo "$role: 이미 실행 중 (건너뜀)"; LAST="$p"; continue; fi
+  if [ -n "$LAST" ]; then
+    pane="$(split "$LAST" right)"
+  elif [ -n "$(tab_by_label "$tab")" ]; then
+    echo "$tab 탭이 이미 있지만 기준 패널을 찾지 못했습니다. 탭을 정리하고 다시 실행하세요." >&2; exit 1
+  else
+    pane="$(new_tab "$tab")"
+  fi
+  LAST="$pane"
   start "$role" "$kind" "$model" "$pane"
-done
+done < <(rows)
