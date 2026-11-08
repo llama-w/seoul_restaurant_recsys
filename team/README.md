@@ -13,9 +13,10 @@ team/
     developer.md  개발자
     tester.md     테스터
   scripts/
-    spawn.sh      개발자/테스터 패널 생성
+    spawn.sh      members.md를 읽어 팀원 패널 생성 (이미 떠 있으면 건너뜀)
     dispatch.sh   역할 에이전트에게 일 시키고 결과 받기
     cycle.sh      개발자 ⇄ 테스터 왕복을 돌리고 최종 결과만 반환
+  members.md    팀원별 CLI·모델·화면 위치 (단일 출처, spawn.sh가 읽음)
   workflow.md   순환 규칙 (상세)
   CHANGELOG.md  역할/워크플로 변경 이력
 ```
@@ -25,22 +26,24 @@ team/
 | 역할 | 실행 위치 | 하는 일 | 할 수 있는 것 | 하지 않는 것 |
 |---|---|---|---|---|
 | 팀장 (`lead`) | 메인 세션 | 계획, 스펙 검토, 태스크 분배, 판정, 병합 | 스펙/계약 수정, 커밋, push, PR | 구현 코드 작성 |
-| 기획자 (`planner`) | herdr 탭 `planner` | 스펙 초안, 일정/우선순위 제안, 문서 간 충돌 지적 | `spec/features/` 파일 작성 | 코드·테스트·계약 수정, 커밋 |
+| 기획자 (`planner`) | 왼쪽 아래 패널 | 스펙 초안, 일정/우선순위 제안, 문서 간 충돌 지적 | `spec/features/` 파일 작성 | 코드·테스트·계약 수정, 커밋 |
 | 개발자 (`developer`) | 오른쪽 위 패널 | 승인된 스펙의 태스크를 TDD로 구현 | 작업 브랜치에 커밋 | 스펙 변경, push, 병합, 하위 에이전트 |
 | 테스터 (`tester`) | 오른쪽 아래 패널 | 인수 조건 기준 검증, 경계 입력 시도, 규약 점검 | 테스트·린트 실행, 확인용 스크립트(스크래치패드) | 프로덕션 코드 수정, 커밋 |
 
-모든 역할 에이전트는 Sonnet으로 돈다 (역할 파일 frontmatter의 `model`). 팀장은 메인 세션의 모델을 쓴다.
+팀원별 CLI(claude/codex)와 모델은 [members.md](members.md)에 기록한다. 지금은 팀장 Opus, 나머지 Sonnet이고 모두 Claude Code다.
+역할 파일 frontmatter의 `model`은 같은 역할을 Claude Code 하위 에이전트(Agent 도구)로 부를 때 쓰이고, herdr 패널은 `members.md`의 모델로 띄운다.
 
-## 화면 배치 (herdr)
+## 화면 배치 (herdr, 탭 하나)
 
 ```
-탭 1                                   탭 2
-┌────────────────┬───────────────┐     ┌──────────────────┐
-│                │  developer    │     │                  │
-│  팀장 (메인)   ├───────────────┤     │  planner         │
-│                │  tester       │     │                  │
-└────────────────┴───────────────┘     └──────────────────┘
+┌──────────────────┬──────────────────┐
+│ 팀장 (메인)      │ developer        │
+├──────────────────┼──────────────────┤
+│ planner          │ tester           │
+└──────────────────┴──────────────────┘
 ```
+
+자리와 담당은 [members.md](members.md)의 `위치` 열로 바꿀 수 있다.
 
 ## 순환 (요약, 상세는 [workflow.md](workflow.md))
 
@@ -69,12 +72,8 @@ team/
 ## 사용법
 
 ```bash
-# 개발자/테스터 패널 생성 (herdr 안에서, 팀장 패널 기준 오른쪽 위/아래)
+# 팀원 패널 생성 (herdr 안, 팀장 패널에서). members.md의 CLI·모델·위치대로 띄우고, 이미 떠 있는 팀원은 건너뛴다
 team/scripts/spawn.sh
-
-# 기획자 탭 생성 (수동)
-herdr tab create --cwd "$PWD" --label planner        # 출력의 root_pane.pane_id 확인
-herdr agent start planner --kind claude --pane <pane_id> -- --agent planner
 
 # 태스크 하나를 개발자 ⇄ 테스터 순환으로 끝까지 (기본 경로)
 team/scripts/cycle.sh spec/features/<기능>.md <브리프.md> <작업 폴더>
