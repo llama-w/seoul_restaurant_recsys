@@ -1,0 +1,98 @@
+"""합성 페르소나/이벤트를 rc DB에 적재하고 정리한다. 명부(sim.persona)가 합성 여부의 기준이다."""
+
+import json
+from pathlib import Path
+
+import psycopg
+
+from seed_restaurants.generator import CATEGORY_CODES
+from sim_users.events import Interaction
+from sim_users.generator import Persona
+
+SCHEMA_SQL = (Path(__file__).parent / "schema.sql").read_text()
+
+PURGE_EVENTS_SQL = (
+    "DELETE FROM public.interaction WHERE user_id IN (SELECT user_id FROM sim.persona)"
+)
+DROP_SCHEMA_SQL = "DROP SCHEMA sim CASCADE"
+PURGE_STATEMENTS = (PURGE_EVENTS_SQL, DROP_SCHEMA_SQL)
+
+CONFLICT_SAMPLE_SIZE = 5
+
+INSERT_PERSONA_SQL = (
+    "INSERT INTO sim.persona (user_id, category_pref, price_tier, home_lng, home_lat, "
+    "work_lng, work_lat, distance_sensitivity) VALUES (%s, %s::jsonb, %s, %s, %s, %s, %s, %s)"
+)
+COPY_INTERACTION_SQL = (
+    "COPY public.interaction (user_id, restaurant_id, event_type, rating, occurred_at) "
+    "FROM STDIN"
+)
+
+
+class IdConflictError(RuntimeError):
+    """만들 user_id가 명부 밖 interaction과 겹칠 때."""
+
+
+def persona_row(p: Persona) -> tuple:
+    # 업종 순서를 CATEGORY_CODES로 고정해 직렬화 결과가 항상 같게 한다
+    pref = json.dumps({c: p.category_pref[c] for c in CATEGORY_CODES})
+    return (
+        p.user_id,
+        pref,
+        p.price_tier,
+        p.home[0],
+        p.home[1],
+        p.work[0],
+        p.work[1],
+        p.distance_sensitivity,
+    )
+
+
+def interaction_row(i: Interaction) -> tuple:
+    return (i.user_id, i.restaurant_id, i.event_type, i.rating, i.occurred_at)
+
+
+def apply_schema(conn: psycopg.Connection) -> None:
+    conn.execute(SCHEMA_SQL)
+
+
+def check_conflicts(conn: psycopg.Connection, user_ids: list[int]) -> None:
+    rows = conn.execute(
+        "SELECT DISTINCT user_id FROM public.interaction "
+        "WHERE user_id = ANY(%s) AND user_id NOT IN (SELECT user_id FROM sim.persona) "
+        "ORDER BY user_id LIMIT %s",
+        (user_ids, CONFLICT_SAMPLE_SIZE),
+    ).fetchall()
+    if rows:
+        sample = ", ".join(str(r[0]) for r in rows)
+        raise IdConflictError(
+            f"합성 user_id가 명부 밖 interaction과 겹칩니다 (예: {sample}). --start-id를 바꾸세요."
+        )
+
+
+def load_synthetic(
+    conn: psycopg.Connection,
+    personas: list[Persona],
+    interactions: list[Interaction],
+) -> int:
+    """명부 전체를 이번 결과로 교체한다. 호출자가 트랜잭션을 관리한다. 지운 이벤트 건수를 반환한다."""
+    apply_schema(conn)
+    check_conflicts(conn, [p.user_id for p in personas])
+    deleted = conn.execute(PURGE_EVENTS_SQL).rowcount
+    conn.execute("DELETE FROM sim.persona")
+    with conn.cursor() as cur:
+        cur.executemany(INSERT_PERSONA_SQL, [persona_row(p) for p in personas])
+        with cur.copy(COPY_INTERACTION_SQL) as copy:
+            for i in interactions:
+                copy.write_row(interaction_row(i))
+    return deleted
+
+
+def purge(conn: psycopg.Connection) -> tuple[int, int] | None:
+    """(지운 이벤트 수, 지운 페르소나 수). sim 스키마가 없으면 None."""
+    if conn.execute("SELECT to_regclass('sim.persona')").fetchone()[0] is None:
+        return None
+    events = conn.execute(PURGE_EVENTS_SQL).rowcount
+    personas = conn.execute("SELECT count(*) FROM sim.persona").fetchone()[0]
+    conn.execute(DROP_SCHEMA_SQL)
+    return events, personas
