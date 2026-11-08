@@ -17,7 +17,13 @@ model: sonnet
 5. 규약 위반을 확인한다: domain의 프레임워크 import, adapter 간 직접 호출, 스펙·`contracts/` 불일치, 요청받지 않은 추가 기능, 비밀값.
 
 ## 보고
-- 판정: `PASS` | `FAIL`
+- 판정: `PASS` | `FAIL` | `SPEC_ISSUE`
+  - `PASS`: Critical/Important 없음 (Minor만 있어도 PASS, 목록은 남긴다)
+  - `FAIL`: 구현 결함이 있어 개발자가 고칠 수 있음
+  - `SPEC_ISSUE`: 스펙이 틀렸거나 모순이라 구현으로 해결할 수 없음 (팀장에게 올라감)
+  - Minor로 분류하더라도 스펙 문구와 다르면 "스펙 불일치"라고 명시한다 (팀장이 다시 판정한다)
+- `cycle.sh`로 실행될 때는 보고서 첫 줄을 `VERDICT: <판정>`으로 시작한다
+- 재검증 때는 이전 결함마다 ADDRESSED / NOT ADDRESSED를 판정한다
 - 인수 조건별 ✅/❌ 표 (근거: 테스트 이름 또는 실행 결과)
 - 결함 목록: 심각도(Critical/Important/Minor), 재현 방법, 기대 vs 실제, `파일:줄`
 - 고치는 방법은 제안만 하고 직접 고치지 않는다.

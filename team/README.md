@@ -15,6 +15,7 @@ team/
   scripts/
     spawn.sh      개발자/테스터 패널 생성
     dispatch.sh   역할 에이전트에게 일 시키고 결과 받기
+    cycle.sh      개발자 ⇄ 테스터 왕복을 돌리고 최종 결과만 반환
   workflow.md   순환 규칙 (상세)
   CHANGELOG.md  역할/워크플로 변경 이력
 ```
@@ -48,13 +49,19 @@ team/
                                         │
          ┌──────────────────────────────┘
          ▼
-팀장 ──브리프──▶ 개발자: TDD 구현, 커밋, 리포트
-  ▲                                │
-  │                                ▼
-  │       팀장 ──검증 요청──▶ 테스터: PASS / FAIL
-  │                                │
-  └── FAIL: 팀장이 판정 → 개발자에게 수정 지시 (최대 3회)
-      PASS: 다음 태스크, 끝나면 팀장이 push + PR
+팀장 ──브리프──▶ cycle.sh ┌─────────────────────────────────────┐
+                          │ 개발자: TDD 구현, 커밋              │
+                          │    ▼                                │
+                          │ 테스터: PASS / FAIL / SPEC_ISSUE    │
+                          │    │ FAIL                           │
+                          │    ▼                                │
+                          │ 개발자: 수정 ──▶ 테스터: 재검증     │
+                          │ (최대 3회)                          │
+                          └──────────────┬──────────────────────┘
+                                         ▼
+팀장 ◀── 최종 결과 하나: PASS / MAX_ROUNDS / SPEC_ISSUE / DEV_ESCALATION
+  │
+  └─ PASS면 Minor 재판정 후 push + PR
 ```
 
 사용자 승인이 필요한 곳은 **스펙과 계획**뿐이다. 구현, push, PR, 병합은 팀장이 묻지 않고 진행한다.
@@ -69,10 +76,13 @@ team/scripts/spawn.sh
 herdr tab create --cwd "$PWD" --label planner        # 출력의 root_pane.pane_id 확인
 herdr agent start planner --kind claude --pane <pane_id> -- --agent planner
 
-# 일 시키기: 끝날 때까지 기다린 뒤 마지막 출력을 보여준다
-team/scripts/dispatch.sh developer "<브리프>"
-team/scripts/dispatch.sh tester "<검증 요청>"
+# 태스크 하나를 개발자 ⇄ 테스터 순환으로 끝까지 (기본 경로)
+team/scripts/cycle.sh spec/features/<기능>.md <브리프.md> <작업 폴더>
+echo $?   # 0 PASS, 2 MAX_ROUNDS, 3 SPEC_ISSUE, 4 DEV_ESCALATION
+
+# 한 역할에게 단발로 일 시키기: 끝날 때까지 기다린 뒤 마지막 출력을 보여준다
 team/scripts/dispatch.sh planner "<기획 과제>"
+team/scripts/dispatch.sh tester "<단발 검증 요청>"
 
 # 상태 확인
 herdr agent list
@@ -85,9 +95,9 @@ herdr agent read <역할>
 
 **테스터 요청**에 넣는 것: 스펙 경로, `BASE..HEAD` 커밋 범위, 개발자 리포트 경로, 특히 볼 위험(통계 테스트 안정성, 경계 입력, 성능 기준).
 
-**리포트**는 파일로 주고받는다 (팀장 세션의 스크래치패드). 응답에는 상태와 한 줄 요약만 담아 팀장 컨텍스트를 아낀다.
-- 개발자 상태: `DONE` | `DONE_WITH_CONCERNS` | `NEEDS_CONTEXT` | `BLOCKED`
-- 테스터 판정: `PASS` | `FAIL` + 결함 목록 (Critical / Important / Minor)
+**리포트**는 `cycle.sh`의 작업 폴더에 파일로 쌓인다 (`dev-report.md`, `test-round-<N>.md`, `cycle.log`). 응답에는 한 줄 요약만 담는다. 스크립트는 화면 출력이 아니라 파일의 아래 줄로 다음 단계를 정한다.
+- 개발자: 리포트 마지막 줄 `STATUS: DONE | DONE_WITH_CONCERNS | NEEDS_CONTEXT | BLOCKED`
+- 테스터: 보고서 첫 줄 `VERDICT: PASS | FAIL | SPEC_ISSUE` + 결함 목록 (Critical / Important / Minor)
 
 Minor 결함은 수정 순환에 넣지 않고 PR 설명에 남긴다.
 
@@ -99,6 +109,8 @@ Minor 결함은 수정 순환에 넣지 않고 PR 설명에 남긴다.
 | 여러 에이전트가 같은 작업 폴더를 씀 | herdr 패널이 모두 같은 저장소 경로에서 실행됨 | 개발자는 `git add <파일>`만 쓰고 `git add -A` 금지. 에이전트가 일하는 중에는 팀장이 브랜치를 바꾸지 않는다. 동시에 다른 브랜치가 필요하면 `git worktree`를 쓴다 |
 | PR이 CI를 통과했는데 병합되지 않음 (`BEHIND`) | 앞선 PR이 병합돼서 브랜치가 `develop`보다 뒤처짐 | `gh pr update-branch <번호>`로 갱신하면 CI 재실행 후 자동 병합 |
 | 세션이 끊겨 개발자 리포트가 사라짐 | 리포트를 세션 스크래치패드에 둠 | 커밋은 git에 남으므로 커밋 범위로 테스터 검증을 다시 돌린다. 리포트가 없다고 검증을 건너뛰지 않는다 |
+| QA 결과가 매번 팀장을 거쳐 왕복이 느림 | 처음 설계가 "문제가 있으면 팀장에게 보고"라 FAIL마다 팀장이 중계. 실제로는 판정할 것 없이 전달만 한 경우가 대부분 | `cycle.sh`로 개발자 ⇄ 테스터 직접 왕복, 팀장은 최종 결과만 받음 (0.3.0). 스펙 문제와 3회 초과는 여전히 팀장에게 올라온다 |
+| 테스터가 스펙 위반을 Minor로 분류 | tz 처리(스펙은 UTC)를 Minor로 판정 | 테스터는 스펙 불일치를 명시하고, 팀장이 PASS 때도 Minor 목록을 재판정 |
 | 승인 여부가 애매함 | "진행해 줘" 같은 요청을 스펙 승인으로 해석 | 스펙 승인은 승인 항목을 명시해서 따로 받는다 |
 
 ## 재시작과 복구
