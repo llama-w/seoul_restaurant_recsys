@@ -6,6 +6,7 @@
 - PostgreSQL 17 인스턴스 1개, 서비스별 데이터베이스 분리: `auth`, `place`, `rc` (개발용 계정은 `postgres/postgres` 공통)
 - DB가 다르므로 조인과 FK가 구조적으로 불가능. 다른 서비스의 ID(`user_id`, `restaurant_id`)는 값으로만 보관
 - PostGIS 확장은 `place` DB에만 설치
+- 예외: `data/` 오프라인 도구(서비스 런타임이 아님)는 `place` DB를 읽기 전용으로 조회할 수 있다 ([data-sim-load](../features/data-sim-load.md))
 - 인스턴스 분리가 필요해지면 각 서비스의 접속 URL만 바꾼다 (서비스는 자기 DB URL만 안다)
 - ID는 `bigint identity`, 시간은 `timestamptz`(UTC), 이름은 `snake_case`
 - 음식점 원본에 의존하지 않는다 (소스 독립): `source`, `source_id`, `raw_category`로 출처를 남기고, 업종 매핑은 적재 단계에서 처리
@@ -86,9 +87,17 @@
 `id`, `trained_at`, `params` jsonb, `metrics` jsonb (precision@10, recall@10, NDCG@10 등 포트폴리오 수치 기록)
 - 유저/음식점 벡터는 DB가 아니라 Redis에 저장한다.
 
-## sim (선택, `rc` DB의 `sim` 스키마, 2일차 합성 데이터 생성기와 함께 확정)
-### persona
-`user_id`, 업종 선호 벡터, 가격대, 집/직장 좌표, 거리 민감도
+## sim (`rc` DB의 `sim` 스키마, 합성 데이터 전용, 정본 DDL은 `data/sim_users/schema.sql`)
+### persona (합성 유저 명부)
+| 컬럼 | 타입 | 비고 |
+|---|---|---|
+| user_id | bigint PK | |
+| category_pref | jsonb NOT NULL | `{"KOREAN": 0.31, ...}`, 모든 업종 코드를 키로 가짐 |
+| price_tier | smallint NOT NULL | 1~3 |
+| home_lng, home_lat, work_lng, work_lat | double precision NOT NULL | `rc`에는 PostGIS가 없어 숫자 컬럼 |
+| distance_sensitivity | double precision NOT NULL | 0~1 |
+
+- 어떤 `user_id`가 합성인지는 번호가 아니라 이 명부에 있는지로 판단한다. 합성 이벤트 재적재와 정리(`--purge`: 명부 기준 `interaction` 삭제 후 `DROP SCHEMA sim CASCADE`)는 이 명부 기준으로만 동작한다 ([data-sim-load](../features/data-sim-load.md))
 - 평가 항목 "복원한 취향과 심어둔 취향의 일치도"의 정답지. 서비스 테이블(`public`)과 분리하려고 별도 스키마에 둔다.
 - `rc`는 분석/평가 성격이라 `interaction`, `model_run`, `sim.persona`가 같은 DB에 모인다.
 

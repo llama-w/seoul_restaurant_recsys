@@ -2,7 +2,7 @@
 
 - 서비스: data (`data/`)
 - 관련 일차: 2일차 마지막 단계 (생성기 → `rc` DB 적재)
-- 상태: 초안 (승인 필요, 아래 "승인 항목" 1~4)
+- 상태: 승인됨 (구현 전, 승인 항목 1~4 모두 추천안대로 승인)
 - 선행: [data-synthetic-users.md](data-synthetic-users.md) (`Persona`), [data-synthetic-events.md](data-synthetic-events.md) (`generate_interactions`), [data-synthetic-restaurants.md](data-synthetic-restaurants.md) (적재 패턴)
 
 ## 목적
@@ -124,11 +124,11 @@
 | 페르소나·이벤트 적재를 한 트랜잭션 | 페르소나만 있고 이벤트가 없는 중간 상태를 남기지 않음 | 단계별 커밋 |
 | 통합 테스트 6개만 | 단위로 검증 가능한 것(변환, 조립, 인자, SQL 문구)은 DB 없이 처리. DB가 필요한 것은 DDL 멱등, 명부 기준 재적재/축소/충돌 롤백, 정리, 읽기 전용 조회뿐 | 단계마다 Testcontainers 테스트 |
 
-## 정합성 메모 (이 스펙이 문서와 다른 점, 문서는 수정하지 않았음)
-- [db-design.md](../plan/db-design.md) `sim`은 "선택, 확정 예정"이다. 이 스펙의 `sim.persona` 컬럼 정의가 승인되면 db-design의 `sim` 절을 같은 내용으로 갱신해야 한다
-- db-design "미정"은 마이그레이션 도구를 "결정됨(place Flyway, auth/recommend Alembic)"으로 적고 있지만, 의뢰 내용과 달리 rc에는 아직 Alembic 의존성과 마이그레이션이 없다. 이 스펙은 도구를 도입하지 않고 `schema.sql`로 우회한다
+## 정합성 메모
+- 승인에 따라 [CLAUDE.md](../../CLAUDE.md)와 [db-design.md](../plan/db-design.md)에 `data/` 읽기 전용 예외를 한 줄씩 추가했고, db-design의 `sim` 절을 이 스펙의 `sim.persona` 정의로 갱신했다
+- db-design "미정"은 마이그레이션 도구를 "결정됨(place Flyway, auth/recommend Alembic)"으로 적고 있지만, rc에는 아직 Alembic 의존성과 마이그레이션이 없다. 이 스펙은 도구를 도입하지 않고 `schema.sql`로 우회한다
 
-## 승인 항목 (추천안, 사용자 확인 필요)
+## 승인 항목 (사용자 승인 완료)
 1. `data/` 오프라인 도구의 `place` DB 읽기 전용 조회를 규칙의 예외로 승인 (A안). 승인 시 CLAUDE.md와 db-design에 한 줄 추가
 2. `interaction` 임시 DDL을 data가 만드는 방식(`schema.sql`) 승인 (rc 첫 마이그레이션 때 정본 이관)
 3. 합성 `user_id`의 `auth.users` 등록은 보류 (이 스펙은 등록하지 않음)

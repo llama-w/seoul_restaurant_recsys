@@ -40,4 +40,4 @@ uv run ruff check . && uv run ruff format .
 ## 구조 메모
 - Python: `app/` 레이아웃(빌드 없음). `app/{domain, application, adapter/{inbound,outbound}, core}`, 테스트는 `tests/`
 - place: 기준 패키지 `com.example.seoul_restaurant_recsys_place` 아래 `domain`, `application`, `adapter`, `config`
-- DB는 서비스별 데이터베이스(`auth`, `place`, `rc`)로 분리 (Postgres 인스턴스 1개, 개발용 계정 `postgres/postgres` 공통). 다른 서비스 DB를 직접 조회하지 않는다.
+- DB는 서비스별 데이터베이스(`auth`, `place`, `rc`)로 분리 (Postgres 인스턴스 1개, 개발용 계정 `postgres/postgres` 공통). 다른 서비스 DB를 직접 조회하지 않는다. 예외: `data/` 오프라인 도구는 시드/평가 데이터 생성을 위해 `place` DB를 읽기 전용으로 조회할 수 있다 (`spec/features/data-sim-load.md`).
