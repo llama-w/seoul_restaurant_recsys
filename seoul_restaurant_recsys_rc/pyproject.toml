@@ -12,6 +12,7 @@ dependencies = [
     "fastapi[standard]>=0.142.2",
     "implicit>=0.7.3",
     "numpy>=2.5.3",
+    "psycopg[binary]>=3.2",
     "redis>=8.1.0",
     "scipy>=1.18.1",
 ]
@@ -21,4 +22,5 @@ dev = [
     "httpx>=0.28.1",
     "pytest>=9.1.1",
     "ruff>=0.16.10",
+    "testcontainers[postgres,redis]>=4.15.0",
 ]
