@@ -13,6 +13,7 @@ dependencies = [
     "implicit>=0.7.3",
     "numpy>=2.5.3",
     "redis>=8.1.0",
+    "scipy>=1.18.1",
 ]
 
 [dependency-groups]

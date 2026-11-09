@@ -1290,6 +1290,7 @@ dependencies = [
     { name = "implicit" },
     { name = "numpy" },
     { name = "redis" },
+    { name = "scipy" },
 ]
 
 [package.dev-dependencies]
@@ -1306,6 +1307,7 @@ requires-dist = [
     { name = "implicit", specifier = ">=0.7.3" },
     { name = "numpy", specifier = ">=2.5.3" },
     { name = "redis", specifier = ">=8.1.0" },
+    { name = "scipy", specifier = ">=1.18.1" },
 ]
 
 [package.metadata.requires-dev]
