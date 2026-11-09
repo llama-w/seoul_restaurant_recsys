@@ -9,16 +9,15 @@ from app.adapter.inbound.batch.config import resolve_db_url, resolve_redis_url
 for _name in ("OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "OMP_NUM_THREADS"):
     os.environ.setdefault(_name, "1")
 
+USAGE = "usage: python -m app.adapter.inbound.batch (train|evaluate) [options]"
 
-def main(argv: list[str] | None = None) -> int:
-    argv = sys.argv[1:] if argv is None else argv
-    if not argv or argv[0] != "train":
-        print(
-            "usage: python -m app.adapter.inbound.batch train [options]",
-            file=sys.stderr,
-        )
-        return 2
-    params = parse_train_args(argv[1:])  # 잘못된 값이면 SystemExit(2)
+
+def _libs() -> dict[str, str]:
+    return {"implicit": version("implicit"), "numpy": version("numpy")}
+
+
+def _train(argv: list[str]) -> int:
+    params = parse_train_args(argv)  # 잘못된 값이면 SystemExit(2)
 
     from redis import Redis
 
@@ -40,7 +39,7 @@ def main(argv: list[str] | None = None) -> int:
         trainer=ImplicitFactorTrainer(),
         runs=PgModelRunRepository(db_url),
         store=RedisVectorStore(Redis.from_url(resolve_redis_url(os.environ))),
-        libs={"implicit": version("implicit"), "numpy": version("numpy")},
+        libs=_libs(),
     )
     try:
         apply_schema(db_url)
@@ -53,3 +52,59 @@ def main(argv: list[str] | None = None) -> int:
         f"pairs={result.pairs} train_seconds={result.seconds:.1f}"
     )
     return 0
+
+
+def _evaluate(argv: list[str]) -> int:
+    params = parse_train_args(argv, prog="evaluate")
+
+    from app.adapter.inbound.batch.report import format_report
+    from app.adapter.outbound.factorization.implicit_trainer import (
+        ImplicitFactorTrainer,
+    )
+    from app.adapter.outbound.persistence.postgres import (
+        InteractionTableMissingError,
+        PgInteractionReader,
+        PgModelRunRepository,
+        apply_schema,
+    )
+    from app.adapter.outbound.persistence.sim_reader import (
+        PgPersonaReader,
+        PgRestaurantCatalogReader,
+        SimTablesMissingError,
+    )
+    from app.application.service.evaluate_als import (
+        EvaluateAlsService,
+        EvaluationInputError,
+    )
+
+    db_url = resolve_db_url(os.environ)
+    service = EvaluateAlsService(
+        reader=PgInteractionReader(db_url),
+        personas=PgPersonaReader(db_url),
+        catalog=PgRestaurantCatalogReader(db_url),
+        trainer=ImplicitFactorTrainer(),
+        runs=PgModelRunRepository(db_url),
+        libs=_libs(),
+    )
+    try:
+        apply_schema(db_url)
+        result = service.run(params)
+    except (
+        EvaluationInputError,
+        InteractionTableMissingError,
+        SimTablesMissingError,
+    ) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    print(f"run_id={result.run_id}\n")
+    print(format_report(result.metrics))
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if not argv or argv[0] not in ("train", "evaluate"):
+        print(USAGE, file=sys.stderr)
+        return 2
+    command, rest = argv[0], argv[1:]
+    return _train(rest) if command == "train" else _evaluate(rest)

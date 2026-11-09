@@ -82,7 +82,7 @@ class EvaluateAlsService:
             ("sim.restaurant_ref", len(catalog.restaurant_ids)),
         ):
             if size == 0:
-                raise EvaluationInputError(f"{name}가 비어 있다: {LOAD_HINT}")
+                raise EvaluationInputError(f"{name} 입력이 비어 있다: {LOAD_HINT}")
 
         split = split_events(events, {int(r) for r in catalog.restaurant_ids}, cfg)
         train_pairs = bundle_pairs(split.train_events)

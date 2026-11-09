@@ -39,3 +39,13 @@ def test_invalid_exits_with_2(argv):
     with pytest.raises(SystemExit) as e:
         parse_train_args(argv)
     assert e.value.code == 2
+
+
+def test_prog_name_and_main_usage(capsys):
+    from app.adapter.inbound.batch.main import main
+
+    assert main([]) == 2
+    assert main(["bogus"]) == 2
+    with pytest.raises(SystemExit) as e:
+        main(["evaluate", "--factors", "0"])
+    assert e.value.code == 2
