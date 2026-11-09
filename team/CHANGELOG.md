@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0
+전역 키트로 이관: 실행 설정(역할, 구성표, 스크립트)을 저장소에서 빼고 `~/.claude` 전역 키트를 단일 출처로 삼음
+
+- 배경: 회사 PC에서 같은 팀을 쓰면서 설정이 볼트의 `agent-team-kit`(전역 설치, 워크스페이스 단위 팀, 리포트 파일 기반 완료 판정 등)로 앞서 나갔다.
+  저장소의 `.claude/agents`(프로젝트 수준)가 전역보다 우선해서, 키트를 깔아도 이 프로젝트에서는 옛 역할이 쓰이는 문제가 있었다.
+- 변경: `.claude/agents/*`, `team/roles/*`, `team/members.md`, `team/scripts/*` 삭제. README는 키트 안내로 바꾸고, workflow.md와 이 이력은 기록으로 남김
+- 이후 변경 이력은 키트의 `team/CHANGELOG.md`에 남긴다
+
 ## 0.7.0
 탭 분리: `team_leader`(팀장 + 기획자) / `dev_team`(개발자 + 테스터)
 
