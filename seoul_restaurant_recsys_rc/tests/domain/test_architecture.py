@@ -14,3 +14,9 @@ def test_domain_does_not_import_infrastructure():
             elif isinstance(node, ast.ImportFrom) and node.module:
                 seen.append(node.module.split(".")[0])
     assert not FORBIDDEN & set(seen)
+
+
+def test_domain_does_not_use_scipy_stats():
+    root = Path(__file__).resolve().parents[2] / "app" / "domain"
+    for py in root.rglob("*.py"):
+        assert "scipy.stats" not in py.read_text(), py.name
