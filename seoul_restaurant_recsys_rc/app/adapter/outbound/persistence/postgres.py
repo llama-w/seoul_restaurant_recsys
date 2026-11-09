@@ -40,11 +40,18 @@ class PgModelRunRepository:
     def __init__(self, dsn: str):
         self._dsn = dsn
 
-    def insert(self, params: dict, trained_at: datetime) -> int:
+    def insert(
+        self, params: dict, trained_at: datetime, metrics: dict | None = None
+    ) -> int:
         with psycopg.connect(self._dsn, autocommit=True) as conn:
             row = conn.execute(
-                "INSERT INTO model_run (trained_at, params) VALUES (%s, %s) RETURNING id",
-                (trained_at, Jsonb(params)),
+                "INSERT INTO model_run (trained_at, params, metrics) "
+                "VALUES (%s, %s, %s) RETURNING id",
+                (
+                    trained_at,
+                    Jsonb(params),
+                    None if metrics is None else Jsonb(metrics),
+                ),
             ).fetchone()
         return row[0]
 
