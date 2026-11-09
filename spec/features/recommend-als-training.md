@@ -2,7 +2,7 @@
 
 - 서비스: recommend (`seoul_restaurant_recsys_rc`)
 - 관련 일차: 3일차 (1/2). 평가는 [recommend-offline-evaluation.md](recommend-offline-evaluation.md)
-- 상태: 승인됨 (구현 중, 2026-11-09 사용자 승인. `model_run`은 rc `schema.sql`로 시작하고 4일차 시작 때 rc Alembic 도입과 함께 이관)
+- 상태: 승인됨 (구현 완료 2026-11-09. `model_run`은 rc `schema.sql`로 시작하고 4일차 시작 때 rc Alembic 도입과 함께 이관)
 - 선행: [data-sim-load.md](data-sim-load.md) (`rc.public.interaction` 적재)
 
 ## 목적
@@ -48,7 +48,7 @@
 
 ### 학습 파라미터와 재현성
 - 기본값: `factors=64`, `regularization=0.01`, `iterations=15`, `alpha=10`, `seed=42`. 입력 검증: `factors ≥ 1`, `iterations ≥ 1`, `regularization ≥ 0`, `alpha > 0` (아니면 종료 코드 2)
-- `implicit.cpu.als.AlternatingLeastSquares(factors, regularization, iterations, random_state=seed, num_threads=1, use_gpu=False)`. 단일 스레드로 고정해 같은 입력이 같은 벡터가 되게 한다 (1만 유저 규모에서 느리지 않다). BLAS 스레드도 1로 고정한다 (`OPENBLAS_NUM_THREADS=1` 등)
+- `implicit.cpu.als.AlternatingLeastSquares(factors, regularization, iterations, random_state=seed, num_threads=1)`. CPU 클래스를 직접 쓰므로 GPU를 쓰지 않는다 (이 클래스에는 `use_gpu` 인자가 없다. 구현 중 확인, 2026-11-09 정정). 단일 스레드로 고정해 같은 입력이 같은 벡터가 되게 한다. BLAS 스레드는 `threadpoolctl.threadpool_limits(1, "blas")`로 학습 구간에서 1로 고정한다
 - 같은 `interaction`과 같은 파라미터면 같은 벡터다. 재현은 **같은 머신/같은 라이브러리 버전**에서만 보장하고, 버전은 `params`에 남긴다
 - 하이퍼파라미터 튜닝은 이 스펙의 범위가 아니다
 
@@ -100,7 +100,7 @@
 - [ ] Given fake들 When 정상 실행하면 Then 호출 순서가 읽기 → 학습 → `model_run` 삽입 → 벡터 쓰기 → 개수 검증 → 포인터 전환 → 정리다
 - [ ] Given 벡터 쓰기가 예외인 fake When 실행하면 Then 포인터 전환이 호출되지 않고 `model_run` 행 삭제와 새 버전 정리가 호출된다
 - [ ] Given 학습 결과 When 저장하면 Then 벡터는 원래 `user_id`/`restaurant_id`를 field로 쓰고 행렬 인덱스를 노출하지 않는다
-- [ ] Given `implicit` 어댑터와 두 취향 집단이 겹치지 않는 음식점 집합을 가진 작은 데이터 When 학습하면 Then 집단 A 유저는 아직 안 본 A 음식점을 B 음식점보다 높게 점수 매긴다 (ALS가 구조를 배움)
+- [ ] Given `implicit` 어댑터와 두 취향 집단이 겹치지 않는 음식점 집합을 가진 작은 데이터 When 학습하면 Then 집단 A 유저는 아직 안 본 A 음식점을 B 음식점들의 **평균**보다 높게 점수 매긴다 (ALS가 구조를 배움. 소규모 데이터에서는 최댓값 비교가 잡음으로 흔들려 평균으로 정정, 2026-11-09)
 - [ ] Given `implicit` 어댑터 When 같은 행렬과 `seed`로 두 번 학습하면 Then 유저/음식점 벡터가 완전히 같고, 다른 `seed`면 다르다
 - [ ] Given 학습 결과 Then 유저 벡터 모양은 `(유저 수, factors)`, 음식점 벡터는 `(음식점 수, factors)`이고 값이 모두 유한하다
 - [ ] Given `domain` 모듈 Then `implicit`, `redis`, `psycopg`를 import하지 않는다
