@@ -212,3 +212,8 @@ def test_purge_never_connects_to_place():
 
     assert run_purge(rc_url="rc-url", connect=connect) is None
     assert urls == ["rc-url"]
+
+
+def test_restaurant_ref_row_column_order_is_id_category_lng_lat():
+    ref = RestaurantRef(12, "CAFE", 127.02, 37.51)
+    assert loader.restaurant_ref_row(ref) == (12, "CAFE", 127.02, 37.51)

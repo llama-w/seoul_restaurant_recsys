@@ -6,7 +6,7 @@ from pathlib import Path
 import psycopg
 
 from seed_restaurants.generator import CATEGORY_CODES
-from sim_users.events import Interaction
+from sim_users.events import Interaction, RestaurantRef
 from sim_users.generator import Persona
 
 SCHEMA_SQL = (Path(__file__).parent / "schema.sql").read_text()
@@ -22,6 +22,10 @@ CONFLICT_SAMPLE_SIZE = 5
 INSERT_PERSONA_SQL = (
     "INSERT INTO sim.persona (user_id, category_pref, price_tier, home_lng, home_lat, "
     "work_lng, work_lat, distance_sensitivity) VALUES (%s, %s::jsonb, %s, %s, %s, %s, %s, %s)"
+)
+INSERT_RESTAURANT_REF_SQL = (
+    "INSERT INTO sim.restaurant_ref (restaurant_id, category_code, lng, lat) "
+    "VALUES (%s, %s, %s, %s)"
 )
 COPY_INTERACTION_SQL = (
     "COPY public.interaction (user_id, restaurant_id, event_type, rating, occurred_at) "
@@ -52,6 +56,10 @@ def interaction_row(i: Interaction) -> tuple:
     return (i.user_id, i.restaurant_id, i.event_type, i.rating, i.occurred_at)
 
 
+def restaurant_ref_row(r: RestaurantRef) -> tuple:
+    return (r.restaurant_id, r.category_code, r.lng, r.lat)
+
+
 def apply_schema(conn: psycopg.Connection) -> None:
     conn.execute(SCHEMA_SQL)
 
@@ -74,14 +82,19 @@ def load_synthetic(
     conn: psycopg.Connection,
     personas: list[Persona],
     interactions: list[Interaction],
+    refs: list[RestaurantRef],
 ) -> int:
     """명부 전체를 이번 결과로 교체한다. 호출자가 트랜잭션을 관리한다. 지운 이벤트 건수를 반환한다."""
     apply_schema(conn)
     check_conflicts(conn, [p.user_id for p in personas])
     deleted = conn.execute(PURGE_EVENTS_SQL).rowcount
     conn.execute("DELETE FROM sim.persona")
+    conn.execute("DELETE FROM sim.restaurant_ref")
     with conn.cursor() as cur:
         cur.executemany(INSERT_PERSONA_SQL, [persona_row(p) for p in personas])
+        cur.executemany(
+            INSERT_RESTAURANT_REF_SQL, [restaurant_ref_row(r) for r in refs]
+        )
         with cur.copy(COPY_INTERACTION_SQL) as copy:
             for i in interactions:
                 copy.write_row(interaction_row(i))

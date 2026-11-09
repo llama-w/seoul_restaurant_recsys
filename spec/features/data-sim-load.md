@@ -27,7 +27,7 @@
   4. **적재**: `RC_DB_URL`(없으면 `POSTGRES_*`로 `rc` DB)로 연결해 한 트랜잭션에서 아래 순서로 수행한다. 중간에 실패하면 전부 롤백된다
      1. 스키마 보장 (`schema.sql`)
      2. **충돌 검사**: 이번에 만들 `user_id` 중 `interaction`에 이미 행이 있는데 `sim.persona`에는 없는 것이 있으면(합성이 아닌 데이터와 ID 충돌) 아무것도 쓰지 않고 충돌 ID 일부를 보여주며 오류로 종료한다
-     3. 명부(`sim.persona`)에 있는 모든 유저의 `interaction` 삭제 → `sim.persona` 비움 → 새 페르소나 삽입 → 새 이벤트 `COPY`. 즉 **명부 전체를 이번 실행 결과로 교체**한다 (유저 수를 줄여 다시 돌려도 이전 실행의 잔여 데이터가 남지 않는다)
+     3. 명부(`sim.persona`)에 있는 모든 유저의 `interaction` 삭제 → `sim.persona` 비움 → 새 페르소나 삽입 → 새 이벤트 `COPY`, 그리고 `sim.restaurant_ref`를 비우고 이번 음식점 목록으로 채움 (같은 트랜잭션이라 순서는 결과에 영향 없음). 즉 **명부 전체를 이번 실행 결과로 교체**한다 (유저 수를 줄여 다시 돌려도 이전 실행의 잔여 데이터가 남지 않는다)
   5. 결과 출력: 페르소나 건수, 활성 음식점 수(건너뜀 포함), 이벤트 종류별 건수, 교체로 지운 이벤트 건수
 - **정리(`--purge`)**: `RC_DB_URL`로 연결해 한 트랜잭션에서 (1) `DELETE FROM interaction WHERE user_id IN (SELECT user_id FROM sim.persona)` (2) `DROP SCHEMA sim CASCADE`를 수행한다. `place` DB는 읽지도 쓰지도 않는다. `sim` 스키마가 없으면 아무것도 하지 않고 "정리할 합성 데이터 없음"을 출력하고 성공 종료한다 (멱등). 지운 이벤트 건수와 페르소나 건수를 출력한다. `public.interaction` 테이블 자체는 rc 서비스 소유(임시 DDL)이므로 지우지 않는다
 - 같은 인자와 같은 `place` 음식점 집합이면 `rc` 결과가 항상 같다 (재적재는 명부 전체 교체이므로 몇 번 실행해도 같다). 음식점 집합이 바뀌면(적재 추가, 폐업) 이벤트도 달라지는 것이 정상이다
@@ -39,6 +39,7 @@
 | 테이블 | 컬럼 | 비고 |
 |---|---|---|
 | `sim.persona` | `user_id` bigint PK, `category_pref` jsonb NOT NULL, `price_tier` smallint NOT NULL, `home_lng`, `home_lat`, `work_lng`, `work_lat` double precision NOT NULL, `distance_sensitivity` double precision NOT NULL | `rc`에는 PostGIS가 없어서([db-design](../plan/db-design.md) "PostGIS는 place에만") 좌표를 숫자 컬럼으로 둔다. `category_pref`는 `{"KOREAN": 0.31, ...}` 형태 (업종 순서 의존 제거) |
+| `sim.restaurant_ref` | `restaurant_id` bigint PK, `category_code` varchar NOT NULL, `lng`, `lat` double precision NOT NULL | 이벤트 생성에 쓴 음식점 스냅샷. recommend 오프라인 평가가 `place`를 읽지 않고 쓰도록 복사해 둔다 (2026-11-09 추가, [recommend-offline-evaluation](recommend-offline-evaluation.md)) |
 | `public.interaction` | db-design 정의 그대로: `id` bigint identity PK, `user_id`, `restaurant_id`, `event_type`, `rating` smallint NULL, `occurred_at` timestamptz | 인덱스 `(user_id, occurred_at)`, `(occurred_at)`. 유니크 제약은 추가하지 않는다 (아래 결정 참고) |
 
 - `interaction`의 DDL 정본은 원래 rc 서비스의 마이그레이션이다. rc에 아직 마이그레이션이 없어서 `schema.sql`이 **임시로** 같은 정의를 만든다. rc 첫 마이그레이션이 생기면 `interaction` 부분은 `schema.sql`에서 지우고, data 통합 테스트는 place와 같은 방식(서비스 마이그레이션 적용)으로 바꾼다

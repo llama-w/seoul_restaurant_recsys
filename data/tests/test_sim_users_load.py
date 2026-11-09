@@ -33,9 +33,9 @@ def rc_url(rc_base_url):
     return rc_base_url
 
 
-def load(rc_url, users, start_id=1_000_000, seed=7):
+def load(rc_url, users, start_id=1_000_000, seed=7, refs=REFS):
     personas, interactions = build_dataset(
-        REFS,
+        refs,
         users=users,
         seed=seed,
         start_id=start_id,
@@ -44,7 +44,7 @@ def load(rc_url, users, start_id=1_000_000, seed=7):
         end=END,
     )
     with psycopg.connect(rc_url) as conn:
-        return loader.load_synthetic(conn, personas, interactions)
+        return loader.load_synthetic(conn, personas, interactions, refs)
 
 
 def scalar(rc_url, sql, *params):
@@ -73,13 +73,10 @@ def test_schema_and_persona_load_are_idempotent_and_roundtrip(rc_url):
 
     load(rc_url, 5, seed=2)
     expected = generate_personas(5, 2, 1_000_000)[0]
-    pref, tier = (
-        psycopg.connect(rc_url)
-        .execute(
+    with psycopg.connect(rc_url) as conn:
+        pref, tier = conn.execute(
             "SELECT category_pref, price_tier FROM sim.persona WHERE user_id = 1000000"
-        )
-        .fetchone()
-    )
+        ).fetchone()
     assert pref == pytest.approx(expected.category_pref)
     assert tier == expected.price_tier
 
@@ -195,3 +192,24 @@ def test_end_to_end_run_load_then_purge(conn, postgis_url, rc_url):
     run_purge(rc_url=rc_url)
     assert scalar(rc_url, "SELECT count(*) FROM interaction") == 0
     assert scalar(postgis_url, "SELECT count(*) FROM restaurant") == 50
+
+
+def test_restaurant_ref_snapshot_is_replaced_not_appended_and_purged(rc_url):
+    load(rc_url, 5)
+    assert scalar(rc_url, "SELECT count(*) FROM sim.restaurant_ref") == len(REFS)
+    load(rc_url, 5)
+    assert scalar(rc_url, "SELECT count(*) FROM sim.restaurant_ref") == len(REFS)
+
+    first = REFS[0]
+    with psycopg.connect(rc_url) as conn:
+        row = conn.execute(
+            "SELECT category_code, lng, lat FROM sim.restaurant_ref WHERE restaurant_id = %s",
+            (first.restaurant_id,),
+        ).fetchone()
+    assert row == (first.category_code, first.lng, first.lat)
+
+    load(rc_url, 5, refs=REFS[:100])  # 음식점 집합이 줄면 스냅샷도 줄어든다
+    assert scalar(rc_url, "SELECT count(*) FROM sim.restaurant_ref") == 100
+
+    run_purge(rc_url=rc_url)
+    assert scalar(rc_url, "SELECT to_regclass('sim.restaurant_ref')") is None

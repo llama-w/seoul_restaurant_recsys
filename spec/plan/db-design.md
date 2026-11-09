@@ -83,7 +83,7 @@
 인덱스: `(user_id, occurred_at)`, `(occurred_at)` (시간순 80/20 분할용)
 - place의 `review`와 별개: `review`는 place의 도메인 데이터, `interaction`은 recommend가 이벤트로 받아 쌓는 학습용 사본.
 
-### model_run
+### model_run (3일차는 rc `schema.sql`, 4일차에 Alembic으로 이관)
 `id`, `trained_at`, `params` jsonb, `metrics` jsonb (precision@10, recall@10, NDCG@10 등 포트폴리오 수치 기록)
 - 유저/음식점 벡터는 DB가 아니라 Redis에 저장한다.
 
@@ -96,6 +96,15 @@
 | price_tier | smallint NOT NULL | 1~3 |
 | home_lng, home_lat, work_lng, work_lat | double precision NOT NULL | `rc`에는 PostGIS가 없어 숫자 컬럼 |
 | distance_sensitivity | double precision NOT NULL | 0~1 |
+
+### restaurant_ref (평가용 음식점 스냅샷)
+| 컬럼 | 타입 | 비고 |
+|---|---|---|
+| restaurant_id | bigint PK | place의 `restaurant.id` 값 (FK 없음) |
+| category_code | varchar NOT NULL | |
+| lng, lat | double precision NOT NULL | |
+
+- 합성 이벤트를 만들 때 쓴 활성 음식점 목록을 `data/` 적재 도구가 함께 넣는다. recommend 오프라인 평가가 `place` DB를 읽지 않고 좌표·업종을 얻기 위한 것 (서비스 경로에서는 쓰지 않음)
 
 - 어떤 `user_id`가 합성인지는 번호가 아니라 이 명부에 있는지로 판단한다. 합성 이벤트 재적재와 정리(`--purge`: 명부 기준 `interaction` 삭제 후 `DROP SCHEMA sim CASCADE`)는 이 명부 기준으로만 동작한다 ([data-sim-load](../features/data-sim-load.md))
 - 평가 항목 "복원한 취향과 심어둔 취향의 일치도"의 정답지. 서비스 테이블(`public`)과 분리하려고 별도 스키마에 둔다.
