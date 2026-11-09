@@ -1,3 +1,5 @@
+import copy
+import math
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -17,10 +19,10 @@ class AlsParams:
             raise ValueError("factors must be >= 1")
         if self.iterations < 1:
             raise ValueError("iterations must be >= 1")
-        if self.regularization < 0:
-            raise ValueError("regularization must be >= 0")
-        if self.alpha <= 0:
-            raise ValueError("alpha must be > 0")
+        if not math.isfinite(self.regularization) or self.regularization < 0:
+            raise ValueError("regularization must be finite and >= 0")
+        if not math.isfinite(self.alpha) or self.alpha <= 0:
+            raise ValueError("alpha must be finite and > 0")
 
 
 def build_run_params(
@@ -41,7 +43,7 @@ def build_run_params(
         "iterations": p.iterations,
         "alpha": p.alpha,
         "seed": p.seed,
-        "weights": WEIGHTS,
+        "weights": copy.deepcopy(WEIGHTS),
         "libs": libs,
         "input": {
             "events": events,

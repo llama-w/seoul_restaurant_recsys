@@ -81,3 +81,35 @@ def test_versions_to_delete_keeps_new_and_previous():
 
 def test_versions_to_delete_first_run_keeps_only_new():
     assert versions_to_delete({3, 5, 8}, new=8, previous=None) == {3, 5}
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"alpha": float("nan")},
+        {"alpha": float("inf")},
+        {"regularization": float("nan")},
+        {"regularization": float("inf")},
+    ],
+)
+def test_non_finite_params_rejected(kwargs):
+    with pytest.raises(ValueError):
+        AlsParams(**kwargs)
+
+
+def test_build_run_params_returns_independent_weights():
+    kw = {
+        "libs": {},
+        "events": 1,
+        "pairs": 1,
+        "users": 1,
+        "items": 1,
+        "first_at": datetime(2026, 1, 1, tzinfo=UTC),
+        "last_at": datetime(2026, 1, 1, tzinfo=UTC),
+    }
+    first = build_run_params(AlsParams(), **kw)
+    first["weights"]["visit"] = 999
+    first["weights"]["review_bonus"]["5"] = 999
+    second = build_run_params(AlsParams(), **kw)
+    assert second["weights"]["visit"] == 3
+    assert second["weights"]["review_bonus"]["5"] == 5

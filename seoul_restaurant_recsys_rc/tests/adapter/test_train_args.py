@@ -49,3 +49,18 @@ def test_prog_name_and_main_usage(capsys):
     with pytest.raises(SystemExit) as e:
         main(["evaluate", "--factors", "0"])
     assert e.value.code == 2
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["--alpha", "nan"],
+        ["--alpha", "inf"],
+        ["--regularization", "inf"],
+        ["--regularization", "nan"],
+    ],
+)
+def test_non_finite_exits_with_2(argv):
+    with pytest.raises(SystemExit) as e:
+        parse_train_args(argv)
+    assert e.value.code == 2
