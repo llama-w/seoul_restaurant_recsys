@@ -16,6 +16,15 @@ CREATE TABLE IF NOT EXISTS sim.persona (
     distance_sensitivity double precision NOT NULL
 );
 
+-- 이벤트 생성에 쓴 음식점 스냅샷. recommend 오프라인 평가가 place 를 읽지 않고 쓴다.
+-- 정본은 이 파일이다 (spec/features/recommend-offline-evaluation.md).
+CREATE TABLE IF NOT EXISTS sim.restaurant_ref (
+    restaurant_id bigint PRIMARY KEY,
+    category_code varchar NOT NULL,
+    lng double precision NOT NULL,
+    lat double precision NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS public.interaction (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     user_id bigint NOT NULL,

@@ -132,7 +132,7 @@ def run_load(
         end=args.end,
     )
     with connect(rc_url) as rc:
-        deleted = loader.load_synthetic(rc, personas, interactions)
+        deleted = loader.load_synthetic(rc, personas, interactions, refs)
     return LoadResult(
         personas=len(personas),
         active_restaurants=len(refs) + skipped,
