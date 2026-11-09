@@ -42,19 +42,25 @@ def popularity_scores(candidates: np.ndarray, counts: dict[int, int]) -> np.ndar
     return np.array([counts.get(int(c), 0) for c in candidates], dtype=np.float64)
 
 
+def als_scores_by_rows(
+    user_vector: np.ndarray, rows: np.ndarray, item_factors: np.ndarray
+) -> np.ndarray:
+    """rows[i] 는 후보 i 의 item_factors 행 번호 (벡터가 없으면 -1 → -inf, 맨 아래)."""
+    scores = np.full(len(rows), -np.inf, dtype=np.float64)
+    known = rows >= 0
+    if known.any():
+        scores[known] = item_factors[rows[known]] @ user_vector
+    return scores
+
+
 def als_scores(
     user_vector: np.ndarray,
     item_index: dict[int, int],
     item_factors: np.ndarray,
     candidates: np.ndarray,
 ) -> np.ndarray:
-    """벡터가 없는 음식점은 -inf (맨 아래)."""
-    scores = np.full(len(candidates), -np.inf, dtype=np.float64)
     rows = np.array([item_index.get(int(c), -1) for c in candidates], dtype=np.int64)
-    known = rows >= 0
-    if known.any():
-        scores[known] = item_factors[rows[known]] @ user_vector
-    return scores
+    return als_scores_by_rows(user_vector, rows, item_factors)
 
 
 def history_distance_scores(
