@@ -73,13 +73,10 @@ def test_schema_and_persona_load_are_idempotent_and_roundtrip(rc_url):
 
     load(rc_url, 5, seed=2)
     expected = generate_personas(5, 2, 1_000_000)[0]
-    pref, tier = (
-        psycopg.connect(rc_url)
-        .execute(
+    with psycopg.connect(rc_url) as conn:
+        pref, tier = conn.execute(
             "SELECT category_pref, price_tier FROM sim.persona WHERE user_id = 1000000"
-        )
-        .fetchone()
-    )
+        ).fetchone()
     assert pref == pytest.approx(expected.category_pref)
     assert tier == expected.price_tier
 
@@ -204,14 +201,11 @@ def test_restaurant_ref_snapshot_is_replaced_not_appended_and_purged(rc_url):
     assert scalar(rc_url, "SELECT count(*) FROM sim.restaurant_ref") == len(REFS)
 
     first = REFS[0]
-    row = (
-        psycopg.connect(rc_url)
-        .execute(
+    with psycopg.connect(rc_url) as conn:
+        row = conn.execute(
             "SELECT category_code, lng, lat FROM sim.restaurant_ref WHERE restaurant_id = %s",
             (first.restaurant_id,),
-        )
-        .fetchone()
-    )
+        ).fetchone()
     assert row == (first.category_code, first.lng, first.lat)
 
     load(rc_url, 5, refs=REFS[:100])  # 음식점 집합이 줄면 스냅샷도 줄어든다
