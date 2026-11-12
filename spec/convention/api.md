@@ -58,5 +58,5 @@ JSON 한 줄. 필수 필드: `timestamp`(UTC ISO 8601), `level`, `service`, `req
 
 ## API 문서화 결정
 - 공개 API 문서는 각 서비스가 코드에서 생성한다: FastAPI는 자동 생성(`/openapi.json`), place는 springdoc. 생성본은 `contracts/openapi/<서비스>.yml`로 내보내 커밋한다.
-- 손으로 쓰는 계약(contract-first)은 서비스 간 경계만 둔다: `contracts/openapi/recommend-internal.yml`(`/internal/rank`), `contracts/events/*.json`. 구현 전에 먼저 작성하고 양쪽이 이를 기준으로 테스트한다.
+- 손으로 쓰는 계약(contract-first)은 서비스 간 경계만 둔다: `contracts/openapi/recommend-internal.yml`(`/internal/v1/rank`), `contracts/events/*.json`. 구현 전에 먼저 작성하고 양쪽이 이를 기준으로 테스트한다.
 - Spring REST Docs는 쓰지 않는다. Java/Kotlin 전용이라 폴리글랏 문서 체계와 맞지 않고, 이 프로젝트의 TDD는 MockMvc 슬라이스 테스트와 계약 스키마 검증으로 충족한다.
