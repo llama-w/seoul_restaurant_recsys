@@ -8,6 +8,13 @@ spring:
   jpa:
     open-in-view: false
 
+place:
+  recommend:
+    base-url: ${RECOMMEND_BASE_URL:http://localhost:8001}
+    connect-timeout: 100ms
+    read-timeout: 300ms
+    candidate-limit: 500
+
 server:
   error:
     # devtools가 개발 중에 켜는 스택트레이스/메시지 노출을 끈다 (오류 응답은 전역 핸들러가 만든다)
