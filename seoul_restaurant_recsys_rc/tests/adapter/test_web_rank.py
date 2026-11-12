@@ -60,7 +60,23 @@ def test_popularity_response_has_null_model_run_id():
     }
 
 
-@pytest.mark.parametrize("value", [None, "abc", "0", "-1", "1.5", ""])
+@pytest.mark.parametrize(
+    "value",
+    [
+        None,
+        "abc",
+        "0",
+        "-1",
+        "1.5",
+        "",
+        "5.0",
+        "1_0",
+        " 5",
+        "+5",
+        "05",
+        "9223372036854775808",
+    ],
+)
 def test_invalid_user_id(value):
     headers = {} if value is None else {"X-User-Id": value}
     res = client().post(URL, json={"candidateIds": [1]}, headers=headers)
@@ -164,3 +180,10 @@ def test_health_live_and_ready():
     assert res.status_code == 503 and res.json() == {"status": "unavailable"}
     # live 은 Redis 상태와 무관
     assert client(redis=FakeRedis(ok=False)).get("/health/live").status_code == 200
+
+
+def test_user_id_bigint_max_is_accepted():
+    res = client().post(
+        URL, json={"candidateIds": [1]}, headers={"X-User-Id": "9223372036854775807"}
+    )
+    assert res.status_code == 200
