@@ -1,7 +1,7 @@
 -- 합성 유저 적재용 스키마. 여러 번 실행해도 안전하다 (IF NOT EXISTS).
 -- sim.persona의 정본은 이 파일이다.
--- public.interaction은 원래 rc 서비스 마이그레이션이 정본이다. rc에 첫 마이그레이션이 생기면
--- 이 파일에서 interaction 부분을 지운다 (spec/features/data-sim-load.md).
+-- public.interaction은 rc 서비스의 Alembic 리비전이 정본이다 (alembic upgrade head 먼저).
+-- 이 파일은 sim.* 만 만든다.
 
 CREATE SCHEMA IF NOT EXISTS sim;
 
@@ -24,15 +24,3 @@ CREATE TABLE IF NOT EXISTS sim.restaurant_ref (
     lng double precision NOT NULL,
     lat double precision NOT NULL
 );
-
-CREATE TABLE IF NOT EXISTS public.interaction (
-    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    user_id bigint NOT NULL,
-    restaurant_id bigint NOT NULL,
-    event_type varchar(20) NOT NULL,
-    rating smallint,
-    occurred_at timestamptz NOT NULL
-);
-
-CREATE INDEX IF NOT EXISTS idx_interaction_user_occurred ON public.interaction (user_id, occurred_at);
-CREATE INDEX IF NOT EXISTS idx_interaction_occurred ON public.interaction (occurred_at);
