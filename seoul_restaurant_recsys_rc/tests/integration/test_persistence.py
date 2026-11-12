@@ -7,15 +7,15 @@ from app.adapter.outbound.persistence.postgres import (
     InteractionTableMissingError,
     PgInteractionReader,
     PgModelRunRepository,
-    apply_schema,
+    SchemaNotMigratedError,
+    require_tables,
 )
 
 T = datetime(2026, 1, 1, 12, tzinfo=UTC)
 
 
-def test_schema_twice_and_model_run_roundtrip(clean_pg):
-    apply_schema(clean_pg)
-    apply_schema(clean_pg)
+def test_model_run_roundtrip(rc_tables):
+    clean_pg = rc_tables
     repo = PgModelRunRepository(clean_pg)
     params = {
         "purpose": "serving",
@@ -62,6 +62,15 @@ def test_reader_returns_tz_aware_rows_and_rating_only_for_review(interaction_tab
     assert by_type[(2, "REVIEW")].rating is None
 
 
-def test_reader_missing_table_hints_sim_users(clean_pg):
-    with pytest.raises(InteractionTableMissingError, match="sim_users"):
+def test_reader_missing_table_hints_alembic(clean_pg):
+    with pytest.raises(InteractionTableMissingError, match="alembic upgrade head"):
         PgInteractionReader(clean_pg).read_all()
+
+
+def test_require_tables_hints_alembic_when_missing_then_passes(clean_pg, rc_tables):
+    # rc_tables 가 이미 적용돼 있으므로 먼저 통과를 확인하고, 테이블을 지운 뒤 오류를 확인한다
+    require_tables(rc_tables)
+    with psycopg.connect(rc_tables, autocommit=True) as conn:
+        conn.execute("DROP TABLE model_run")
+    with pytest.raises(SchemaNotMigratedError, match="alembic upgrade head"):
+        require_tables(rc_tables)

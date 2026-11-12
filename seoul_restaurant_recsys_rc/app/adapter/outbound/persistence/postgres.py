@@ -1,21 +1,32 @@
 from datetime import datetime
-from pathlib import Path
 
 import psycopg
 from psycopg.types.json import Jsonb
 
 from app.domain.signals import InteractionEvent
 
-SCHEMA_SQL = Path(__file__).with_name("schema.sql")
+HINT = "`alembic upgrade head` 먼저 실행할 것"
 
 
 class InteractionTableMissingError(Exception):
     pass
 
 
-def apply_schema(dsn: str) -> None:
-    with psycopg.connect(dsn, autocommit=True) as conn:
-        conn.execute(SCHEMA_SQL.read_text())
+class SchemaNotMigratedError(Exception):
+    pass
+
+
+def require_tables(dsn: str) -> None:
+    """rc 테이블은 Alembic 이 만든다. 긴 학습을 시작하기 전에 없으면 안내하고 멈춘다."""
+    with psycopg.connect(dsn) as conn:
+        for table in ("interaction", "model_run"):
+            if (
+                conn.execute("SELECT to_regclass(%s)", (f"public.{table}",)).fetchone()[
+                    0
+                ]
+                is None
+            ):
+                raise SchemaNotMigratedError(f"{table} 테이블이 없다: {HINT}")
 
 
 class PgInteractionReader:
@@ -31,7 +42,7 @@ class PgInteractionReader:
                 ).fetchall()
         except psycopg.errors.UndefinedTable as e:
             raise InteractionTableMissingError(
-                "interaction 테이블이 없다: sim_users 적재 먼저 실행할 것"
+                f"interaction 테이블이 없다: {HINT}"
             ) from e
         return [InteractionEvent(*r) for r in rows]
 

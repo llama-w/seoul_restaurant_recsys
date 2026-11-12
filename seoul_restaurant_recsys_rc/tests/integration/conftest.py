@@ -7,6 +7,12 @@ from testcontainers.community.postgres import PostgresContainer
 from testcontainers.community.redis import RedisContainer
 
 SIM_SCHEMA = Path(__file__).resolve().parents[3] / "data" / "sim_users" / "schema.sql"
+RC_SQL = (
+    Path(__file__).resolve().parents[2]
+    / "migrations"
+    / "sql"
+    / "0001_create_rc_tables.sql"
+)
 
 
 @pytest.fixture(scope="session")
@@ -26,11 +32,19 @@ def clean_pg(pg_url):
 
 
 @pytest.fixture
-def interaction_table(clean_pg):
-    """data/sim_users/schema.sql 을 읽어 그대로 적용한다 (data 패키지는 import 하지 않음)."""
+def rc_tables(clean_pg):
+    """Alembic 0001 이 만드는 rc 테이블 (같은 SQL 파일을 읽는다)."""
     with psycopg.connect(clean_pg, autocommit=True) as conn:
-        conn.execute(SIM_SCHEMA.read_text())
+        conn.execute(RC_SQL.read_text())
     return clean_pg
+
+
+@pytest.fixture
+def interaction_table(rc_tables):
+    """rc 테이블 + data/sim_users/schema.sql(sim.*)을 적용한다 (data 패키지는 import 하지 않음)."""
+    with psycopg.connect(rc_tables, autocommit=True) as conn:
+        conn.execute(SIM_SCHEMA.read_text())
+    return rc_tables
 
 
 @pytest.fixture(scope="session")
