@@ -212,7 +212,7 @@ seoul_restaurant_recsys/
 | ✅ ~~1~~ | ~~docker-compose 기동(PostgreSQL+PostGIS, Redis), 음식점 데이터 적재, bbox 조회 API (Kotlin), **auth(FastAPI): 가입/로그인/토큰 갱신**~~ | ~~bbox로 음식점이 조회됨, 가입 후 로그인해 토큰 발급~~ |
 | ✅ ~~2~~ | ~~합성 유저/이벤트 생성기(파이썬), 적재~~ | ~~1만 유저의 방문/리뷰 데이터 생성~~ |
 | ✅ ~~3~~ | ~~ALS 학습 배치, 벡터 저장, 평가 스크립트~~ | ~~인기순/거리순 대비 지표 수치 확보~~ |
-| 4 | recommend API(FastAPI), place 연동, 콜드 스타트, 폴백 | 화면 기준 개인화 추천 동작 |
+| ✅ ~~4~~ | ~~recommend API(FastAPI), place 연동, 콜드 스타트, 폴백~~ | ~~화면 기준 개인화 추천 동작~~ |
 | 5 | gateway(Kong, auth의 JWT 검증 연동) | 로그인 후 토큰으로 추천 호출 |
 | 6 | Kafka 이벤트 → recommend-worker에서 유저 벡터 갱신, 타일 캐시 | 리뷰 등록 후 추천 결과가 바뀜 |
 | 7 | 부하 테스트(k6), 간단한 지도 페이지, README와 수치 정리 | 처리량/응답시간 수치 확보 |

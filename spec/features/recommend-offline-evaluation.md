@@ -2,7 +2,7 @@
 
 - 서비스: recommend (`seoul_restaurant_recsys_rc`), 선행 변경은 data (`data/sim_users`)
 - 관련 일차: 3일차 (2/2). 학습은 [recommend-als-training.md](recommend-als-training.md)
-- 상태: 승인됨 (구현 완료 2026-11-09. `model_run`은 rc `schema.sql`로 시작하고 4일차 시작 때 rc Alembic 도입과 함께 이관)
+- 상태: 승인됨 (구현 완료 2026-11-09. `model_run`은 rc `schema.sql`로 시작했고, 4일차(2026-11-12)에 rc Alembic 리비전 `0001`로 이관 완료. rc `schema.sql`은 삭제됨. 아래 `schema.sql` 언급은 3일차 당시 기록)
 - 선행: [recommend-als-training.md](recommend-als-training.md) (쌍/신뢰도/`AlsParams`/`FactorTrainer`/`model_run`), [data-sim-load.md](data-sim-load.md) (`sim.persona`, `interaction`)
 
 ## 목적

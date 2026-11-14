@@ -15,6 +15,7 @@
 ### recommend Dockerfile (`seoul_restaurant_recsys_rc/Dockerfile`, `.dockerignore`)
 - auth와 같은 패턴: `python:3.12-slim` + uv 멀티스테이지, `uv sync --frozen --no-dev --no-install-project`, 비root(`uid 10001`)
 - 복사: `app/`, `migrations/`, `alembic.ini`
+- 런타임 스테이지에 `libgomp1`(OpenMP 런타임)을 설치한다. `python:3.12-slim`에는 없어 `import implicit`가 실패한다 (구현 중 확인, 2026-11-14 스펙 반영). arm64 휠은 제공되어 컴파일러는 필요 없다
 - 기본 명령: `alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000`
 - `.dockerignore`: `.venv`, `tests`, `.pytest_cache`, `.ruff_cache`, `__pycache__`, `.git`
 - 학습 배치는 같은 이미지에서 명령만 바꿔 실행한다 (아래)
@@ -63,7 +64,7 @@ docker compose --env-file .env.dev --profile app up -d --build --wait
 
 # 2. 음식점 적재 (place DB). 실데이터 CSV가 있으면 semas, 없으면 합성 음식점
 (cd data && uv run python -m semas --file data/raw/<파일>.csv)
-#   또는 (cd data && uv run python -m seed_restaurants --count 50000 --seed 42)
+#   또는 (cd data && uv run python -m seed_restaurants --count 12000 --seed 42)
 
 # 3. 합성 유저/이벤트 적재 (rc DB). 1 이후여야 interaction 테이블이 있다
 (cd data && uv run python -m sim_users --users 10000 --seed 42 --end 2026-10-01)
@@ -114,7 +115,7 @@ curl -s "localhost:8080/api/v1/places/recommend?bbox=$BBOX&limit=10" -H 'X-User-
 | 앱 healthcheck는 python urllib | slim 이미지에 curl이 없다. 패키지 설치로 이미지를 키우지 않는다 | `apt-get install curl` |
 
 ## 확신이 약한 부분
-- `implicit` 0.7.3이 `python:3.12-slim`(linux/arm64, Apple Silicon)용 휠을 제공하는지 확인하지 않았다. 없으면 빌드 단계에 컴파일러(`build-essential`)가 필요하고 빌드가 수 분 늘어난다. 구현 첫 단계에서 `docker build`로 확인한다
+- ~~`implicit` arm64 휠 여부~~ → 확인됨: 휠은 있고 런타임에 `libgomp1`만 필요했다 (위 Dockerfile 절)
 - 컨테이너 안 학습 시간이 호스트(약 1분 예상)와 비슷할지 모른다 (Docker Desktop CPU/메모리 할당에 따름)
 - `uv run python -m scripts.generate_dev_keys`가 auth 키 생성의 정확한 명령인지 README로 확인하지 않았다 (스크립트 파일은 `seoul_restaurant_recsys_auth/scripts/generate_dev_keys.py`에 있음)
 - 합성 유저 `1000000`에게 이벤트가 하나도 없으면 벡터가 없어 `popularity`가 나온다. 그때는 `SELECT user_id FROM interaction LIMIT 1`(rc DB)로 고른다. 예시 bbox에 합성 음식점이 충분한지도 데이터에 따라 다르다
