@@ -1,5 +1,6 @@
 package com.example.seoul_restaurant_recsys_place.adapter.`in`.web
 
+import com.example.seoul_restaurant_recsys_place.application.port.`in`.RecommendPlacesResult
 import com.example.seoul_restaurant_recsys_place.domain.PlaceSummary
 
 data class PlaceListResponse(val items: List<PlaceResponse>)
@@ -22,6 +23,15 @@ data class PlaceResponse(
             lng = place.lng,
             reviewCount = place.reviewCount,
             ratingAvg = place.ratingAvg,
+        )
+    }
+}
+
+data class PlaceRecommendResponse(val strategy: String, val items: List<PlaceResponse>) {
+    companion object {
+        fun from(result: RecommendPlacesResult) = PlaceRecommendResponse(
+            strategy = result.strategy.name.lowercase(),
+            items = result.items.map(PlaceResponse::from),
         )
     }
 }

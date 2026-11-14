@@ -29,7 +29,8 @@ def _train(argv: list[str]) -> int:
         InteractionTableMissingError,
         PgInteractionReader,
         PgModelRunRepository,
-        apply_schema,
+        SchemaNotMigratedError,
+        require_tables,
     )
     from app.application.service.train_als import NoInteractionsError, TrainAlsService
 
@@ -42,9 +43,13 @@ def _train(argv: list[str]) -> int:
         libs=_libs(),
     )
     try:
-        apply_schema(db_url)
+        require_tables(db_url)
         result = service.run(params)
-    except (NoInteractionsError, InteractionTableMissingError) as e:
+    except (
+        NoInteractionsError,
+        InteractionTableMissingError,
+        SchemaNotMigratedError,
+    ) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
     print(
@@ -65,7 +70,8 @@ def _evaluate(argv: list[str]) -> int:
         InteractionTableMissingError,
         PgInteractionReader,
         PgModelRunRepository,
-        apply_schema,
+        SchemaNotMigratedError,
+        require_tables,
     )
     from app.adapter.outbound.persistence.sim_reader import (
         PgPersonaReader,
@@ -87,11 +93,12 @@ def _evaluate(argv: list[str]) -> int:
         libs=_libs(),
     )
     try:
-        apply_schema(db_url)
+        require_tables(db_url)
         result = service.run(params)
     except (
         EvaluationInputError,
         InteractionTableMissingError,
+        SchemaNotMigratedError,
         SimTablesMissingError,
     ) as e:
         print(f"error: {e}", file=sys.stderr)

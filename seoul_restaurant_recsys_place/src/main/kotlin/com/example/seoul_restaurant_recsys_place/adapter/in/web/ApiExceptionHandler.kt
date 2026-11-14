@@ -1,6 +1,7 @@
 package com.example.seoul_restaurant_recsys_place.adapter.`in`.web
 
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.InvalidLimitException
+import com.example.seoul_restaurant_recsys_place.application.port.`in`.InvalidUserIdException
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.UnknownCategoryException
 import com.example.seoul_restaurant_recsys_place.domain.InvalidBoundingBoxException
 import org.slf4j.LoggerFactory
@@ -28,6 +29,9 @@ class ApiExceptionHandler : ResponseEntityExceptionHandler() {
 
     @ExceptionHandler(InvalidLimitException::class)
     fun invalidLimit(e: InvalidLimitException) = error(HttpStatus.BAD_REQUEST, "PLACE_INVALID_LIMIT", e.message)
+
+    @ExceptionHandler(InvalidUserIdException::class)
+    fun invalidUserId(e: InvalidUserIdException) = error(HttpStatus.BAD_REQUEST, "PLACE_INVALID_USER_ID", e.message)
 
     @ExceptionHandler(UnknownCategoryException::class)
     fun unknownCategory(e: UnknownCategoryException) = error(HttpStatus.BAD_REQUEST, "PLACE_INVALID_CATEGORY", e.message)

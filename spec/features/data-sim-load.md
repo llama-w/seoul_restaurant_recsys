@@ -42,7 +42,7 @@
 | `sim.restaurant_ref` | `restaurant_id` bigint PK, `category_code` varchar NOT NULL, `lng`, `lat` double precision NOT NULL | 이벤트 생성에 쓴 음식점 스냅샷. recommend 오프라인 평가가 `place`를 읽지 않고 쓰도록 복사해 둔다 (2026-11-09 추가, [recommend-offline-evaluation](recommend-offline-evaluation.md)) |
 | `public.interaction` | db-design 정의 그대로: `id` bigint identity PK, `user_id`, `restaurant_id`, `event_type`, `rating` smallint NULL, `occurred_at` timestamptz | 인덱스 `(user_id, occurred_at)`, `(occurred_at)`. 유니크 제약은 추가하지 않는다 (아래 결정 참고) |
 
-- `interaction`의 DDL 정본은 원래 rc 서비스의 마이그레이션이다. rc에 아직 마이그레이션이 없어서 `schema.sql`이 **임시로** 같은 정의를 만든다. rc 첫 마이그레이션이 생기면 `interaction` 부분은 `schema.sql`에서 지우고, data 통합 테스트는 place와 같은 방식(서비스 마이그레이션 적용)으로 바꾼다
+- `interaction`의 DDL 정본은 원래 rc 서비스의 마이그레이션이다. rc에 아직 마이그레이션이 없어서 `schema.sql`이 **임시로** 같은 정의를 만든다. rc 첫 마이그레이션이 생기면 `interaction` 부분은 `schema.sql`에서 지우고, data 통합 테스트는 place와 같은 방식(서비스 마이그레이션 적용)으로 바꾼다. **4일차(2026-11-12) 이관 완료**: `interaction` DDL 정본은 `seoul_restaurant_recsys_rc/migrations/sql/0001_create_rc_tables.sql`이고, data `schema.sql`에는 `sim.*`만 남았으며 data 통합 테스트가 그 SQL 파일을 읽는다
 - `sim.persona`는 서비스가 아니라 평가용이므로 `schema.sql`이 정본이다
 
 ### 적재 규칙

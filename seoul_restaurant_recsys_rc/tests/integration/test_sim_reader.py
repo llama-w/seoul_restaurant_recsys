@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 import psycopg
 import pytest
 
-from app.adapter.outbound.persistence.postgres import PgModelRunRepository, apply_schema
+from app.adapter.outbound.persistence.postgres import PgModelRunRepository
 from app.adapter.outbound.persistence.sim_reader import (
     PgPersonaReader,
     PgRestaurantCatalogReader,
@@ -38,8 +38,8 @@ def test_missing_sim_tables_hint_to_load_sim_users(clean_pg):
         PgRestaurantCatalogReader(clean_pg).read_all()
 
 
-def test_model_run_insert_with_metrics(clean_pg):
-    apply_schema(clean_pg)
+def test_model_run_insert_with_metrics(rc_tables):
+    clean_pg = rc_tables
     metrics = {"screen": {"als": {"ndcg@10": 0.25}}}
     run_id = PgModelRunRepository(clean_pg).insert(
         {"purpose": "evaluation"}, datetime(2026, 1, 1, tzinfo=UTC), metrics

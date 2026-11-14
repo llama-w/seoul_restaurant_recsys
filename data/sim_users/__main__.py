@@ -166,7 +166,11 @@ def main(argv: list[str] | None = None) -> None:
         return
     try:
         result = run_load(args, place_url=connection_url(), rc_url=rc_url)
-    except (NoRestaurantsError, loader.IdConflictError) as e:
+    except (
+        NoRestaurantsError,
+        loader.IdConflictError,
+        loader.InteractionTableMissingError,
+    ) as e:
         raise SystemExit(str(e)) from e
     counts = result.event_counts
     print(

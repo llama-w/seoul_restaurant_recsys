@@ -1,0 +1,203 @@
+# 초안 (승인 필요). 정본 스펙: spec/features/recommend-rank-api.md, spec/features/place-recommend.md
+# place(호출자)와 recommend(제공자)가 이 파일을 기준으로 각자 테스트한다.
+openapi: 3.1.0
+info:
+  title: recommend internal API
+  version: 1.0.0
+  description: |
+    place가 화면 후보 음식점을 유저 취향 순으로 정렬받는 내부 API. 게이트웨이에 노출하지 않는다.
+    모든 응답(헬스 제외)은 공통 래퍼 `{code, result}`이고 `code`는 HTTP 상태와 같다 (spec/convention/api.md).
+servers:
+  - url: http://recommend:8000
+    description: docker compose 네트워크 안
+paths:
+  /internal/v1/rank:
+    post:
+      operationId: rankCandidates
+      summary: 후보 음식점 ID를 유저 취향 순으로 정렬
+      description: |
+        - 유저 벡터가 없거나(콜드 스타트) 서빙 모델이 없으면 `strategy=popularity`이고 입력 순서를 그대로 돌려준다.
+          호출자는 후보를 인기순으로 보내야 한다.
+        - `rankedIds`는 `candidateIds`의 순열이다 (자르지 않음).
+        - 동점과 벡터가 없는 음식점은 입력 순서를 유지한다.
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RankRequest'
+            examples:
+              default:
+                value:
+                  candidateIds: [101, 205, 330]
+      responses:
+        '200':
+          description: 정렬 결과
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RankEnvelope'
+              examples:
+                als:
+                  value:
+                    code: 200
+                    result:
+                      strategy: als
+                      modelRunId: 12
+                      rankedIds: [205, 101, 330]
+                popularity:
+                  value:
+                    code: 200
+                    result:
+                      strategy: popularity
+                      modelRunId: null
+                      rankedIds: [101, 205, 330]
+        '400':
+          description: '`RECOMMEND_INVALID_USER_ID` | `RECOMMEND_INVALID_CANDIDATES`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+              examples:
+                invalidUser:
+                  value:
+                    code: 400
+                    result:
+                      errorCode: RECOMMEND_INVALID_USER_ID
+                      message: X-User-Id는 양의 정수여야 합니다.
+        '500':
+          description: '`RECOMMEND_INTERNAL_ERROR`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: '`RECOMMEND_UNAVAILABLE` (벡터 저장소 연결 실패/타임아웃). 호출자는 자체 인기순으로 대체한다'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /health/live:
+    get:
+      operationId: live
+      responses:
+        '200':
+          description: 프로세스 생존
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+  /health/ready:
+    get:
+      operationId: ready
+      description: Redis PING. 서빙 모델 유무는 보지 않는다.
+      responses:
+        '200':
+          description: 준비됨
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        '503':
+          description: Redis 연결 불가
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+components:
+  parameters:
+    UserId:
+      name: X-User-Id
+      in: header
+      required: true
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+    RequestId:
+      name: X-Request-Id
+      in: header
+      required: false
+      description: 없으면 recommend가 UUID를 생성한다. 응답 헤더로 같은 값을 돌려준다.
+      schema:
+        type: string
+  headers:
+    RequestId:
+      schema:
+        type: string
+  schemas:
+    RankRequest:
+      type: object
+      additionalProperties: false
+      required: [candidateIds]
+      properties:
+        candidateIds:
+          description: 인기순으로 정렬된 후보 음식점 ID. 중복 불가.
+          type: array
+          maxItems: 1000
+          uniqueItems: true
+          items:
+            type: integer
+            format: int64
+            minimum: 1
+    RankResult:
+      type: object
+      required: [strategy, modelRunId, rankedIds]
+      properties:
+        strategy:
+          type: string
+          enum: [als, popularity]
+        modelRunId:
+          description: '`als`일 때 사용한 `rc.model_run.id`, `popularity`이면 null'
+          type: [integer, 'null']
+          format: int64
+        rankedIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+    RankEnvelope:
+      type: object
+      required: [code, result]
+      properties:
+        code:
+          type: integer
+          const: 200
+        result:
+          $ref: '#/components/schemas/RankResult'
+    Error:
+      type: object
+      required: [errorCode, message]
+      properties:
+        errorCode:
+          type: string
+          enum:
+            - RECOMMEND_INVALID_USER_ID
+            - RECOMMEND_INVALID_CANDIDATES
+            - RECOMMEND_NOT_FOUND
+            - RECOMMEND_METHOD_NOT_ALLOWED
+            - RECOMMEND_UNAVAILABLE
+            - RECOMMEND_INTERNAL_ERROR
+        message:
+          type: string
+    ErrorEnvelope:
+      type: object
+      required: [code, result]
+      properties:
+        code:
+          type: integer
+        result:
+          $ref: '#/components/schemas/Error'
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ok, unavailable]

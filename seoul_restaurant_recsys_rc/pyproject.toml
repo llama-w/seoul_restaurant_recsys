@@ -9,12 +9,14 @@ authors = [
 requires-python = ">=3.12"
 dependencies = [
     "aiokafka>=0.14.0",
+    "alembic>=1.20.1",
     "fastapi[standard]>=0.142.2",
     "implicit>=0.7.3",
     "numpy>=2.5.3",
     "psycopg[binary]>=3.2",
     "redis>=8.1.0",
     "scipy>=1.18.1",
+    "sqlalchemy>=2.1.8",
     "threadpoolctl>=3.7.0",
 ]
 

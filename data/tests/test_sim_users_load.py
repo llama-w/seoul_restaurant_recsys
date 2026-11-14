@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
 import psycopg
@@ -11,6 +12,14 @@ from sim_users.events import RestaurantRef
 from sim_users.generator import generate_personas
 
 END = datetime(2026, 1, 1, tzinfo=UTC)
+# interaction 의 정본은 rc Alembic 리비전이 읽는 SQL 파일이다 (rc 코드는 import 하지 않고 파일만 읽는다)
+RC_TABLES_SQL = (
+    Path(__file__).resolve().parents[2]
+    / "seoul_restaurant_recsys_rc"
+    / "migrations"
+    / "sql"
+    / "0001_create_rc_tables.sql"
+).read_text()
 REFS = [
     RestaurantRef(i, r.category_code, r.lng, r.lat)
     for i, r in enumerate(generate_restaurants(300, seed=1), start=1)
@@ -30,6 +39,7 @@ def rc_url(rc_base_url):
     with psycopg.connect(rc_base_url, autocommit=True) as admin:
         admin.execute("DROP SCHEMA IF EXISTS sim CASCADE")
         admin.execute("DROP TABLE IF EXISTS public.interaction")
+        admin.execute(RC_TABLES_SQL)
     return rc_base_url
 
 
@@ -54,7 +64,6 @@ def scalar(rc_url, sql, *params):
 
 def insert_foreign(rc_url, user_ids):
     with psycopg.connect(rc_url) as conn:
-        conn.execute(loader.SCHEMA_SQL)
         for uid in user_ids:
             conn.execute(
                 "INSERT INTO public.interaction (user_id, restaurant_id, event_type, rating, occurred_at) "
@@ -213,3 +222,20 @@ def test_restaurant_ref_snapshot_is_replaced_not_appended_and_purged(rc_url):
 
     run_purge(rc_url=rc_url)
     assert scalar(rc_url, "SELECT to_regclass('sim.restaurant_ref')") is None
+
+
+def test_schema_sql_no_longer_owns_interaction():
+    statements = "\n".join(
+        line for line in loader.SCHEMA_SQL.splitlines() if not line.startswith("--")
+    )
+    assert "interaction" not in statements
+    assert "CREATE TABLE IF NOT EXISTS sim.restaurant_ref" in loader.SCHEMA_SQL
+
+
+def test_missing_interaction_table_hints_alembic(rc_url):
+    with psycopg.connect(rc_url, autocommit=True) as admin:
+        admin.execute("DROP TABLE public.interaction")
+    with pytest.raises(
+        loader.InteractionTableMissingError, match="alembic upgrade head"
+    ):
+        load(rc_url, 3)

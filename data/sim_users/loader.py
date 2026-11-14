@@ -33,6 +33,10 @@ COPY_INTERACTION_SQL = (
 )
 
 
+class InteractionTableMissingError(RuntimeError):
+    """public.interaction 은 rc Alembic 이 만든다."""
+
+
 class IdConflictError(RuntimeError):
     """만들 user_id가 명부 밖 interaction과 겹칠 때."""
 
@@ -86,6 +90,10 @@ def load_synthetic(
 ) -> int:
     """명부 전체를 이번 결과로 교체한다. 호출자가 트랜잭션을 관리한다. 지운 이벤트 건수를 반환한다."""
     apply_schema(conn)
+    if conn.execute("SELECT to_regclass('public.interaction')").fetchone()[0] is None:
+        raise InteractionTableMissingError(
+            "public.interaction 테이블이 없습니다. rc에서 `alembic upgrade head`를 먼저 실행하세요."
+        )
     check_conflicts(conn, [p.user_id for p in personas])
     deleted = conn.execute(PURGE_EVENTS_SQL).rowcount
     conn.execute("DELETE FROM sim.persona")
