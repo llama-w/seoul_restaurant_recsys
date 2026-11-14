@@ -151,6 +151,7 @@ curl -s "localhost:8080/api/v1/places/recommend?bbox=$BBOX&limit=10" -H 'X-User-
 - 학습 전에 5를 호출해도 `strategy=popularity`로 200입니다. 학습을 다시 해도 recommend를 재시작할 필요가 없습니다(요청마다 `rc:model:current`를 읽음)
 - 학습 결과 확인: `curl -s -X POST localhost:8001/internal/v1/rank -H 'X-User-Id: 1000000' -H 'Content-Type: application/json' -d '{"candidateIds":[13,17,19]}'` 의 `modelRunId`
 - 합성 유저에게 이벤트가 없으면 `als`가 나오지 않습니다. 그때는 rc DB에서 `SELECT user_id FROM interaction LIMIT 1`로 고르세요.
+- API를 GUI로 확인하려면 [Bruno](https://www.usebruno.com/)에서 `bruno/` 폴더를 컬렉션으로 열고 환경 `local`을 고르세요 (auth 가입→로그인→갱신, place 조회/추천, recommend 내부 API, 헬스체크). CLI: `cd bruno && npx @usebruno/cli run --env local -r`
 
 ## 리포 구조
 ```

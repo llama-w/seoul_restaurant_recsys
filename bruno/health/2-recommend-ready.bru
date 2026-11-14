@@ -1,0 +1,15 @@
+meta {
+  name: recommend ready
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{recommendUrl}}/health/ready
+  body: none
+  auth: none
+}
+
+tests {
+  test("200", () => expect(res.status).to.equal(200));
+}
