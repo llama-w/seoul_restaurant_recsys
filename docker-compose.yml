@@ -18,6 +18,10 @@ services:
     image: redis:7-alpine
     ports:
       - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
 
   auth:
     build: ./seoul_restaurant_recsys_auth
@@ -32,6 +36,28 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/ready', timeout=3)"]
+      interval: 5s
+      retries: 10
+
+  recommend:
+    build: ./seoul_restaurant_recsys_rc
+    profiles: ["app"]
+    environment:
+      RC_DB_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/rc
+      REDIS_URL: redis://redis:6379/0
+    ports:
+      - "8001:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/ready', timeout=3)"]
+      interval: 5s
+      retries: 10
 
   place:
     build: ./seoul_restaurant_recsys_place
@@ -40,6 +66,8 @@ services:
       PLACE_DB_URL: jdbc:postgresql://postgres:5432/place
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      # recommend 에 depends_on 을 걸지 않는다: recommend 가 없어도 place 는 인기순으로 동작해야 한다
+      RECOMMEND_BASE_URL: http://recommend:8000
     ports:
       - "8080:8080"
     depends_on:
