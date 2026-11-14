@@ -116,6 +116,42 @@ cd seoul_restaurant_recsys_rc && uv sync && uv run pytest            # recommend
 cd seoul_restaurant_recsys_place && ./gradlew build                  # place (Docker 필요)
 ```
 
+### 처음부터 추천 호출까지 (docker compose)
+필요: Docker, uv. 인프라만 쓸 때는 위의 `docker compose --env-file .env.dev up -d`면 충분하고, 아래는 앱(auth, place, recommend)까지 올립니다.
+
+```bash
+# 0. 준비 (한 번)
+cp .env.example .env.dev                       # 이미 있으면 생략
+(cd seoul_restaurant_recsys_auth && uv run python -m scripts.generate_dev_keys)  # auth 개발 키 (.keys/, 커밋 안 됨)
+
+# 1. 전체 기동: place Flyway가 place 스키마를, recommend의 Alembic이 rc 스키마를 만든다
+docker compose --env-file .env.dev --profile app up -d --build --wait
+
+# 2. 음식점 적재 (place DB). 실데이터 CSV가 있으면 semas, 없으면 합성 음식점
+(cd data && uv run python -m semas --file data/raw/<파일>.csv)
+#   또는 (cd data && uv run python -m seed_restaurants --count 12000 --seed 42)
+
+# 3. 합성 유저/이벤트 적재 (rc DB). 1 이후여야 interaction 테이블이 있다
+(cd data && uv run python -m sim_users --users 10000 --seed 42 --end 2026-10-01)
+
+# 4. 학습 -> Redis에 벡터, rc:model:current 전환
+docker compose --env-file .env.dev --profile app run --rm recommend \
+  python -m app.adapter.inbound.batch train
+
+# 5. 추천 호출 (합성 유저 ID는 1,000,000부터)
+BBOX=126.97,37.55,127.00,37.58
+curl -s "localhost:8080/api/v1/places/recommend?bbox=$BBOX&limit=10" -H 'X-User-Id: 1000000'   # strategy=als
+curl -s "localhost:8080/api/v1/places/recommend?bbox=$BBOX&limit=10" -H 'X-User-Id: 1'         # popularity (신규 유저)
+curl -s "localhost:8080/api/v1/places/recommend?bbox=$BBOX&limit=10"                           # popularity (비로그인)
+docker compose --env-file .env.dev stop recommend
+curl -s "localhost:8080/api/v1/places/recommend?bbox=$BBOX&limit=10" -H 'X-User-Id: 1000000'   # popularity (recommend 장애 폴백)
+```
+
+- 포트(호스트): auth 8000, recommend 8001(내부 API 직접 확인용), place 8080
+- 학습 전에 5를 호출해도 `strategy=popularity`로 200입니다. 학습을 다시 해도 recommend를 재시작할 필요가 없습니다(요청마다 `rc:model:current`를 읽음)
+- 학습 결과 확인: `curl -s -X POST localhost:8001/internal/v1/rank -H 'X-User-Id: 1000000' -H 'Content-Type: application/json' -d '{"candidateIds":[13,17,19]}'` 의 `modelRunId`
+- 합성 유저에게 이벤트가 없으면 `als`가 나오지 않습니다. 그때는 rc DB에서 `SELECT user_id FROM interaction LIMIT 1`로 고르세요.
+
 ## 리포 구조
 ```
 spec/{plan, convention, features}   기획서, 규약, 기능 스펙
