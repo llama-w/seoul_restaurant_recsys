@@ -1,0 +1,15 @@
+meta {
+  name: auth ready
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{authUrl}}/health/ready
+  body: none
+  auth: none
+}
+
+tests {
+  test("200", () => expect(res.status).to.equal(200));
+}

@@ -1,0 +1,15 @@
+meta {
+  name: 1. 화면 내 음식점 (인기순)
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{placeUrl}}/api/v1/places?bbox={{bbox}}&limit=10
+  body: none
+  auth: none
+}
+
+tests {
+  test("200", () => expect(res.status).to.equal(200));
+}

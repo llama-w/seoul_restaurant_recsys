@@ -1,0 +1,15 @@
+meta {
+  name: 5. 잘못된 bbox → 400
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{placeUrl}}/api/v1/places?bbox=abc
+  body: none
+  auth: none
+}
+
+tests {
+  test("400 PLACE_INVALID_BBOX", () => expect(res.status).to.equal(400));
+}

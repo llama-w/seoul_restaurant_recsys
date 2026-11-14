@@ -1,0 +1,30 @@
+meta {
+  name: 2. 로그인
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{authUrl}}/api/v1/auth/login
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "email": "{{email}}",
+    "password": "{{password}}"
+  }
+}
+
+vars:post-response {
+  accessToken: res.body.result.accessToken
+  refreshToken: res.body.result.refreshToken
+}
+
+tests {
+  test("200 with tokens", () => {
+    expect(res.status).to.equal(200);
+    expect(res.body.result.accessToken).to.be.a("string");
+  });
+}
