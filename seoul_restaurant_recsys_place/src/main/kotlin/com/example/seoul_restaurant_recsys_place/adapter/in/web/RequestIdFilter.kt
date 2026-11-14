@@ -1,5 +1,6 @@
 package com.example.seoul_restaurant_recsys_place.adapter.`in`.web
 
+import com.example.seoul_restaurant_recsys_place.config.REQUEST_ID_MDC_KEY
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
@@ -16,17 +17,16 @@ class RequestIdFilter : OncePerRequestFilter() {
         val requestId = request.getHeader(HEADER)?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
         request.setAttribute(ATTRIBUTE, requestId)
         response.setHeader(HEADER, requestId)
-        MDC.put(MDC_KEY, requestId)
+        MDC.put(REQUEST_ID_MDC_KEY, requestId)
         try {
             chain.doFilter(request, response)
         } finally {
-            MDC.remove(MDC_KEY)
+            MDC.remove(REQUEST_ID_MDC_KEY)
         }
     }
 
     companion object {
         const val HEADER = "X-Request-Id"
         const val ATTRIBUTE = "requestId"
-        const val MDC_KEY = "requestId"
     }
 }

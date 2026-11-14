@@ -104,4 +104,18 @@ class PlaceRecommendIntegrationTest {
         assertEquals(listOf("a", "b", "c"), items)
         assertEquals(plain, items)
     }
+
+    @Test
+    fun `필터 체인을 거친 X-Request-Id가 recommend 스텁에 그대로 도착한다`() {
+        stub = StubRecommendServer(stubPort) { _, ex ->
+            respond(ex, 200, """{"code":200,"result":{"strategy":"popularity","modelRunId":null,"rankedIds":[]}}""")
+        }
+
+        mockMvc.get("/api/v1/places/recommend?bbox=$bbox") {
+            header("X-Request-Id", "r-1")
+            header("X-User-Id", "7")
+        }.andReturn()
+
+        assertEquals("r-1", stub!!.requests.single().headers["x-request-id"])
+    }
 }

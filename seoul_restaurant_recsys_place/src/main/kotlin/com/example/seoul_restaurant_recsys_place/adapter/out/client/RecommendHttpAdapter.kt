@@ -2,6 +2,7 @@ package com.example.seoul_restaurant_recsys_place.adapter.out.client
 
 import com.example.seoul_restaurant_recsys_place.application.port.out.RankingPort
 import com.example.seoul_restaurant_recsys_place.config.RecommendClientProperties
+import com.example.seoul_restaurant_recsys_place.config.REQUEST_ID_MDC_KEY
 import com.example.seoul_restaurant_recsys_place.domain.Ranking
 import com.example.seoul_restaurant_recsys_place.domain.RankingStrategy
 import org.slf4j.LoggerFactory
@@ -38,7 +39,7 @@ class RecommendHttpAdapter(properties: RecommendClientProperties) : RankingPort 
 
     override fun rank(userId: Long, candidateIds: List<Long>): Ranking {
         val fallback = Ranking(RankingStrategy.POPULARITY, candidateIds)
-        val requestId = MDC.get(MDC_REQUEST_ID)
+        val requestId = MDC.get(REQUEST_ID_MDC_KEY)
         return try {
             val response = client.post()
                 .uri("/internal/v1/rank")
@@ -95,9 +96,4 @@ class RecommendHttpAdapter(properties: RecommendClientProperties) : RankingPort 
         val modelRunId: Long? = null,
         val rankedIds: List<Long>? = null,
     )
-
-    private companion object {
-        // RequestIdFilter 가 MDC 에 넣는 키 (adapter 끼리 직접 참조하지 않으려고 값만 맞춘다)
-        const val MDC_REQUEST_ID = "requestId"
-    }
 }

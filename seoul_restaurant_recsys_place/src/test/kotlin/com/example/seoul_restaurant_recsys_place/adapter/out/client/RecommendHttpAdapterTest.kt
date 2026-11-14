@@ -1,6 +1,7 @@
 package com.example.seoul_restaurant_recsys_place.adapter.out.client
 
 import com.example.seoul_restaurant_recsys_place.config.RecommendClientProperties
+import com.example.seoul_restaurant_recsys_place.config.REQUEST_ID_MDC_KEY
 import com.example.seoul_restaurant_recsys_place.domain.Ranking
 import com.example.seoul_restaurant_recsys_place.domain.RankingStrategy
 import org.slf4j.MDC
@@ -58,11 +59,11 @@ class RecommendHttpAdapterTest {
     fun `POST rank에 X-User-Id, X-Request-Id, 후보 ID를 순서 그대로 보낸다`() {
         val example = contractExample("als")
         StubRecommendServer { _, ex -> respond(ex, 200, example) }.use { stub ->
-            MDC.put("requestId", "r-1")
+            MDC.put(REQUEST_ID_MDC_KEY, "r-1")
             try {
                 RecommendHttpAdapter(props(stub.baseUrl)).rank(7, ids)
             } finally {
-                MDC.remove("requestId")
+                MDC.remove(REQUEST_ID_MDC_KEY)
             }
             val request = stub.requests.single()
             assertEquals("POST", request.method)
