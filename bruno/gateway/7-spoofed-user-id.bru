@@ -1,0 +1,26 @@
+meta {
+  name: 7. X-User-Id 위조 + 토큰 없음 → popularity
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{gatewayUrl}}/api/v1/places/recommend?bbox={{bbox}}&limit=10
+  body: none
+  auth: none
+}
+
+headers {
+  X-User-Id: {{userId}}
+}
+
+docs {
+  gateway가 클라이언트의 `X-User-Id`를 지우므로 합성 유저의 `als`가 아니라 비로그인 `popularity`가 나온다.
+}
+
+tests {
+  test("200 popularity", () => {
+    expect(res.status).to.equal(200);
+    expect(res.body.result.strategy).to.equal("popularity");
+  });
+}

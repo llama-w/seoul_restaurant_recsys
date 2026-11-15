@@ -1,0 +1,18 @@
+meta {
+  name: 5. 토큰 없이 추천 → popularity
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{gatewayUrl}}/api/v1/places/recommend?bbox={{bbox}}&limit=10
+  body: none
+  auth: none
+}
+
+tests {
+  test("200 popularity", () => {
+    expect(res.status).to.equal(200);
+    expect(res.body.result.strategy).to.equal("popularity");
+  });
+}
