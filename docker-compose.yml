@@ -30,7 +30,7 @@ services:
       AUTH_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/auth
       AUTH_JWT_PRIVATE_KEY_PATH: /app/.keys/private.pem
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
       - ./seoul_restaurant_recsys_auth/.keys:/app/.keys:ro
     depends_on:
@@ -48,7 +48,7 @@ services:
       RC_DB_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/rc
       REDIS_URL: redis://redis:6379/0
     ports:
-      - "8001:8000"
+      - "127.0.0.1:8001:8000"
     depends_on:
       postgres:
         condition: service_healthy
@@ -69,10 +69,40 @@ services:
       # recommend 에 depends_on 을 걸지 않는다: recommend 가 없어도 place 는 인기순으로 동작해야 한다
       RECOMMEND_BASE_URL: http://recommend:8000
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     depends_on:
       postgres:
         condition: service_healthy
+
+  gateway:
+    image: kong:3.9.1
+    profiles: ["app"]
+    # kong.yml.tmpl + auth 공개키 -> /tmp/kong.yml 렌더 후 kong docker-start (gateway/render.sh)
+    entrypoint: ["/gateway/render.sh"]
+    environment:
+      KONG_DATABASE: "off"
+      KONG_DECLARATIVE_CONFIG: /tmp/kong.yml
+      KONG_ADMIN_LISTEN: "off"
+      KONG_STATUS_LISTEN: 0.0.0.0:8100
+      KONG_UNTRUSTED_LUA: "on"
+      KONG_PROXY_ACCESS_LOG: /dev/stdout
+      KONG_PROXY_ERROR_LOG: /dev/stderr
+    ports:
+      - "9000:8000"
+    volumes:
+      # 공개키만 마운트한다 (개인키는 gateway에 두지 않는다)
+      - ./seoul_restaurant_recsys_auth/.keys/public.pem:/keys/public.pem:ro
+      - ./gateway:/gateway:ro
+    depends_on:
+      auth:
+        condition: service_healthy
+      # place에는 healthcheck가 없어 시작만 기다린다
+      place:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "kong", "health"]
+      interval: 5s
+      retries: 10
 
   kafka:
     image: apache/kafka:3.9.0
