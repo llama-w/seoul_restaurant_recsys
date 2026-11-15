@@ -24,6 +24,9 @@ services:
               key_claim_name: iss
               claims_to_verify: ["exp"]
               anonymous: anonymous
+              # 토큰은 Authorization 헤더로만 받는다 (기본값 ?jwt=, 쿠키 비활성)
+              uri_param_names: []
+              cookie_names: []
 
 routes:
   # 위 라우트에 걸리지 않는 모든 경로(/internal/**, /health/**, recommend 등)는 404

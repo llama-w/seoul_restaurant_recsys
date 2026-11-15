@@ -115,6 +115,10 @@ check "no token + spoofed X-User-Id -> popularity" jq_is spoof_rec .result.strat
 req spoof_login_rec "$RECOMMEND" -H "Authorization: Bearer $TOKEN" -H "X-User-Id: $ALS_USER"
 check "login token + spoofed X-User-Id -> token user (popularity)" jq_is spoof_login_rec .result.strategy popularity
 
+# 토큰은 Authorization 헤더로만 받는다 (Kong 기본값 ?jwt= 비활성)
+req query_token_rec "$RECOMMEND&jwt=$DEV"
+check "valid dev token in ?jwt= without Authorization -> popularity (ignored)" jq_is query_token_rec .result.strategy popularity
+
 i=0
 for t in "$(dev_token --sub "$ALS_USER" --wrong-key)" "$(dev_token --sub "$ALS_USER" --expired)" "abc" \
   "$(forged_token hs256)" "$(forged_token other-iss)"; do
