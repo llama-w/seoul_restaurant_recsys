@@ -166,7 +166,7 @@ curl -s -X POST localhost:9000/internal/v1/rank                                 
 
 - 종단 확인 한 번에: `sh gateway/smoke.sh` (35개 검사, 실패 시 종료 코드 1. 마지막에 recommend를 잠깐 pause해 place 폴백 로그의 `requestId`를 확인한다)
 - 개발 토큰: `issue_dev_token --sub <id> [--expired] [--wrong-key]`. 합성 유저는 로그인할 수 없어서 gateway 경유 `als`와 만료/위조 토큰은 이 스크립트로 확인합니다
-- `.keys/public.pem`이 없으면 gateway가 기동하지 않습니다(로그에 안내). 키를 다시 만들면 auth와 gateway를 재시작하세요
+- `.keys/public.pem`이 없으면 gateway가 기동하지 않습니다(compose `bind source path does not exist` 오류. `generate_dev_keys` 먼저). 키를 다시 만들면 auth와 gateway를 재시작하세요
 
 - 포트(호스트): gateway 9000(외부 진입점). auth 8000, recommend 8001(내부 API 직접 확인용), place 8080은 `127.0.0.1`에만 열려 있어 같은 PC에서의 직접 디버깅만 가능합니다
 - 학습 전에 5를 호출해도 `strategy=popularity`로 200입니다. 학습을 다시 해도 recommend를 재시작할 필요가 없습니다(요청마다 `rc:model:current`를 읽음)
