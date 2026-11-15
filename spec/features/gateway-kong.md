@@ -27,6 +27,7 @@
 - 개발 키쌍은 지금처럼 auth의 `scripts/generate_dev_keys.py`가 `seoul_restaurant_recsys_auth/.keys/`에 만든다 (gitignore). 개발자마다 키가 다르므로 공개키를 저장소에 커밋할 수 없다
 - `kong.yml.tmpl`의 `rsa_public_key` 자리에 자리표시자를 두고, gateway 컨테이너 시작 시 `gateway/render.sh`가 마운트된 `public.pem`을 들여쓰기해 끼운 `/tmp/kong.yml`을 만든 뒤 Kong을 띄운다 (compose `entrypoint`로 실행. 생성 파일은 컨테이너 안에만 있다)
 - 마운트: `./seoul_restaurant_recsys_auth/.keys/public.pem:/keys/public.pem:ro`, `./gateway:/gateway:ro`. 개인키는 gateway에 마운트하지 않는다
+- 공개키 마운트는 compose 긴 문법(`type: bind`, `bind.create_host_path: false`)으로 쓴다. 단축 문법은 파일이 없을 때 호스트에 `public.pem/` 빈 디렉터리를 만들어 이후 `generate_dev_keys`가 실패한다 (2026-11-15 구현 중 추가)
 - `public.pem`이 없으면 render가 "auth `generate_dev_keys` 먼저" 안내와 함께 실패하고 컨테이너가 기동하지 않는다
 - 키 회전: 키쌍을 다시 만들고 auth와 gateway를 재시작한다 (`kid` 기반 다중 키 공존은 비범위)
 
@@ -41,7 +42,7 @@
 - `/api/v1/places`는 bbox 조회, 추천, 앞으로의 상세/리뷰를 모두 포함한다. 리뷰 등록처럼 인증 필수 경로는 생길 때 별도 라우트로 나눈다
 
 ### 인증 정책 (`places` 라우트)
-`jwt` 플러그인: `key_claim_name: iss`, `claims_to_verify: [exp]`, `anonymous: <anonymous consumer>`. consumer `tastile-auth`의 `jwt_secrets`에 `key: tastile-auth`, `algorithm: RS256`, `rsa_public_key: <PEM>`.
+`jwt` 플러그인: `key_claim_name: iss`, `claims_to_verify: [exp]`, `anonymous: <anonymous consumer>`, `uri_param_names: []`, `cookie_names: []`. 토큰은 `Authorization` 헤더로만 받는다 (2026-11-15 구현 중 추가: Kong 기본값 `?jwt=`는 잘못된 값이 401 없이 비로그인으로 강등되고, 유효 토큰이 쿼리스트링으로 upstream 로그에 남는다). consumer `tastile-auth`의 `jwt_secrets`에 `key: tastile-auth`, `algorithm: RS256`, `rsa_public_key: <PEM>`.
 
 | 요청 | 결과 |
 |---|---|
@@ -126,8 +127,9 @@ curl -s "localhost:9000/api/v1/places/recommend?bbox=$BBOX&limit=10" -H "Authori
 - [ ] Given 토큰 없음 Then `200`, `strategy=popularity`
 - [ ] Given 토큰 없음 + `X-User-Id: 1000000` Then `strategy=popularity` (클라이언트 헤더가 제거됨)
 - [ ] Given 로그인 토큰 + `X-User-Id: 1000000` Then 토큰의 유저로 처리된다 (`strategy=popularity`, 합성 유저의 `als`가 아님)
-- [ ] Given `--wrong-key` 토큰, `--expired` 토큰, `Bearer abc`, HS256으로 서명한 토큰, `iss`가 다른 토큰 각각 Then `401`, `{"code":401,"result":{"errorCode":"GATEWAY_INVALID_TOKEN",...}}`, `WWW-Authenticate: Bearer`
+- [ ] Given `--wrong-key` 토큰, `--expired` 토큰, `Bearer abc`, HS256으로 서명한 토큰(공개키 PEM을 HMAC 비밀로 쓴 알고리즘 혼동 포함), `iss`가 다른 토큰 각각 Then `401`, `{"code":401,"result":{"errorCode":"GATEWAY_INVALID_TOKEN",...}}`, `WWW-Authenticate: Bearer`
 - [ ] Given 토큰 없음 When `GET :9000/api/v1/places?bbox=...` Then `200` (bbox 조회는 비로그인 허용)
+- [ ] Given `Authorization` 없이 `?jwt=<유효한 개발 토큰>` When 추천 Then `strategy=popularity` (쿼리 토큰은 무시된다)
 - [ ] Given `POST :9000/api/v1/auth/signup` → `login` → `refresh` Then auth 직접 호출과 같은 상태/본문이다
 - [ ] Given `POST :9000/internal/v1/rank`, `GET :9000/health/ready`, `GET :9000/nope` Then `404 GATEWAY_NOT_FOUND` 봉투
 - [ ] Given `X-Request-Id: gw-1` Then 응답 헤더 `X-Request-Id: gw-1`이고 place 로그에 `gw-1`이 남는다. 헤더 없이 요청하면 응답에 UUID가 있다. 401/404 응답에도 헤더가 있다
@@ -136,7 +138,7 @@ curl -s "localhost:9000/api/v1/places/recommend?bbox=$BBOX&limit=10" -H "Authori
 ### 구성 확인 (수동)
 - [ ] Given `docker compose ps` Then gateway가 healthy이고, auth/place/recommend의 호스트 포트가 `127.0.0.1`에만 바인딩돼 있다
 - [ ] Given 호스트에서 `curl localhost:9001/` 등 Admin API 포트 Then 연결되지 않는다 (Admin API 꺼짐)
-- [ ] Given `.keys/public.pem` 삭제 후 gateway 재기동 Then gateway가 기동하지 않고 로그에 안내 메시지가 있다
+- [ ] Given `.keys/public.pem` 삭제 후 gateway 재기동 Then gateway가 기동하지 않고(compose 또는 render 오류) 호스트에 `public.pem` 디렉터리가 생기지 않는다
 - [ ] Given profile 없이 `up -d` Then postgres/redis만 뜬다 (기존 동작)
 
 ## 구현 범위
