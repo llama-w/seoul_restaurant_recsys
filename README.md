@@ -147,11 +147,32 @@ docker compose --env-file .env.dev stop recommend
 curl -s "localhost:8080/api/v1/places/recommend?bbox=$BBOX&limit=10" -H 'X-User-Id: 1000000'   # popularity (recommend 장애 폴백)
 ```
 
-- 포트(호스트): auth 8000, recommend 8001(내부 API 직접 확인용), place 8080
+### gateway 경유 호출 (클라이언트 진입점, 포트 9000)
+위 1~4를 마친 뒤, 클라이언트처럼 gateway(Kong)를 거쳐 토큰으로 호출합니다. gateway는 토큰을 검증해 `X-User-Id`를 넣고, 클라이언트가 보낸 `X-User-Id`는 지웁니다.
+
+```bash
+BBOX=126.97,37.55,127.00,37.58
+curl -s localhost:9000/api/v1/auth/signup -H 'Content-Type: application/json' \
+  -d '{"email":"me@example.com","password":"pass1234word"}'                       # 201 (처음 한 번)
+TOKEN=$(curl -s localhost:9000/api/v1/auth/login -H 'Content-Type: application/json' \
+  -d '{"email":"me@example.com","password":"pass1234word"}' | jq -r .result.accessToken)
+curl -s "localhost:9000/api/v1/places/recommend?bbox=$BBOX&limit=10" -H "Authorization: Bearer $TOKEN"   # popularity (이력 없는 신규 유저)
+DEV=$(cd seoul_restaurant_recsys_auth && uv run python -m scripts.issue_dev_token --sub 1000000)          # 합성 유저 개발 토큰 (15분)
+curl -s "localhost:9000/api/v1/places/recommend?bbox=$BBOX&limit=10" -H "Authorization: Bearer $DEV"     # als
+curl -s "localhost:9000/api/v1/places/recommend?bbox=$BBOX&limit=10"                                     # popularity (비로그인)
+curl -s "localhost:9000/api/v1/places/recommend?bbox=$BBOX&limit=10" -H 'Authorization: Bearer abc'      # 401 GATEWAY_INVALID_TOKEN
+curl -s -X POST localhost:9000/internal/v1/rank                                                          # 404 GATEWAY_NOT_FOUND (내부 API 비노출)
+```
+
+- 종단 확인 한 번에: `sh gateway/smoke.sh` (35개 검사, 실패 시 종료 코드 1. 마지막에 recommend를 잠깐 pause해 place 폴백 로그의 `requestId`를 확인한다)
+- 개발 토큰: `issue_dev_token --sub <id> [--expired] [--wrong-key]`. 합성 유저는 로그인할 수 없어서 gateway 경유 `als`와 만료/위조 토큰은 이 스크립트로 확인합니다
+- `.keys/public.pem`이 없으면 gateway가 기동하지 않습니다(로그에 안내). 키를 다시 만들면 auth와 gateway를 재시작하세요
+
+- 포트(호스트): gateway 9000(외부 진입점). auth 8000, recommend 8001(내부 API 직접 확인용), place 8080은 `127.0.0.1`에만 열려 있어 같은 PC에서의 직접 디버깅만 가능합니다
 - 학습 전에 5를 호출해도 `strategy=popularity`로 200입니다. 학습을 다시 해도 recommend를 재시작할 필요가 없습니다(요청마다 `rc:model:current`를 읽음)
 - 학습 결과 확인: `curl -s -X POST localhost:8001/internal/v1/rank -H 'X-User-Id: 1000000' -H 'Content-Type: application/json' -d '{"candidateIds":[13,17,19]}'` 의 `modelRunId`
 - 합성 유저에게 이벤트가 없으면 `als`가 나오지 않습니다. 그때는 rc DB에서 `SELECT user_id FROM interaction LIMIT 1`로 고르세요.
-- API를 GUI로 확인하려면 [Bruno](https://www.usebruno.com/)에서 `bruno/` 폴더를 컬렉션으로 열고 환경 `local`을 고르세요 (auth 가입→로그인→갱신, place 조회/추천, recommend 내부 API, 헬스체크). CLI: `cd bruno && npx @usebruno/cli run --env local -r`
+- API를 GUI로 확인하려면 [Bruno](https://www.usebruno.com/)에서 `bruno/` 폴더를 컬렉션으로 열고 환경 `local`을 고르세요 (auth 가입→로그인→갱신, place 조회/추천, recommend 내부 API, 헬스체크, gateway 경유). CLI: `cd bruno && npx @usebruno/cli run --env local -r --env-var devToken=$DEV` (`gateway/4`가 개발 토큰을 쓴다. gateway 폴더만: `npx @usebruno/cli run gateway --env local --env-var devToken=$DEV`)
 
 ## 리포 구조
 ```
