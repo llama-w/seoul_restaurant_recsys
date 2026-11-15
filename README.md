@@ -164,7 +164,7 @@ curl -s "localhost:9000/api/v1/places/recommend?bbox=$BBOX&limit=10" -H 'Authori
 curl -s -X POST localhost:9000/internal/v1/rank                                                          # 404 GATEWAY_NOT_FOUND (내부 API 비노출)
 ```
 
-- 종단 확인 한 번에: `sh gateway/smoke.sh` (35개 검사, 실패 시 종료 코드 1. 마지막에 recommend를 잠깐 pause해 place 폴백 로그의 `requestId`를 확인한다)
+- 종단 확인 한 번에: `sh gateway/smoke.sh` (실패 시 종료 코드 1. 마지막에 recommend를 잠깐 pause해 place 폴백 로그의 `requestId`를 확인한다)
 - 개발 토큰: `issue_dev_token --sub <id> [--expired] [--wrong-key]`. 합성 유저는 로그인할 수 없어서 gateway 경유 `als`와 만료/위조 토큰은 이 스크립트로 확인합니다
 - `.keys/public.pem`이 없으면 gateway가 기동하지 않습니다(compose `bind source path does not exist` 오류. `generate_dev_keys` 먼저). 키를 다시 만들면 auth와 gateway를 재시작하세요
 
