@@ -28,7 +28,7 @@
 - `kong.yml.tmpl`의 `rsa_public_key` 자리에 자리표시자를 두고, gateway 컨테이너 시작 시 `gateway/render.sh`가 마운트된 `public.pem`을 들여쓰기해 끼운 `/tmp/kong.yml`을 만든 뒤 Kong을 띄운다 (compose `entrypoint`로 실행. 생성 파일은 컨테이너 안에만 있다)
 - 마운트: `./seoul_restaurant_recsys_auth/.keys/public.pem:/keys/public.pem:ro`, `./gateway:/gateway:ro`. 개인키는 gateway에 마운트하지 않는다
 - 공개키 마운트는 compose 긴 문법(`type: bind`, `bind.create_host_path: false`)으로 쓴다. 단축 문법은 파일이 없을 때 호스트에 `public.pem/` 빈 디렉터리를 만들어 이후 `generate_dev_keys`가 실패한다 (2026-11-15 구현 중 추가)
-- `public.pem`이 없으면 render가 "auth `generate_dev_keys` 먼저" 안내와 함께 실패하고 컨테이너가 기동하지 않는다
+- `public.pem`이 없으면 compose가 마운트 단계에서 실패해 gateway가 기동하지 않는다. 파일은 있는데 비어 있으면 render가 "auth `generate_dev_keys` 먼저" 안내와 함께 실패한다
 - 키 회전: 키쌍을 다시 만들고 auth와 gateway를 재시작한다 (`kid` 기반 다중 키 공존은 비범위)
 
 ### 라우트
