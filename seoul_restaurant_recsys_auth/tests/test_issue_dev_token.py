@@ -7,6 +7,13 @@ from scripts.generate_dev_keys import generate_keypair
 from scripts.issue_dev_token import main
 
 
+@pytest.fixture(autouse=True)
+def _default_token_settings(monkeypatch):
+    # 스크립트는 Settings()(env AUTH_*)를 읽는다. 셸 환경과 무관하게 스펙 기본값으로 고정
+    monkeypatch.delenv("AUTH_JWT_ISSUER", raising=False)
+    monkeypatch.delenv("AUTH_ACCESS_TOKEN_TTL_SECONDS", raising=False)
+
+
 @pytest.fixture
 def keys_dir(tmp_path):
     directory = tmp_path / ".keys"
