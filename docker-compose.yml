@@ -90,8 +90,14 @@ services:
     ports:
       - "9000:8000"
     volumes:
-      # 공개키만 마운트한다 (개인키는 gateway에 두지 않는다)
-      - ./seoul_restaurant_recsys_auth/.keys/public.pem:/keys/public.pem:ro
+      # 공개키만 마운트한다 (개인키는 gateway에 두지 않는다).
+      # 긴 문법 + create_host_path: false: 키가 없을 때 호스트에 public.pem/ 빈 디렉터리를 만들지 않고 기동을 실패시킨다
+      - type: bind
+        source: ./seoul_restaurant_recsys_auth/.keys/public.pem
+        target: /keys/public.pem
+        read_only: true
+        bind:
+          create_host_path: false
       - ./gateway:/gateway:ro
     depends_on:
       auth:
