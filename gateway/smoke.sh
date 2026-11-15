@@ -43,20 +43,37 @@ header_is() { tr -d '\r' < "$WORK/$1.headers" | grep -qi "^$2: $3\$"; }
 header_matches() { tr -d '\r' < "$WORK/$1.headers" | grep -qiE "^$2: $3\$"; }
 
 dev_token() { (cd "$AUTH_DIR" && uv run --quiet python -m scripts.issue_dev_token "$@"); }
-# 서명은 맞지 않거나(HS256, 공개키를 비밀로) iss가 다른 토큰을 만든다
+# 위조 토큰 (클레임은 유효):
+#   hs256          임의 비밀로 서명한 HS256
+#   hs256-pubkey   공개키 PEM을 HMAC 비밀로 쓴 HS256 (알고리즘 혼동 공격). PyJWT는 이 서명을 거부하므로 직접 만든다
+#   other-iss      개발 개인키로 서명했지만 iss가 다르다
 forged_token() {
   (cd "$AUTH_DIR" && uv run --quiet python - "$@" <<'EOF'
+import base64
+import hashlib
+import hmac
+import json
 import sys
 import time
 from pathlib import Path
 
 import jwt
 
+def b64url(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+
 kind = sys.argv[1]
 now = int(time.time())
 claims = {"sub": "1000000", "iat": now, "exp": now + 900, "iss": "tastile-auth"}
 if kind == "hs256":
     print(jwt.encode(claims, "hs256-secret-that-kong-does-not-know", algorithm="HS256"))
+elif kind == "hs256-pubkey":
+    header = b64url(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
+    payload = b64url(json.dumps(claims).encode())
+    signing_input = f"{header}.{payload}".encode()
+    secret = Path(".keys/public.pem").read_bytes()
+    signature = b64url(hmac.new(secret, signing_input, hashlib.sha256).digest())
+    print(f"{header}.{payload}.{signature}")
 elif kind == "other-iss":
     claims["iss"] = "someone-else"
     print(jwt.encode(claims, Path(".keys/private.pem").read_text(), algorithm="RS256"))
@@ -121,9 +138,9 @@ check "valid dev token in ?jwt= without Authorization -> popularity (ignored)" j
 
 i=0
 for t in "$(dev_token --sub "$ALS_USER" --wrong-key)" "$(dev_token --sub "$ALS_USER" --expired)" "abc" \
-  "$(forged_token hs256)" "$(forged_token other-iss)"; do
+  "$(forged_token hs256)" "$(forged_token hs256-pubkey)" "$(forged_token other-iss)"; do
   i=$((i + 1))
-  case $i in 1) label=wrong-key ;; 2) label=expired ;; 3) label="Bearer abc" ;; 4) label=HS256 ;; 5) label=other-iss ;; esac
+  case $i in 1) label=wrong-key ;; 2) label=expired ;; 3) label="Bearer abc" ;; 4) label=HS256 ;; 5) label="HS256 with public key as secret" ;; 6) label=other-iss ;; esac
   req "bad$i" "$RECOMMEND" -H "Authorization: Bearer $t"
   check "$label -> 401 GATEWAY_INVALID_TOKEN envelope" sh -c "[ \"\$(cat '$WORK/bad$i.status')\" = 401 ] && [ \"\$(jq -r .code '$WORK/bad$i.body')\" = 401 ] && [ \"\$(jq -r .result.errorCode '$WORK/bad$i.body')\" = GATEWAY_INVALID_TOKEN ]"
   check "$label -> WWW-Authenticate: Bearer" header_is "bad$i" WWW-Authenticate Bearer
