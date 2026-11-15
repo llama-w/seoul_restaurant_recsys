@@ -1,0 +1,187 @@
+#!/bin/sh
+# gateway 종단 확인 (spec/features/gateway-kong.md "gateway 종단"). 실패가 하나라도 있으면 종료 코드 1.
+# 전제: docker compose --env-file .env.dev --profile app up -d --build --wait, 학습 완료
+# 필요: curl, jq, uv, docker. 실행: sh gateway/smoke.sh
+# 주의: place는 recommend 폴백 때만 requestId를 로그에 남기므로, 마지막 검사에서 recommend를 잠깐
+#       pause 했다가 unpause 한다 (중단돼도 trap이 unpause).
+set -u
+
+GW=${GATEWAY_URL:-http://localhost:9000}
+AUTH=${AUTH_URL:-http://localhost:8000}
+PLACE=${PLACE_URL:-http://localhost:8080}
+ALS_USER=${ALS_USER:-1000000}
+BBOX=${BBOX:-126.97,37.55,127.00,37.58}
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+AUTH_DIR="$ROOT/seoul_restaurant_recsys_auth"
+WORK=$(mktemp -d)
+compose() { docker compose --project-directory "$ROOT" --env-file "$ROOT/.env.dev" "$@"; }
+trap 'rm -rf "$WORK"; [ -f "$WORK.paused" ] && compose unpause recommend >/dev/null 2>&1; rm -f "$WORK.paused"' EXIT
+
+pass=0
+fail=0
+check() { # check <이름> <명령...>
+  name=$1
+  shift
+  if "$@"; then
+    pass=$((pass + 1))
+    echo "ok   - $name"
+  else
+    fail=$((fail + 1))
+    echo "FAIL - $name"
+  fi
+}
+
+# req <이름> <curl 인자...>: 상태는 $WORK/<이름>.status, 헤더 .headers, 본문 .body
+req() {
+  n=$1
+  shift
+  curl -s -o "$WORK/$n.body" -D "$WORK/$n.headers" -w '%{http_code}' "$@" > "$WORK/$n.status"
+}
+status_is() { [ "$(cat "$WORK/$1.status")" = "$2" ]; }
+jq_is() { [ "$(jq -r "$2" "$WORK/$1.body" 2>/dev/null)" = "$3" ]; }
+header_is() { tr -d '\r' < "$WORK/$1.headers" | grep -qi "^$2: $3\$"; }
+header_matches() { tr -d '\r' < "$WORK/$1.headers" | grep -qiE "^$2: $3\$"; }
+
+dev_token() { (cd "$AUTH_DIR" && uv run --quiet python -m scripts.issue_dev_token "$@"); }
+# 위조 토큰 (클레임은 유효):
+#   hs256          임의 비밀로 서명한 HS256
+#   hs256-pubkey   공개키 PEM을 HMAC 비밀로 쓴 HS256 (알고리즘 혼동 공격). PyJWT는 이 서명을 거부하므로 직접 만든다
+#   other-iss      개발 개인키로 서명했지만 iss가 다르다
+forged_token() {
+  (cd "$AUTH_DIR" && uv run --quiet python - "$@" <<'EOF'
+import base64
+import hashlib
+import hmac
+import json
+import sys
+import time
+from pathlib import Path
+
+import jwt
+
+def b64url(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+
+kind = sys.argv[1]
+now = int(time.time())
+claims = {"sub": "1000000", "iat": now, "exp": now + 900, "iss": "tastile-auth"}
+if kind == "hs256":
+    print(jwt.encode(claims, "hs256-secret-that-kong-does-not-know", algorithm="HS256"))
+elif kind == "hs256-pubkey":
+    header = b64url(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
+    payload = b64url(json.dumps(claims).encode())
+    signing_input = f"{header}.{payload}".encode()
+    secret = Path(".keys/public.pem").read_bytes()
+    signature = b64url(hmac.new(secret, signing_input, hashlib.sha256).digest())
+    print(f"{header}.{payload}.{signature}")
+elif kind == "other-iss":
+    claims["iss"] = "someone-else"
+    print(jwt.encode(claims, Path(".keys/private.pem").read_text(), algorithm="RS256"))
+EOF
+  )
+}
+
+RECOMMEND="$GW/api/v1/places/recommend?bbox=$BBOX&limit=10"
+
+# --- 가입/로그인/갱신: gateway 경유와 auth 직접이 같은 상태/본문 구조 ---
+EMAIL="smoke-$(date +%s)-$$@example.com"
+PASSWORD=pass1234word
+body() { printf '{"email":"%s","password":"%s"}' "$1" "$PASSWORD"; }
+req gw_signup -X POST "$GW/api/v1/auth/signup" -H 'Content-Type: application/json' -d "$(body "$EMAIL")"
+req direct_signup -X POST "$AUTH/api/v1/auth/signup" -H 'Content-Type: application/json' -d "$(body "direct-$EMAIL")"
+same_shape() { [ "$(cat "$WORK/$1.status")" = "$(cat "$WORK/$2.status")" ] \
+  && [ "$(jq -c '[paths]' "$WORK/$1.body")" = "$(jq -c '[paths]' "$WORK/$2.body")" ]; }
+same_body() { [ "$(cat "$WORK/$1.status")" = "$(cat "$WORK/$2.status")" ] \
+  && [ "$(jq -cS . "$WORK/$1.body")" = "$(jq -cS . "$WORK/$2.body")" ]; }
+check "signup via gateway: 201" status_is gw_signup 201
+check "signup via gateway: same body shape as direct" same_shape gw_signup direct_signup
+req gw_dup -X POST "$GW/api/v1/auth/signup" -H 'Content-Type: application/json' -d "$(body "$EMAIL")"
+req direct_dup -X POST "$AUTH/api/v1/auth/signup" -H 'Content-Type: application/json' -d "$(body "$EMAIL")"
+check "duplicate signup: identical status/body via gateway and direct" same_body gw_dup direct_dup
+
+req gw_login -X POST "$GW/api/v1/auth/login" -H 'Content-Type: application/json' -d "$(body "$EMAIL")"
+req direct_login -X POST "$AUTH/api/v1/auth/login" -H 'Content-Type: application/json' -d "$(body "direct-$EMAIL")"
+check "login via gateway: 200" status_is gw_login 200
+check "login via gateway: same body shape as direct" same_shape gw_login direct_login
+TOKEN=$(jq -r .result.accessToken "$WORK/gw_login.body")
+REFRESH=$(jq -r .result.refreshToken "$WORK/gw_login.body")
+DIRECT_REFRESH=$(jq -r .result.refreshToken "$WORK/direct_login.body")
+
+req gw_refresh -X POST "$GW/api/v1/auth/refresh" -H 'Content-Type: application/json' -d "{\"refreshToken\":\"$REFRESH\"}"
+req direct_refresh -X POST "$AUTH/api/v1/auth/refresh" -H 'Content-Type: application/json' -d "{\"refreshToken\":\"$DIRECT_REFRESH\"}"
+check "refresh via gateway: 200" status_is gw_refresh 200
+check "refresh via gateway: same body shape as direct" same_shape gw_refresh direct_refresh
+req gw_bad_login -X POST "$GW/api/v1/auth/login" -H 'Content-Type: application/json' -d "$(body "nobody-$EMAIL")"
+req direct_bad_login -X POST "$AUTH/api/v1/auth/login" -H 'Content-Type: application/json' -d "$(body "nobody-$EMAIL")"
+check "failed login: identical status/body via gateway and direct" same_body gw_bad_login direct_bad_login
+
+# --- 추천: 인증 정책 ---
+req login_rec "$RECOMMEND" -H "Authorization: Bearer $TOKEN"
+check "login token -> 200 popularity" sh -c "[ \"\$(cat '$WORK/login_rec.status')\" = 200 ] && [ \"\$(jq -r .result.strategy '$WORK/login_rec.body')\" = popularity ]"
+
+DEV=$(dev_token --sub "$ALS_USER")
+req dev_rec "$RECOMMEND" -H "Authorization: Bearer $DEV"
+check "dev token (user $ALS_USER) -> 200 als" sh -c "[ \"\$(cat '$WORK/dev_rec.status')\" = 200 ] && [ \"\$(jq -r .result.strategy '$WORK/dev_rec.body')\" = als ]"
+
+req anon_rec "$RECOMMEND"
+check "no token -> 200 popularity" sh -c "[ \"\$(cat '$WORK/anon_rec.status')\" = 200 ] && [ \"\$(jq -r .result.strategy '$WORK/anon_rec.body')\" = popularity ]"
+
+req spoof_rec "$RECOMMEND" -H "X-User-Id: $ALS_USER"
+check "no token + spoofed X-User-Id -> popularity" jq_is spoof_rec .result.strategy popularity
+
+req spoof_login_rec "$RECOMMEND" -H "Authorization: Bearer $TOKEN" -H "X-User-Id: $ALS_USER"
+check "login token + spoofed X-User-Id -> token user (popularity)" jq_is spoof_login_rec .result.strategy popularity
+
+# 토큰은 Authorization 헤더로만 받는다 (Kong 기본값 ?jwt= 비활성)
+req query_token_rec "$RECOMMEND&jwt=$DEV"
+check "valid dev token in ?jwt= without Authorization -> popularity (ignored)" jq_is query_token_rec .result.strategy popularity
+
+i=0
+for t in "$(dev_token --sub "$ALS_USER" --wrong-key)" "$(dev_token --sub "$ALS_USER" --expired)" "abc" \
+  "$(forged_token hs256)" "$(forged_token hs256-pubkey)" "$(forged_token other-iss)"; do
+  i=$((i + 1))
+  case $i in 1) label=wrong-key ;; 2) label=expired ;; 3) label="Bearer abc" ;; 4) label=HS256 ;; 5) label="HS256 with public key as secret" ;; 6) label=other-iss ;; esac
+  req "bad$i" "$RECOMMEND" -H "Authorization: Bearer $t"
+  check "$label -> 401 GATEWAY_INVALID_TOKEN envelope" sh -c "[ \"\$(cat '$WORK/bad$i.status')\" = 401 ] && [ \"\$(jq -r .code '$WORK/bad$i.body')\" = 401 ] && [ \"\$(jq -r .result.errorCode '$WORK/bad$i.body')\" = GATEWAY_INVALID_TOKEN ]"
+  check "$label -> WWW-Authenticate: Bearer" header_is "bad$i" WWW-Authenticate Bearer
+done
+
+# --- bbox 조회는 비로그인 허용, place 오류는 그대로 전달 ---
+req bbox "$GW/api/v1/places?bbox=$BBOX&limit=10"
+check "bbox search without token -> 200" status_is bbox 200
+req gw_bad_bbox "$GW/api/v1/places?bbox=abc"
+req direct_bad_bbox "$PLACE/api/v1/places?bbox=abc"
+check "bbox=abc -> 400 PLACE_INVALID_BBOX" sh -c "[ \"\$(cat '$WORK/gw_bad_bbox.status')\" = 400 ] && [ \"\$(jq -r .result.errorCode '$WORK/gw_bad_bbox.body')\" = PLACE_INVALID_BBOX ]"
+check "bbox=abc: identical to direct place response" same_body gw_bad_bbox direct_bad_bbox
+
+# --- 내부/미정의 경로는 404 봉투 ---
+req nf1 -X POST "$GW/internal/v1/rank" -H 'Content-Type: application/json' -d '{"candidateIds":[1]}'
+req nf2 "$GW/health/ready"
+req nf3 "$GW/nope"
+for n in nf1 nf2 nf3; do
+  case $n in nf1) label="POST /internal/v1/rank" ;; nf2) label="GET /health/ready" ;; nf3) label="GET /nope" ;; esac
+  check "$label -> 404 GATEWAY_NOT_FOUND envelope" sh -c "[ \"\$(cat '$WORK/$n.status')\" = 404 ] && [ \"\$(jq -r .code '$WORK/$n.body')\" = 404 ] && [ \"\$(jq -r .result.errorCode '$WORK/$n.body')\" = GATEWAY_NOT_FOUND ]"
+done
+
+# --- X-Request-Id ---
+RID="gw-smoke-$(date +%s)-$$"
+req rid "$RECOMMEND" -H "X-Request-Id: $RID"
+check "X-Request-Id echoed" header_is rid X-Request-Id "$RID"
+UUID='[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
+check "no X-Request-Id -> UUID in response" header_matches anon_rec X-Request-Id "$UUID"
+check "401 response has X-Request-Id" header_matches bad3 X-Request-Id "$UUID"
+check "404 response has X-Request-Id" header_matches nf3 X-Request-Id "$UUID"
+
+# place 로그의 requestId: recommend를 pause하면 place가 read timeout으로 폴백하며 requestId를 WARN으로 남긴다
+FB_RID="gw-smoke-fb-$(date +%s)-$$"
+touch "$WORK.paused"
+compose pause recommend >/dev/null 2>&1
+req fallback "$RECOMMEND" -H "Authorization: Bearer $DEV" -H "X-Request-Id: $FB_RID"
+compose unpause recommend >/dev/null 2>&1
+rm -f "$WORK.paused"
+check "recommend paused -> 200 popularity fallback" jq_is fallback .result.strategy popularity
+sleep 1
+check "place log contains X-Request-Id from gateway" sh -c "docker compose --project-directory '$ROOT' --env-file '$ROOT/.env.dev' logs --since 2m place 2>/dev/null | grep -q 'requestId=$FB_RID'"
+
+echo "passed $pass, failed $fail"
+[ "$fail" -eq 0 ]

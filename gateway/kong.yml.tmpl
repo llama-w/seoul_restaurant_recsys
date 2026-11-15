@@ -1,0 +1,103 @@
+# Kong DB-less 선언형 설정의 정본 (spec/features/gateway-kong.md).
+# __RSA_PUBLIC_KEY__ 줄은 컨테이너 시작 시 render.sh가 public.pem으로 바꾼다 (/tmp/kong.yml).
+_format_version: "3.0"
+
+services:
+  - name: auth
+    url: http://auth:8000
+    routes:
+      - name: auth
+        paths: ["/api/v1/auth"]
+        strip_path: false
+
+  - name: place
+    url: http://place:8080
+    routes:
+      - name: places
+        paths: ["/api/v1/places"]
+        strip_path: false
+        plugins:
+          # 선택 인증: 토큰이 없으면 anonymous consumer로 통과한다.
+          # 잘못된 토큰도 anonymous가 되므로 아래 post-function이 401로 끊는다.
+          - name: jwt
+            config:
+              key_claim_name: iss
+              claims_to_verify: ["exp"]
+              anonymous: anonymous
+              # 토큰은 Authorization 헤더로만 받는다 (기본값 ?jwt=, 쿠키 비활성)
+              uri_param_names: []
+              cookie_names: []
+
+routes:
+  # 위 라우트에 걸리지 않는 모든 경로(/internal/**, /health/**, recommend 등)는 404
+  - name: catch-all
+    paths: ["/"]
+    plugins:
+      - name: request-termination
+        config:
+          status_code: 404
+          content_type: application/json
+          body: '{"code":404,"result":{"errorCode":"GATEWAY_NOT_FOUND","message":"요청한 경로가 없습니다."}}'
+
+consumers:
+  - username: tastile-auth
+    jwt_secrets:
+      - key: tastile-auth
+        algorithm: RS256
+        rsa_public_key: |
+          __RSA_PUBLIC_KEY__
+  - username: anonymous
+
+plugins:
+  - name: correlation-id
+    config:
+      header_name: X-Request-Id
+      generator: uuid
+      echo_downstream: true
+
+  # X-User-Id 위조 제거와 주입 (모든 라우트, access 단계, jwt 다음에 실행)
+  - name: post-function
+    config:
+      access:
+        - |
+          local cjson = require "cjson.safe"
+
+          local function invalid_token()
+            return kong.response.exit(401, {
+              code = 401,
+              result = {
+                errorCode = "GATEWAY_INVALID_TOKEN",
+                message = "액세스 토큰이 유효하지 않습니다.",
+              },
+            }, { ["WWW-Authenticate"] = "Bearer" })
+          end
+
+          local function decode_base64url(value)
+            local b64 = value:gsub("-", "+"):gsub("_", "/")
+            local padding = #b64 % 4
+            if padding > 0 then
+              b64 = b64 .. string.rep("=", 4 - padding)
+            end
+            return ngx.decode_base64(b64)
+          end
+
+          kong.service.request.clear_header("X-User-Id")
+
+          local consumer = kong.client.get_consumer()
+          if not consumer then
+            return
+          end
+
+          if consumer.username == "tastile-auth" then
+            local token = kong.ctx.shared.authenticated_jwt_token
+            local payload = token and token:match("^[^.]+%.([^.]+)%.")
+            local json = payload and decode_base64url(payload)
+            local claims = json and cjson.decode(json)
+            local sub = type(claims) == "table" and claims.sub
+            if type(sub) ~= "string" or not sub:match("^[1-9][0-9]*$") then
+              return invalid_token()
+            end
+            kong.service.request.set_header("X-User-Id", sub)
+          elseif consumer.username == "anonymous" and kong.request.get_header("Authorization") then
+            return invalid_token()
+          end

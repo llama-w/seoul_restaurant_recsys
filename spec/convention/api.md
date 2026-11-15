@@ -31,6 +31,7 @@
 - 내부 예외 메시지나 스택트레이스는 응답에 노출하지 않는다
 - `requestId`는 본문에 넣지 않고 응답 헤더 `X-Request-Id`로만 전달한다 (로그에도 같은 값을 남긴다)
 - 헬스체크(`/health/*`)는 래퍼 없이 `{"status": "ok"}`로 응답한다
+- 예외: gateway(Kong)가 업스트림 장애로 직접 내는 502/503/504는 Kong 기본 형식(`{"message": ...}`)이다. gateway가 만드는 401/404는 래퍼를 따른다 (`spec/features/gateway-kong.md`)
 
 ## 상태 확인
 - `GET /health/live`: 프로세스 생존 여부
