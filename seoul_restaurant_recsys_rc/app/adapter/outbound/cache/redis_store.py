@@ -6,8 +6,9 @@ from redis import Redis
 from redis.exceptions import ConnectionError as RedisConnectionError
 from redis.exceptions import TimeoutError as RedisTimeoutError
 
+from app.application.port_out.item_model_loader import ItemModel
 from app.application.port_out.vector_reader import VectorStoreUnavailableError
-from app.domain.vectors import encode_vector
+from app.domain.vectors import decode_vector, encode_vector
 
 CURRENT_KEY = "rc:model:current"
 BATCH = 1000
@@ -49,6 +50,20 @@ class RedisVectorStore:
             return []
         with _unavailable_on_connection_error():
             return self._r.hmget(_items_key(run_id), [str(i) for i in ids])
+
+    def load_items(self, run_id: int) -> ItemModel:
+        """run 의 아이템 벡터 전체 (worker 가 run 별로 한 번 읽어 캐시한다)."""
+        with _unavailable_on_connection_error():
+            raw = self._r.hgetall(_items_key(run_id))
+        ids = sorted(int(k) for k in raw)
+        if not ids:
+            return ItemModel([], np.zeros((0, 0), dtype=np.float32))
+        vectors = np.stack([decode_vector(raw[str(i).encode()]) for i in ids])
+        return ItemModel(ids, vectors)
+
+    def write_user_vector(self, run_id: int, user_id: int, vector: np.ndarray) -> None:
+        with _unavailable_on_connection_error():
+            self._r.hset(_users_key(run_id), str(user_id), encode_vector(vector))
 
     def _write_hash(self, key: str, ids: list[int], vectors: np.ndarray) -> None:
         for start in range(0, len(ids), BATCH):
