@@ -112,9 +112,41 @@ services:
 
   kafka:
     image: apache/kafka:3.9.0
-    profiles: ["kafka"]
+    # app: 전체 기동, kafka: Kafka만 띄워 개발할 때
+    profiles: ["app", "kafka"]
+    environment:
+      # KRaft 단일 노드 (broker + controller, ZooKeeper 없음)
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      # 이미지가 KRaft 모드에서 요구한다. 단일 개발 클러스터의 고정 id (kafka-storage.sh random-uuid)
+      CLUSTER_ID: JG8LJS3sTMKBS7B42yfArQ
+      KAFKA_LISTENERS: INTERNAL://:9092,EXTERNAL://:9094,CONTROLLER://:9093
+      # INTERNAL: 컨테이너 간(kafka:9092), EXTERNAL: 호스트 디버깅(localhost:9094)
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092,EXTERNAL://localhost:9094
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      # 토픽은 소유자(place)가 NewTopic으로 만든다
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      # 개발 PC 메모리 부담 완화
+      KAFKA_HEAP_OPTS: -Xmx512m -Xms256m
     ports:
-      - "9092:9092"
+      - "127.0.0.1:9094:9094"
+    volumes:
+      - kafkadata:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+      start_period: 10s
 
 volumes:
   pgdata:
+  kafkadata:
