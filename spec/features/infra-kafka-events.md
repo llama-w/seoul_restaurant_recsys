@@ -46,13 +46,13 @@
 
 - `additionalProperties: true`: 소비자는 모르는 필드를 무시한다 (하위 호환 규칙: 필드 추가만)
 - 리뷰 본문(`content`)은 싣지 않는다. 추천에 쓰지 않고 개인 작성물을 이벤트 로그에 복제하지 않기 위함
-- 예시: `{"eventId":"5b0c...","occurredAt":"2026-11-16T03:12:45Z","reviewId":17,"userId":42,"restaurantId":913,"rating":5,"requestId":"gw-1"}`
+- 예시: `{"eventId":"5b0c6f2e-8a1d-4c3b-9e7f-2d4a6b8c0e1f","occurredAt":"2026-11-16T03:12:45Z","reviewId":17,"userId":42,"restaurantId":913,"rating":5,"requestId":"gw-1"}`
 - 양쪽 테스트가 이 파일을 읽어 검증한다: place는 발행 직렬화 결과를, rc는 역직렬화 입력 예시를 (아래 각 스펙)
 
 ### compose 변경
 | 대상 | 변경 |
 |---|---|
-| `kafka` | `apache/kafka:3.9.0` 유지(이미 고정). `profiles: ["app", "kafka"]`. KRaft 단일 노드 환경변수(`KAFKA_NODE_ID=1`, `KAFKA_PROCESS_ROLES=broker,controller`, 리스너 `INTERNAL://kafka:9092`(컨테이너 간), `EXTERNAL://localhost:9094`(호스트 디버깅, `127.0.0.1:9094` 바인딩), `CONTROLLER://:9093`, 오프셋/트랜잭션 토픽 복제 1, `KAFKA_AUTO_CREATE_TOPICS_ENABLE=false`), 힙 `KAFKA_HEAP_OPTS=-Xmx512m -Xms256m`(개발 PC 메모리 부담 완화, 2026-11-16 사용자 코멘트). healthcheck `kafka-broker-api-versions.sh --bootstrap-server localhost:9092`. 데이터 볼륨 `kafkadata` |
+| `kafka` | `apache/kafka:3.9.0` 유지(이미 고정). `profiles: ["app", "kafka"]`. KRaft 단일 노드 환경변수(`KAFKA_NODE_ID=1`, `KAFKA_PROCESS_ROLES=broker,controller`, 리스너 `INTERNAL://kafka:9092`(컨테이너 간), `EXTERNAL://localhost:9094`(호스트 디버깅, `127.0.0.1:9094` 바인딩), `CONTROLLER://:9093`, 오프셋/트랜잭션 토픽 복제 1, `KAFKA_AUTO_CREATE_TOPICS_ENABLE=false`), KRaft 필수 설정(`CLUSTER_ID` 고정값, 리스너 보안 프로토콜 맵, 브로커 간·컨트롤러 리스너 이름, `KAFKA_CONTROLLER_QUORUM_VOTERS`, 트랜잭션 로그 min ISR 1, `KAFKA_LOG_DIRS`), 개발 편의 `KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS=0`(종단 대기 단축), 힙 `KAFKA_HEAP_OPTS=-Xmx512m -Xms256m`(개발 PC 메모리 부담 완화, 2026-11-16 사용자 코멘트). healthcheck `kafka-broker-api-versions.sh --bootstrap-server localhost:9092`. 데이터 볼륨 `kafkadata` |
 | `place` | `PLACE_KAFKA_BOOTSTRAP=kafka:9092`. `depends_on: kafka(service_healthy)`, `redis(service_healthy)`(타일 캐시) |
 | `recommend-worker` (신규) | recommend와 같은 `build`/이미지, `command: python -m app.adapter.inbound.messaging`, 환경변수 recommend와 같음 + `RC_KAFKA_BOOTSTRAP=kafka:9092`. `depends_on: kafka, postgres, redis (service_healthy)`, `recommend(service_healthy)`(Alembic 마이그레이션이 먼저 끝나야 함). 호스트 포트 없음. healthcheck 없음 (HTTP 서버가 없다) |
 | 기존 `kafka` 단독 profile | 유지 (Kafka만 띄워 개발할 때) |
