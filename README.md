@@ -18,7 +18,7 @@
 
 ## 아키텍처 (목표 설계)
 
-> 아래 구조는 설계이며, 구현은 [일정](spec/plan/seoul-restaurant-recsys-plan.md#9-1주일-일정)에 따라 진행합니다. Kafka 도입 여부는 6일차에 결정합니다.
+> 아래 구조는 설계이며, 구현은 [일정](spec/plan/seoul-restaurant-recsys-plan.md#9-1주일-일정)에 따라 진행합니다. 이벤트 전달은 6일차에 Kafka로 결정했습니다.
 
 ```mermaid
 flowchart LR
@@ -26,7 +26,7 @@ flowchart LR
   GW --> AUTH[auth<br/>FastAPI]
   GW --> PLACE[place<br/>Kotlin / Spring]
   PLACE -->|후보 재정렬 요청| REC[recommend-api<br/>FastAPI]
-  PLACE -.->|리뷰/클릭 이벤트| EV{{이벤트 전달<br/>Kafka 또는 HTTP}}
+  PLACE -.->|리뷰 이벤트| EV{{Kafka<br/>place.review-created}}
   EV -.-> W[recommend-worker]
   AUTH --> DB1[(DB: auth)]
   PLACE --> DB2[(DB: place<br/>PostGIS)]
@@ -97,7 +97,7 @@ flowchart LR
 - DB를 스키마가 아니라 **서비스별 데이터베이스로 분리**: 스키마 분리는 조인이 기술적으로 가능해서 규칙으로만 막히기 때문
 - 통계를 `restaurant`에 넣지 않고 **`restaurant_stat`으로 분리**: 갱신이 잦은 값을 기준 데이터와 분리하고, 재집계로 복구 가능하게 하려고
 - **Spring REST Docs 대신 OpenAPI yml 통일**: 폴리글랏 환경에서 문서 체계를 하나로 맞추기 위해
-- Kafka는 **도입 여부를 6일차로 미루고** 포트 추상화로 교체 비용을 낮춤
+- Kafka는 **6일차에 도입을 결정**: API와 이벤트 소비(worker)를 분리하고 worker가 죽어도 브로커가 이벤트를 보관. 발행은 port 뒤에 두어 전달 방식을 바꿀 수 있게 함
 
 ## 문서
 - [기획서](spec/plan/seoul-restaurant-recsys-plan.md)
