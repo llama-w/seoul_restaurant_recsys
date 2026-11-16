@@ -50,12 +50,15 @@ class FakeUseCase:
         return ApplyResult(True, [7], 1)
 
 
-def run(messages, failures=()):
+def run(messages, failures=(), stop_after_sleeps=None):
     calls: list[tuple] = []
     sleeps: list[float] = []
 
     async def fake_sleep(seconds):
         sleeps.append(seconds)
+
+    def should_stop():
+        return stop_after_sleeps is not None and len(sleeps) >= stop_after_sleeps
 
     async def direct(fn, *args):
         return fn(*args)
@@ -66,6 +69,7 @@ def run(messages, failures=()):
         is_transient=lambda e: isinstance(e, TransientError),
         sleep=fake_sleep,
         run_sync=direct,
+        should_stop=should_stop,
     )
     asyncio.run(consumer.run())
     return calls, sleeps
@@ -119,3 +123,12 @@ def test_unexpected_errors_give_up_after_three_attempts_and_commit():
         ("commit", 1),
     ]
     assert sleeps == []
+
+
+def test_stop_during_infrastructure_retry_exits_without_commit():
+    calls, sleeps = run(
+        [valid(0), valid(1)], failures=[TransientError()] * 10, stop_after_sleeps=2
+    )
+
+    assert calls == [("apply", 42), ("apply", 42)]
+    assert sleeps == [1, 2]

@@ -52,6 +52,7 @@ class ReviewEventConsumer:
         is_transient: Callable[[BaseException], bool],
         sleep: Callable[[float], Awaitable[Any]] = asyncio.sleep,
         run_sync: Callable[..., Awaitable[Any]] = asyncio.to_thread,
+        should_stop: Callable[[], bool] = lambda: False,
     ):
         self._source = source
         self._use_case = use_case
@@ -59,9 +60,14 @@ class ReviewEventConsumer:
         self._sleep = sleep
         # DB/Redis 어댑터는 동기라 스레드에서 돌려 이벤트 루프(하트비트)를 막지 않는다
         self._run_sync = run_sync
+        # 종료 요청: 인프라 재시도 중이면 커밋하지 않고 빠진다 (다음 기동 때 같은 메시지부터)
+        self._should_stop = should_stop
 
     async def run(self) -> None:
-        while (message := await self._source.next()) is not None:
+        while not self._should_stop():
+            message = await self._source.next()
+            if message is None:
+                return
             await self.handle(message)
 
     async def handle(self, message: Message) -> None:
@@ -87,6 +93,12 @@ class ReviewEventConsumer:
                 break
             except Exception as e:
                 if self._is_transient(e):
+                    if self._should_stop():
+                        log.warning(
+                            "stopping during retry; not committed: eventId=%s",
+                            event.event_id,
+                        )
+                        return
                     log.warning(
                         "review event retry after %.0fs (infrastructure): eventId=%s error=%s",
                         backoff,
@@ -95,6 +107,12 @@ class ReviewEventConsumer:
                     )
                     await self._sleep(backoff)
                     backoff = min(backoff * 2, MAX_BACKOFF_SECONDS)
+                    if self._should_stop():
+                        log.warning(
+                            "stopping during retry; not committed: eventId=%s",
+                            event.event_id,
+                        )
+                        return
                     continue
                 unexpected += 1
                 if unexpected >= MAX_UNEXPECTED_ATTEMPTS:
