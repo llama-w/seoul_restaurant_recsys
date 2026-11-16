@@ -79,8 +79,9 @@
 | event_type | varchar NOT NULL | `REVIEW`, `VISIT`, `CLICK` |
 | rating | smallint NULL | 리뷰일 때만 |
 | occurred_at | timestamptz NOT NULL | |
+| event_id | uuid NULL | 이벤트로 받은 행의 멱등성 키. 합성 행은 `NULL` (6일차 추가, [recommend-worker-review-events](../features/recommend-worker-review-events.md)) |
 
-인덱스: `(user_id, occurred_at)`, `(occurred_at)` (시간순 80/20 분할용)
+인덱스: `(user_id, occurred_at)`, `(occurred_at)` (시간순 80/20 분할용), `event_id` 유일
 - place의 `review`와 별개: `review`는 place의 도메인 데이터, `interaction`은 recommend가 이벤트로 받아 쌓는 학습용 사본.
 
 ### model_run (3일차는 rc `schema.sql`, 4일차에 Alembic으로 이관)

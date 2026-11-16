@@ -220,7 +220,7 @@ seoul_restaurant_recsys/
 ### 우선순위
 
 - **절대 빼지 않는 것**: 공간 검색, 추천, 평가 수치 (1~4일차)
-- **Kafka는 도입 여부 미정**: 6일차에 결정. 도입하지 않으면 HTTP 이벤트 전달로 대체 (port 추상화로 교체 비용 최소화)
+- **Kafka 도입 (2026-11-16 결정)**: KRaft 단일 노드, 토픽 `place.review-created`. 발행 실패는 유실 허용(아웃박스·DLQ 비범위). 근거는 [infra-kafka-events](../features/infra-kafka-events.md)
 - **밀리면 빼는 순서**: 쿠버네티스 배포 → Kafka → gateway
 - **관측 범위 (2026-11-15 결정)**: 7일차에 로그(Loki)와 지표(Prometheus)를 Grafana로 묶는다. 분산 추적(OpenTelemetry/Tempo)은 `X-Request-Id` 로그 검색으로 대신하고 1주일 이후로 미룬다
 - **1주일 이후로 미루는 것**: 쿠버네티스 배포, 분산 추적, 줌 레벨 전략 고도화, 실데이터셋 검증, 100만 유저 부하 테스트

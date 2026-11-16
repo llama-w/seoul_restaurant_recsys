@@ -45,9 +45,8 @@ JSON 한 줄. 필수 필드: `timestamp`(UTC ISO 8601), `level`, `service`, `req
 - bbox 파라미터: `bbox=minLng,minLat,maxLng,maxLat`
 - 거리 계산은 미터 단위 좌표계로 변환 후 수행
 
-## 이벤트 (Kafka 도입 여부 미정)
-- Kafka는 6일차에 도입 여부를 결정한다. 그 전까지는 이 절을 구현하지 않는다.
-- 도입하지 않으면 place → recommend 이벤트 전달은 HTTP 호출(`/internal/events`)로 대체하고, 그 경우에도 아래 스키마와 port out 추상화는 그대로 쓴다.
+## 이벤트 (Kafka)
+- 2026-11-16 Kafka 도입 결정 ([infra-kafka-events](../features/infra-kafka-events.md)). 발행은 port out 뒤에 두어 전달 방식을 바꿀 수 있게 한다.
 - Kafka 메시지는 JSON, 스키마는 `contracts/events/*.json`
 - 토픽 이름: `<도메인>.<이벤트>` (예: `place.review-created`)
 - 스키마 변경은 하위 호환을 지킨다 (필드 추가만, 삭제/타입 변경 금지)
