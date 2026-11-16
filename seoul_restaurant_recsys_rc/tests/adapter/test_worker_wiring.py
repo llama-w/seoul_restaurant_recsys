@@ -3,7 +3,11 @@ import pytest
 from redis.exceptions import ConnectionError as RedisConnectionError
 from redis.exceptions import TimeoutError as RedisTimeoutError
 
-from app.adapter.inbound.messaging.wiring import is_transient, worker_settings
+from app.adapter.inbound.messaging.wiring import (
+    consumer_options,
+    is_transient,
+    worker_settings,
+)
 from app.application.port_out.vector_reader import VectorStoreUnavailableError
 
 
@@ -43,3 +47,14 @@ def test_worker_settings_defaults_and_env():
     )
     assert s.group_id == "recommend-worker"
     assert s.topic == "place.review-created"
+
+
+def test_consumer_options_refresh_metadata_quickly_and_commit_manually():
+    options = consumer_options(worker_settings({"RC_KAFKA_BOOTSTRAP": "kafka:9092"}))
+
+    # 빈 볼륨에서 place 가 토픽을 만들기 전에 구독해도 10초 안에 할당받는다 (기본 5분)
+    assert options["metadata_max_age_ms"] == 10_000
+    assert options["group_id"] == "recommend-worker"
+    assert options["enable_auto_commit"] is False
+    assert options["auto_offset_reset"] == "earliest"
+    assert options["bootstrap_servers"] == "kafka:9092"

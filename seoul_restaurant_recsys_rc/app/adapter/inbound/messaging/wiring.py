@@ -57,6 +57,20 @@ def worker_settings(env: Mapping[str, str]) -> WorkerSettings:
     )
 
 
+# 토픽 생성(place 기동) 전에 구독해도 기본 5분이 아니라 10초 안에 메타데이터를 다시 읽어 할당받는다
+METADATA_MAX_AGE_MS = 10_000
+
+
+def consumer_options(settings: WorkerSettings) -> dict:
+    return {
+        "bootstrap_servers": settings.bootstrap,
+        "group_id": settings.group_id,
+        "enable_auto_commit": False,
+        "auto_offset_reset": "earliest",
+        "metadata_max_age_ms": METADATA_MAX_AGE_MS,
+    }
+
+
 def build_service(settings: WorkerSettings) -> ApplyReviewEventService:
     store = RedisVectorStore(
         Redis.from_url(settings.redis_url, socket_timeout=5, socket_connect_timeout=5)
@@ -117,12 +131,7 @@ class KafkaMessageSource:
 
 async def run_worker(settings: WorkerSettings, stop: asyncio.Event) -> None:
     service = build_service(settings)
-    consumer = AIOKafkaConsumer(
-        bootstrap_servers=settings.bootstrap,
-        group_id=settings.group_id,
-        enable_auto_commit=False,
-        auto_offset_reset="earliest",
-    )
+    consumer = AIOKafkaConsumer(**consumer_options(settings))
     consumer.subscribe([settings.topic], listener=_LogAssignment(settings.group_id))
     await consumer.start()
     log.info(
