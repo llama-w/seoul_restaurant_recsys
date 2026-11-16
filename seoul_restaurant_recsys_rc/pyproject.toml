@@ -23,6 +23,7 @@ dependencies = [
 [dependency-groups]
 dev = [
     "httpx>=0.28.1",
+    "jsonschema>=4.26.0",
     "pytest>=9.1.1",
     "ruff>=0.16.10",
     "testcontainers[postgres,redis]>=4.15.0",
