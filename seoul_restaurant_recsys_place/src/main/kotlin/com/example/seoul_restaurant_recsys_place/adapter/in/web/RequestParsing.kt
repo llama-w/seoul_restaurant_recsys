@@ -1,10 +1,15 @@
 package com.example.seoul_restaurant_recsys_place.adapter.`in`.web
 
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.InvalidLimitException
+import com.example.seoul_restaurant_recsys_place.application.port.`in`.InvalidRestaurantIdException
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.InvalidUserIdException
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.SearchPlacesQuery
 import com.example.seoul_restaurant_recsys_place.domain.BoundingBox
 import com.example.seoul_restaurant_recsys_place.domain.InvalidBoundingBoxException
+import com.example.seoul_restaurant_recsys_place.domain.InvalidReviewException
+import com.example.seoul_restaurant_recsys_place.domain.NewReview
+import tools.jackson.core.JacksonException
+import tools.jackson.databind.json.JsonMapper
 
 // 파라미터를 문자열로 받아 직접 파싱한다: 형식 오류도 스펙의 오류 코드로 응답하기 위해서
 
@@ -31,3 +36,28 @@ private val POSITIVE_DECIMAL = Regex("[1-9][0-9]*")
 internal fun parseUserId(raw: String): Long =
     raw.takeIf { POSITIVE_DECIMAL.matches(it) }?.toLongOrNull()
         ?: throw InvalidUserIdException("X-User-Id는 양의 정수여야 합니다.")
+
+/** 경로의 음식점 id. X-User-Id와 같은 규칙 (십진 양의 정수, Long 범위). */
+internal fun parseRestaurantId(raw: String): Long =
+    raw.takeIf { POSITIVE_DECIMAL.matches(it) }?.toLongOrNull()
+        ?: throw InvalidRestaurantIdException("음식점 id는 양의 정수여야 합니다.")
+
+/** 리뷰 본문 `{"rating": 1~5 정수, "content": 문자열|null}`. 형식 오류는 모두 PLACE_INVALID_REVIEW. */
+internal fun parseNewReview(jsonMapper: JsonMapper, raw: String?): NewReview {
+    val node = try {
+        raw?.takeIf { it.isNotBlank() }?.let { jsonMapper.readTree(it) }
+    } catch (_: JacksonException) {
+        null
+    }
+    if (node == null || !node.isObject) throw InvalidReviewException("본문은 JSON 객체여야 합니다.")
+    val ratingNode = node.get("rating")
+    val rating = ratingNode?.takeIf { it.isIntegralNumber && it.canConvertToInt() }?.intValue()
+        ?: throw InvalidReviewException("rating은 1~5 사이의 정수여야 합니다.")
+    val contentNode = node.get("content")
+    val content = when {
+        contentNode == null || contentNode.isNull -> null
+        contentNode.isString -> contentNode.stringValue()
+        else -> throw InvalidReviewException("content는 문자열이어야 합니다.")
+    }
+    return NewReview.of(rating, content)
+}
