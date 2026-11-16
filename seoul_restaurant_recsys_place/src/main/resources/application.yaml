@@ -7,6 +7,20 @@ spring:
     password: ${POSTGRES_PASSWORD:postgres}
   jpa:
     open-in-view: false
+    hibernate:
+      # 스키마는 Flyway가 만든다. 엔티티와 어긋나면 기동 실패
+      ddl-auto: validate
+  kafka:
+    bootstrap-servers: ${PLACE_KAFKA_BOOTSTRAP:localhost:9094}
+    producer:
+      acks: all
+      properties:
+        enable.idempotence: true
+        delivery.timeout.ms: 10000
+        # delivery.timeout.ms >= linger.ms + request.timeout.ms 이어야 한다 (기본 30000이면 설정 오류)
+        request.timeout.ms: 5000
+        # 브로커 다운 시 요청 스레드가 메타데이터 조회로 오래 막히지 않게
+        max.block.ms: 2000
 
 place:
   recommend:
