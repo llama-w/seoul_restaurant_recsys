@@ -46,6 +46,8 @@
 | 파싱/스키마 오류 | 로그, 커밋, 건너뜀 |
 | DB·Redis 연결 오류, 타임아웃 | 커밋하지 않고 같은 메시지를 지수 백오프(1, 2, 4 … 최대 30초)로 **무한 재시도**. 인프라가 돌아오면 이어서 처리 |
 | 그 외 예상하지 못한 예외(코드 결함, 수치 오류) | 같은 메시지를 3회 재시도 후 `ERROR` 로그(스택 포함), 커밋, 건너뜀. DLQ는 비범위 |
+| 인프라 재시도 중 SIGTERM | 커밋 없이 종료. 다음 기동에서 같은 메시지부터 처리 (D6-T3 추가) |
+| Redis 응답 없음 | worker Redis 클라이언트 `socket_timeout=5`초로 끊고 연결 오류와 같이 재시도 (D6-T3 추가) |
 | 연립방정식 풀이 실패(특이 행렬) | λ>0이면 양의 정부호라 일어나지 않아야 한다. 일어나면 위 "예상하지 못한 예외" |
 
 ### 학습 배치와의 관계
@@ -99,7 +101,7 @@
 | adapter in | `messaging/__main__.py`(조립), `messaging/consumer.py`(aiokafka 루프, 파싱, 재시도·커밋 정책), pydantic 메시지 모델 |
 | adapter out | `persistence/`(interaction insert/조회, model_run params 조회: psycopg SQL), `cache/redis_store.py`에 `HGETALL items`, `HSET users` 추가 |
 | 마이그레이션 | `0002_add_interaction_event_id` + SQL 파일 |
-| 의존성 | `aiokafka`(이미 있음), `pydantic`(FastAPI로 이미 있음), dev `testcontainers[kafka]`, `jsonschema`(계약 검사) |
+| 의존성 | `aiokafka`(이미 있음), `pydantic`(FastAPI로 이미 있음), dev testcontainers(`apache/kafka:3.9.0`을 `DockerContainer`로 띄움. Python `KafkaContainer`는 Confluent 이미지 전용이라 쓰지 않음, D6-T3), `jsonschema`(계약 검사) |
 
 ## 비범위
 - 클릭/방문 이벤트 (승인 질문 3번), 리뷰 수정/삭제 이벤트
