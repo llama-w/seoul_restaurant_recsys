@@ -12,14 +12,18 @@ from sim_users.events import RestaurantRef
 from sim_users.generator import generate_personas
 
 END = datetime(2026, 1, 1, tzinfo=UTC)
-# interaction 의 정본은 rc Alembic 리비전이 읽는 SQL 파일이다 (rc 코드는 import 하지 않고 파일만 읽는다)
-RC_TABLES_SQL = (
+# interaction 의 정본은 rc Alembic 리비전이 읽는 SQL 파일들이다 (rc 코드는 import 하지 않고 파일만 읽는다).
+# 0001(테이블) → 0002(event_id) 순서로 적용한다
+RC_SQL_DIR = (
     Path(__file__).resolve().parents[2]
     / "seoul_restaurant_recsys_rc"
     / "migrations"
     / "sql"
-    / "0001_create_rc_tables.sql"
-).read_text()
+)
+RC_TABLES_SQL = [
+    (RC_SQL_DIR / name).read_text()
+    for name in ("0001_create_rc_tables.sql", "0002_add_interaction_event_id.sql")
+]
 REFS = [
     RestaurantRef(i, r.category_code, r.lng, r.lat)
     for i, r in enumerate(generate_restaurants(300, seed=1), start=1)
@@ -39,7 +43,8 @@ def rc_url(rc_base_url):
     with psycopg.connect(rc_base_url, autocommit=True) as admin:
         admin.execute("DROP SCHEMA IF EXISTS sim CASCADE")
         admin.execute("DROP TABLE IF EXISTS public.interaction")
-        admin.execute(RC_TABLES_SQL)
+        for sql in RC_TABLES_SQL:
+            admin.execute(sql)
     return rc_base_url
 
 
