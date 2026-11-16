@@ -38,4 +38,11 @@ class NewReviewTest {
         assertEquals(1000, NewReview.of(5, "  " + "가".repeat(1000) + "  ").content!!.length)
         assertFailsWith<InvalidReviewException> { NewReview.of(5, "가".repeat(1001)) }
     }
+
+    @Test
+    fun `content 길이는 유니코드 코드 포인트 기준이라 이모지 1000개는 통과하고 1001개는 오류`() {
+        val emoji = "😀" // UTF-16 두 글자(서로게이트 쌍)지만 코드 포인트 1개
+        assertEquals(1000, NewReview.of(5, emoji.repeat(1000)).content!!.codePointCount(0, 2000))
+        assertFailsWith<InvalidReviewException> { NewReview.of(5, emoji.repeat(1001)) }
+    }
 }

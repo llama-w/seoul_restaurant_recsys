@@ -179,6 +179,15 @@ class ReviewControllerTest {
     }
 
     @Test
+    fun `content는 코드 포인트 기준 - 이모지 1000개는 201, 1001개는 400`() {
+        postReview(body = """{"rating":5,"content":"${"😀".repeat(1000)}"}""").andExpect { status { isCreated() } }
+        postReview(body = """{"rating":5,"content":"${"😀".repeat(1001)}"}""").andExpect {
+            status { isBadRequest() }
+            jsonPath("$.result.errorCode") { value("PLACE_INVALID_REVIEW") }
+        }
+    }
+
+    @Test
     fun `음식점 없음은 404, 중복 리뷰는 409`() {
         useCase.failure = RestaurantNotFoundException(913)
         postReview().andExpect {
