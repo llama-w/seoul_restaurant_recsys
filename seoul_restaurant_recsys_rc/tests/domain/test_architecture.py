@@ -1,7 +1,7 @@
 import ast
 from pathlib import Path
 
-FORBIDDEN = {"implicit", "redis", "psycopg"}
+FORBIDDEN = {"implicit", "redis", "psycopg", "aiokafka"}
 
 
 def test_domain_does_not_import_infrastructure():
@@ -23,7 +23,15 @@ def test_domain_does_not_use_scipy_stats():
 
 
 def test_domain_and_application_do_not_import_frameworks():
-    forbidden = {"fastapi", "starlette", "redis", "implicit", "psycopg", "sqlalchemy"}
+    forbidden = {
+        "fastapi",
+        "starlette",
+        "redis",
+        "implicit",
+        "psycopg",
+        "sqlalchemy",
+        "aiokafka",
+    }
     for layer in ("domain", "application"):
         root = Path(__file__).resolve().parents[2] / "app" / layer
         for py in root.rglob("*.py"):
