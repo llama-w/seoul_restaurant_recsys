@@ -7,12 +7,9 @@ from testcontainers.community.postgres import PostgresContainer
 from testcontainers.community.redis import RedisContainer
 
 SIM_SCHEMA = Path(__file__).resolve().parents[3] / "data" / "sim_users" / "schema.sql"
-RC_SQL = (
-    Path(__file__).resolve().parents[2]
-    / "migrations"
-    / "sql"
-    / "0001_create_rc_tables.sql"
-)
+RC_SQL_DIR = Path(__file__).resolve().parents[2] / "migrations" / "sql"
+# Alembic 리비전이 순서대로 실행하는 SQL 파일들 (0001, 0002, …)
+RC_SQL_FILES = sorted(RC_SQL_DIR.glob("[0-9][0-9][0-9][0-9]_*.sql"))
 
 
 @pytest.fixture(scope="session")
@@ -33,9 +30,10 @@ def clean_pg(pg_url):
 
 @pytest.fixture
 def rc_tables(clean_pg):
-    """Alembic 0001 이 만드는 rc 테이블 (같은 SQL 파일을 읽는다)."""
+    """Alembic 리비전이 만드는 rc 테이블 (같은 SQL 파일들을 순서대로 읽는다)."""
     with psycopg.connect(clean_pg, autocommit=True) as conn:
-        conn.execute(RC_SQL.read_text())
+        for sql in RC_SQL_FILES:
+            conn.execute(sql.read_text())
     return clean_pg
 
 

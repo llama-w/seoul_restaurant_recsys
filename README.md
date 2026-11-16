@@ -18,7 +18,7 @@
 
 ## 아키텍처 (목표 설계)
 
-> 아래 구조는 설계이며, 구현은 [일정](spec/plan/seoul-restaurant-recsys-plan.md#9-1주일-일정)에 따라 진행합니다. Kafka 도입 여부는 6일차에 결정합니다.
+> 아래 구조는 설계이며, 구현은 [일정](spec/plan/seoul-restaurant-recsys-plan.md#9-1주일-일정)에 따라 진행합니다. 이벤트 전달은 6일차에 Kafka로 결정했습니다.
 
 ```mermaid
 flowchart LR
@@ -26,7 +26,7 @@ flowchart LR
   GW --> AUTH[auth<br/>FastAPI]
   GW --> PLACE[place<br/>Kotlin / Spring]
   PLACE -->|후보 재정렬 요청| REC[recommend-api<br/>FastAPI]
-  PLACE -.->|리뷰/클릭 이벤트| EV{{이벤트 전달<br/>Kafka 또는 HTTP}}
+  PLACE -.->|리뷰 이벤트| EV{{Kafka<br/>place.review-created}}
   EV -.-> W[recommend-worker]
   AUTH --> DB1[(DB: auth)]
   PLACE --> DB2[(DB: place<br/>PostGIS)]
@@ -97,7 +97,7 @@ flowchart LR
 - DB를 스키마가 아니라 **서비스별 데이터베이스로 분리**: 스키마 분리는 조인이 기술적으로 가능해서 규칙으로만 막히기 때문
 - 통계를 `restaurant`에 넣지 않고 **`restaurant_stat`으로 분리**: 갱신이 잦은 값을 기준 데이터와 분리하고, 재집계로 복구 가능하게 하려고
 - **Spring REST Docs 대신 OpenAPI yml 통일**: 폴리글랏 환경에서 문서 체계를 하나로 맞추기 위해
-- Kafka는 **도입 여부를 6일차로 미루고** 포트 추상화로 교체 비용을 낮춤
+- Kafka는 **6일차에 도입을 결정**: API와 이벤트 소비(worker)를 분리하고 worker가 죽어도 브로커가 이벤트를 보관. 발행은 port 뒤에 두어 전달 방식을 바꿀 수 있게 함
 
 ## 문서
 - [기획서](spec/plan/seoul-restaurant-recsys-plan.md)
@@ -117,7 +117,7 @@ cd seoul_restaurant_recsys_place && ./gradlew build                  # place (Do
 ```
 
 ### 처음부터 추천 호출까지 (docker compose)
-필요: Docker, uv. 인프라만 쓸 때는 위의 `docker compose --env-file .env.dev up -d`면 충분하고, 아래는 앱(auth, place, recommend)까지 올립니다.
+필요: Docker, uv. 인프라만 쓸 때는 위의 `docker compose --env-file .env.dev up -d`면 충분하고, 아래는 앱(auth, place, recommend, recommend-worker, gateway)과 Kafka까지 올립니다.
 
 ```bash
 # 0. 준비 (한 번)
@@ -141,7 +141,7 @@ docker compose --env-file .env.dev --profile app run --rm recommend \
 # 5. 추천 호출 (합성 유저 ID는 1,000,000부터)
 BBOX=126.97,37.55,127.00,37.58
 curl -s "localhost:8080/api/v1/places/recommend?bbox=$BBOX&limit=10" -H 'X-User-Id: 1000000'   # strategy=als
-curl -s "localhost:8080/api/v1/places/recommend?bbox=$BBOX&limit=10" -H 'X-User-Id: 1'         # popularity (신규 유저)
+curl -s "localhost:8080/api/v1/places/recommend?bbox=$BBOX&limit=10" -H 'X-User-Id: 8999999999' # popularity (이력 없는 유저. 리뷰를 남긴 적 없는 큰 id)
 curl -s "localhost:8080/api/v1/places/recommend?bbox=$BBOX&limit=10"                           # popularity (비로그인)
 docker compose --env-file .env.dev stop recommend
 curl -s "localhost:8080/api/v1/places/recommend?bbox=$BBOX&limit=10" -H 'X-User-Id: 1000000'   # popularity (recommend 장애 폴백)
@@ -168,7 +168,20 @@ curl -s -X POST localhost:9000/internal/v1/rank                                 
 - 개발 토큰: `issue_dev_token --sub <id> [--expired] [--wrong-key]`. 합성 유저는 로그인할 수 없어서 gateway 경유 `als`와 만료/위조 토큰은 이 스크립트로 확인합니다
 - `.keys/public.pem`이 없으면 gateway가 기동하지 않습니다(compose `bind source path does not exist` 오류. `generate_dev_keys` 먼저). 키를 다시 만들면 auth와 gateway를 재시작하세요
 
-- 포트(호스트): gateway 9000(외부 진입점). auth 8000, recommend 8001(내부 API 직접 확인용), place 8080은 `127.0.0.1`에만 열려 있어 같은 PC에서의 직접 디버깅만 가능합니다
+### 리뷰 등록 → 추천 변화 (6일차, Kafka)
+`--profile app`이면 Kafka(KRaft 단일 노드)와 recommend-worker도 함께 뜹니다. place가 리뷰를 커밋한 뒤 `place.review-created` 이벤트를 발행하고, recommend-worker가 소비해 `rc.interaction`에 저장한 다음 그 유저의 벡터를 아이템 벡터는 고정한 채 다시 계산(fold-in)해 서빙 중인 모델의 Redis에 씁니다. 다음 추천부터 반영되고, 이력 없는 신규 유저는 첫 리뷰로 `popularity`에서 `als`로 바뀝니다.
+
+```bash
+# 위 1~4(적재·학습)를 마친 뒤. 가입 → 리뷰 3건 → als 전환·순서 변화 → 409·401 → interaction 3행 → worker 재시작 후에도 3행
+sh infra/e2e/review_changes_recommend.sh
+docker compose --env-file .env.dev logs -f recommend-worker    # 컨슈머 그룹 할당, 이벤트별 처리 로그
+```
+
+- Kafka 호스트 포트는 `127.0.0.1:9094`입니다(이전 `9092`에서 바뀜. 컨테이너끼리는 `kafka:9092`). 토픽은 place가 기동 시 만들고(파티션 3), 브로커 자동 생성은 꺼져 있습니다. Kafka만 띄울 때: `docker compose --env-file .env.dev --profile kafka up -d`
+- 한계(발행 유실): 발행은 리뷰 커밋 후 비동기라, 브로커 장애 중 발행에 실패한 이벤트는 잃습니다(리뷰는 201로 저장됨). 아웃박스·DLQ는 범위 밖이고, 그 리뷰는 `rc.interaction`에 들어가지 않으므로 다음 학습으로도 복구되지 않습니다
+- 한계(학습 전환 경합): 학습이 `interaction`을 읽은 뒤부터 `rc:model:current`가 바뀌기 전까지 들어온 이벤트는 이전 run에만 반영되고 새 run의 벡터에서는 빠집니다(그 유저의 다음 이벤트나 다음 학습에서 복구)
+
+- 포트(호스트): gateway 9000(외부 진입점). auth 8000, recommend 8001(내부 API 직접 확인용), place 8080, Kafka 9094는 `127.0.0.1`에만 열려 있어 같은 PC에서의 직접 디버깅만 가능합니다
 - 학습 전에 5를 호출해도 `strategy=popularity`로 200입니다. 학습을 다시 해도 recommend를 재시작할 필요가 없습니다(요청마다 `rc:model:current`를 읽음)
 - 학습 결과 확인: `curl -s -X POST localhost:8001/internal/v1/rank -H 'X-User-Id: 1000000' -H 'Content-Type: application/json' -d '{"candidateIds":[13,17,19]}'` 의 `modelRunId`
 - 합성 유저에게 이벤트가 없으면 `als`가 나오지 않습니다. 그때는 rc DB에서 `SELECT user_id FROM interaction LIMIT 1`로 고르세요.

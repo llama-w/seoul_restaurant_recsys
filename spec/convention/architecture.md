@@ -43,6 +43,7 @@ main.py          # 조립(의존성 주입)만 담당
 ## 규칙
 - 웹 DTO, JPA 엔티티/ORM 모델은 adapter 전용. domain 모델과 서로 변환(매퍼)한다.
 - 트랜잭션은 application service에서 시작한다. 컨트롤러와 domain에서는 열지 않는다.
+  - 예외: place의 application 계층은 프레임워크를 모르는 순수 클래스라 `@Transactional`을 붙이지 않는다. 함께 원자적이어야 하는 쓰기는 port 메서드 하나로 묶고 adapter가 한 트랜잭션으로 처리한다 ([place-review-create](../features/place-review-create.md))
 - 서비스 간 호출(place → recommend)과 이벤트 발행은 port out으로 추상화한다. 서킷 브레이커/타임아웃/폴백은 그 adapter 안에서 처리한다.
 - 서비스가 작으므로 계층을 위한 빈 클래스는 만들지 않는다. 필요한 유스케이스가 생길 때 port를 추가한다.
 

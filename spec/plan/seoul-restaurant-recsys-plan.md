@@ -214,13 +214,13 @@ seoul_restaurant_recsys/
 | ✅ ~~3~~ | ~~ALS 학습 배치, 벡터 저장, 평가 스크립트~~ | ~~인기순/거리순 대비 지표 수치 확보~~ |
 | ✅ ~~4~~ | ~~recommend API(FastAPI), place 연동, 콜드 스타트, 폴백~~ | ~~화면 기준 개인화 추천 동작~~ |
 | ✅ ~~5~~ | ~~gateway(Kong, auth의 JWT 검증 연동)~~ | ~~로그인 후 토큰으로 추천 호출~~ |
-| 6 | Kafka 이벤트 → recommend-worker에서 유저 벡터 갱신, 타일 캐시 | 리뷰 등록 후 추천 결과가 바뀜 |
+| ✅ ~~6~~ | ~~Kafka 이벤트 → recommend-worker에서 유저 벡터 갱신, 타일 캐시~~ | ~~리뷰 등록 후 추천 결과가 바뀜~~ |
 | 7 | 부하 테스트(k6), 관측(Grafana 대시보드 하나에 Loki 로그 수집 + Prometheus 지표), 간단한 지도 페이지, README와 수치 정리 | 처리량/응답시간 수치 확보, `requestId`로 서비스 간 로그 검색, k6 부하 중 p95/처리량/에러율/캐시 적중률을 대시보드에서 확인 |
 
 ### 우선순위
 
 - **절대 빼지 않는 것**: 공간 검색, 추천, 평가 수치 (1~4일차)
-- **Kafka는 도입 여부 미정**: 6일차에 결정. 도입하지 않으면 HTTP 이벤트 전달로 대체 (port 추상화로 교체 비용 최소화)
+- **Kafka 도입 (2026-11-16 결정)**: KRaft 단일 노드, 토픽 `place.review-created`. 발행 실패는 유실 허용(아웃박스·DLQ 비범위). 근거는 [infra-kafka-events](../features/infra-kafka-events.md)
 - **밀리면 빼는 순서**: 쿠버네티스 배포 → Kafka → gateway
 - **관측 범위 (2026-11-15 결정)**: 7일차에 로그(Loki)와 지표(Prometheus)를 Grafana로 묶는다. 분산 추적(OpenTelemetry/Tempo)은 `X-Request-Id` 로그 검색으로 대신하고 1주일 이후로 미룬다
 - **1주일 이후로 미루는 것**: 쿠버네티스 배포, 분산 추적, 줌 레벨 전략 고도화, 실데이터셋 검증, 100만 유저 부하 테스트

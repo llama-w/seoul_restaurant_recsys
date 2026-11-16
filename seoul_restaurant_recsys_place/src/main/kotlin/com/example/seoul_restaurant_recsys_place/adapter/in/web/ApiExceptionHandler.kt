@@ -1,9 +1,15 @@
 package com.example.seoul_restaurant_recsys_place.adapter.`in`.web
 
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.InvalidLimitException
+import com.example.seoul_restaurant_recsys_place.application.port.`in`.InvalidRestaurantIdException
+import com.example.seoul_restaurant_recsys_place.application.port.`in`.MissingUserIdException
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.InvalidUserIdException
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.UnknownCategoryException
+import com.example.seoul_restaurant_recsys_place.application.port.out.DuplicateReviewException
+import com.example.seoul_restaurant_recsys_place.application.port.out.RestaurantNotFoundException
 import com.example.seoul_restaurant_recsys_place.domain.InvalidBoundingBoxException
+import com.example.seoul_restaurant_recsys_place.domain.InvalidReviewException
+import com.example.seoul_restaurant_recsys_place.domain.InvalidTileException
 import org.slf4j.LoggerFactory
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
@@ -35,6 +41,27 @@ class ApiExceptionHandler : ResponseEntityExceptionHandler() {
 
     @ExceptionHandler(UnknownCategoryException::class)
     fun unknownCategory(e: UnknownCategoryException) = error(HttpStatus.BAD_REQUEST, "PLACE_INVALID_CATEGORY", e.message)
+
+    @ExceptionHandler(InvalidTileException::class)
+    fun invalidTile(e: InvalidTileException) = error(HttpStatus.BAD_REQUEST, "PLACE_INVALID_TILE", e.message)
+
+    @ExceptionHandler(MissingUserIdException::class)
+    fun authRequired(e: MissingUserIdException) = error(HttpStatus.UNAUTHORIZED, "PLACE_AUTH_REQUIRED", e.message)
+
+    @ExceptionHandler(InvalidRestaurantIdException::class)
+    fun invalidRestaurantId(e: InvalidRestaurantIdException) =
+        error(HttpStatus.BAD_REQUEST, "PLACE_INVALID_RESTAURANT_ID", e.message)
+
+    @ExceptionHandler(InvalidReviewException::class)
+    fun invalidReview(e: InvalidReviewException) = error(HttpStatus.BAD_REQUEST, "PLACE_INVALID_REVIEW", e.message)
+
+    @ExceptionHandler(RestaurantNotFoundException::class)
+    fun restaurantNotFound(e: RestaurantNotFoundException) =
+        error(HttpStatus.NOT_FOUND, "PLACE_RESTAURANT_NOT_FOUND", "음식점을 찾을 수 없습니다.")
+
+    @ExceptionHandler(DuplicateReviewException::class)
+    fun duplicateReview(e: DuplicateReviewException) =
+        error(HttpStatus.CONFLICT, "PLACE_REVIEW_DUPLICATE", "이미 리뷰를 남긴 음식점입니다.")
 
     @ExceptionHandler(Exception::class)
     fun unexpected(e: Exception): ResponseEntity<Any> {
