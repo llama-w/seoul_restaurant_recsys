@@ -64,6 +64,8 @@ services:
     build: ./seoul_restaurant_recsys_rc
     profiles: ["app"]
     command: ["python", "-m", "app.adapter.inbound.messaging"]
+    # 루프 밖 예외(예: 기동 시 Kafka 연결 실패)로 프로세스가 끝나도 소비가 멈추지 않게
+    restart: unless-stopped
     environment:
       RC_DB_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/rc
       REDIS_URL: redis://redis:6379/0
