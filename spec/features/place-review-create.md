@@ -24,7 +24,7 @@
 | `id` (경로) | 양의 정수. 아니면 `400 PLACE_INVALID_RESTAURANT_ID` |
 | `X-User-Id` | 없으면 `401 PLACE_AUTH_REQUIRED`. 있는데 양의 정수가 아니면 `400 PLACE_INVALID_USER_ID`(4일차와 같은 코드) |
 | `rating` | 필수, 정수 1~5. 아니면 `400 PLACE_INVALID_REVIEW` |
-| `content` | 선택, 앞뒤 공백 제거 후 0~1000자. 빈 문자열은 `null`로 저장. 1000자 초과 `400 PLACE_INVALID_REVIEW` |
+| `content` | 선택, 앞뒤 공백 제거 후 0~1000자(유니코드 코드 포인트 기준, 이모지 1개 = 1자). 빈 문자열은 `null`로 저장. 1000자 초과 `400 PLACE_INVALID_REVIEW` |
 | 본문 형식 오류(JSON 아님 등) | `400 PLACE_INVALID_REVIEW` |
 
 ### 흐름
@@ -32,9 +32,10 @@
 2. `ReviewWritePort.create(userId, restaurantId, rating, content)` — 한 트랜잭션:
    - 음식점이 없거나 `is_active = false`이면 `RestaurantNotFound` → `404 PLACE_RESTAURANT_NOT_FOUND`
    - `review` insert (JPA). `(user_id, restaurant_id)` 유일 제약 위반이면 `DuplicateReview` → `409 PLACE_REVIEW_DUPLICATE`
+   - 재집계 전에 음식점 행을 `SELECT ... FOR NO KEY UPDATE`로 잠근다 (READ COMMITTED에서 동시 리뷰의 재집계 누락 방지. 같은 음식점 리뷰는 직렬화된다, D6-T2 구현 중 추가)
    - `restaurant_stat` upsert: `INSERT ... SELECT count(*), round(avg(rating), 2), now() FROM review WHERE restaurant_id = :id ON CONFLICT (restaurant_id) DO UPDATE SET ...`
    - 저장된 리뷰(`id`, `created_at` 포함) 반환
-3. 커밋 후 `ReviewEventPublisher.publish(ReviewCreated(eventId = 새 UUID, occurredAt = created_at, reviewId, userId, restaurantId, rating, requestId))`
+3. 커밋 후 `ReviewEventPublisher.publish(ReviewCreated(eventId = 새 UUID, occurredAt = created_at, reviewId, userId, restaurantId, rating))`. `requestId`는 도메인 이벤트에 두지 않고 발행 어댑터가 MDC에서 읽어 JSON에 넣는다 (D6-T2 구현 중 정리)
    - **비동기 발행**: 응답을 기다리지 않는다. 실패(브로커 다운, 타임아웃)는 어댑터가 `WARN` 로그(`eventId`, `reviewId`, 사유)로 남기고 삼킨다. 리뷰 등록은 성공(201)으로 응답 (승인 질문 2번)
 4. `201` 응답
 
@@ -60,7 +61,7 @@ db-design의 `review` 그대로: `id bigint identity PK`, `restaurant_id bigint 
 
 ### Kafka 발행 어댑터 (`ReviewKafkaPublisher`)
 - `spring-kafka` `KafkaTemplate<String, String>`: 키 `userId`, 값은 Jackson으로 직렬화한 이벤트 JSON
-- 프로듀서: `acks=all`, `enable.idempotence=true`, `delivery.timeout.ms=10000`, `max.block.ms=2000`(브로커 다운 시 요청 스레드가 오래 막히지 않게)
+- 프로듀서: `acks=all`, `enable.idempotence=true`, `delivery.timeout.ms=10000`, `request.timeout.ms=5000`(`delivery.timeout.ms ≥ linger.ms + request.timeout.ms` 제약), `max.block.ms=2000`(브로커 다운 시 요청 스레드가 오래 막히지 않게)
 - 토픽 생성: `NewTopic("place.review-created", 3, 1)` 빈
 - 설정: `spring.kafka.bootstrap-servers=${PLACE_KAFKA_BOOTSTRAP:localhost:9094}`
 - `requestId`는 `RequestIdFilter`가 MDC에 넣은 값
