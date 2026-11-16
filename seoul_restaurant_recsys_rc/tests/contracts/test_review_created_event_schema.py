@@ -78,7 +78,11 @@ def test_missing_required_field_fails(validator, example, field):
 
 @pytest.mark.parametrize(
     ("field", "value"),
-    [("occurredAt", "not-a-date"), ("occurredAt", "2026-11-16"), ("eventId", "not-a-uuid")],
+    [
+        ("occurredAt", "not-a-date"),
+        ("occurredAt", "2026-11-16"),
+        ("eventId", "not-a-uuid"),
+    ],
 )
 def test_bad_formats_fail(validator, example, field, value):
     example[field] = value
