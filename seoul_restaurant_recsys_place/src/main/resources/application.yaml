@@ -10,6 +10,15 @@ spring:
     hibernate:
       # 스키마는 Flyway가 만든다. 엔티티와 어긋나면 기동 실패
       ddl-auto: validate
+  data:
+    redis:
+      # 타일 캐시 (키 접두사 place:, recommend 의 rc: 와 같은 인스턴스·DB 0)
+      url: ${PLACE_REDIS_URL:redis://localhost:6379/0}
+      # 캐시 장애가 조회 지연이 되지 않게 짧게: 넘으면 BYPASS 로 DB 조회
+      timeout: 200ms
+      connect-timeout: 200ms
+      repositories:
+        enabled: false
   kafka:
     bootstrap-servers: ${PLACE_KAFKA_BOOTSTRAP:localhost:9094}
     producer:
