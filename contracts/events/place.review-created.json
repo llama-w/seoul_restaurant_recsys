@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tastile.local/contracts/events/place.review-created.json",
+  "title": "place.review-created",
+  "description": "place가 리뷰 등록 후 발행하고 recommend-worker가 소비하는 이벤트. Kafka 토픽 place.review-created, 키 = userId 십진 문자열, 값 = 이 스키마의 JSON(UTF-8). 하위 호환 규칙: 필드 추가만 (소비자는 모르는 필드를 무시한다). 리뷰 본문(content)은 싣지 않는다.",
+  "type": "object",
+  "required": ["eventId", "occurredAt", "reviewId", "userId", "restaurantId", "rating"],
+  "properties": {
+    "eventId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "발행 시 생성. 소비 멱등성 키"
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "리뷰 created_at (UTC)"
+    },
+    "reviewId": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "place review.id"
+    },
+    "userId": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "리뷰 작성자 (X-User-Id)"
+    },
+    "restaurantId": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "rating": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5
+    },
+    "requestId": {
+      "type": "string",
+      "description": "발행 요청의 X-Request-Id (로그 검색용, 선택)"
+    }
+  },
+  "additionalProperties": true,
+  "examples": [
+    {
+      "eventId": "5b0c6a2e-8f1d-4c3a-9b7e-2d4f6a8c1e30",
+      "occurredAt": "2026-11-16T03:12:45Z",
+      "reviewId": 17,
+      "userId": 42,
+      "restaurantId": 913,
+      "rating": 5,
+      "requestId": "gw-1"
+    }
+  ]
+}
