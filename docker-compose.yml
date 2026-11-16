@@ -92,6 +92,8 @@ services:
       # recommend 에 depends_on 을 걸지 않는다: recommend 가 없어도 place 는 인기순으로 동작해야 한다
       RECOMMEND_BASE_URL: http://recommend:8000
       PLACE_KAFKA_BOOTSTRAP: kafka:9092
+      # 타일 캐시 (키 접두사 place:)
+      PLACE_REDIS_URL: redis://redis:6379/0
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
@@ -99,6 +101,9 @@ services:
         condition: service_healthy
       # 리뷰 이벤트 발행, 기동 시 place.review-created 토픽 생성
       kafka:
+        condition: service_healthy
+      # 타일 캐시
+      redis:
         condition: service_healthy
 
   gateway:
