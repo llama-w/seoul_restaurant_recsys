@@ -94,10 +94,10 @@
 ## 구현 범위 (헥사고날)
 | 계층 | 구성 |
 |---|---|
-| domain | `Tile`(검증, `toBoundingBox`, `containing`), `TileCacheResult`(`HIT`/`MISS`/`BYPASS`) |
+| domain | `Tile`(생성자는 z 0~18, API 범위 13~18 검사는 `Tile.of`; `toBoundingBox`, `containing`, `invalidationTargets`), `TileCacheResult`(`HIT`/`MISS`/`BYPASS`) |
 | application | port in `GetTileUseCase`, port out `TileCachePort`(`get`, `put(ttl)`, `evict(keys)`), 서비스 `GetTileService`. `CreateReviewService`에 무효화 호출 추가 |
 | adapter in | `TileController`, 응답 DTO, `X-Cache` 헤더 |
-| adapter out | `cache/RedisTileCacheAdapter`(Spring Data Redis `StringRedisTemplate`, Jackson 직렬화, 명령 타임아웃 200ms) |
+| adapter out | `cache/RedisTileCacheAdapter`(Spring Data Redis `StringRedisTemplate`, Jackson 직렬화, 명령 타임아웃 200ms, `connect-timeout` 200ms, Spring Data Redis repositories 끔(JPA 스캔 충돌 방지), D6-T5 추가) |
 | config | `PLACE_REDIS_URL`(기본 `redis://localhost:6379/0`), 빈 등록 |
 | 의존성 | `spring-boot-starter-data-redis`, 테스트 `testcontainers` Redis(GenericContainer) |
 
