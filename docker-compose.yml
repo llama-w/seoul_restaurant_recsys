@@ -59,6 +59,27 @@ services:
       interval: 5s
       retries: 10
 
+  recommend-worker:
+    # recommend와 같은 이미지. Kafka place.review-created → interaction → 유저 벡터 fold-in → Redis
+    build: ./seoul_restaurant_recsys_rc
+    profiles: ["app"]
+    command: ["python", "-m", "app.adapter.inbound.messaging"]
+    environment:
+      RC_DB_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/rc
+      REDIS_URL: redis://redis:6379/0
+      RC_KAFKA_BOOTSTRAP: kafka:9092
+    depends_on:
+      kafka:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      # recommend가 기동 시 Alembic 마이그레이션(0002 event_id)을 끝낸 뒤에 소비를 시작한다
+      recommend:
+        condition: service_healthy
+    # 호스트 포트·healthcheck 없음 (HTTP 서버가 없다)
+
   place:
     build: ./seoul_restaurant_recsys_place
     profiles: ["app"]
