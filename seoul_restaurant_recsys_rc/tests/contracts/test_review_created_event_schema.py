@@ -74,3 +74,13 @@ def test_missing_required_field_fails(validator, example, field):
     del example[field]
 
     assert not validator.is_valid(example)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("occurredAt", "not-a-date"), ("occurredAt", "2026-11-16"), ("eventId", "not-a-uuid")],
+)
+def test_bad_formats_fail(validator, example, field, value):
+    example[field] = value
+
+    assert not validator.is_valid(example)
