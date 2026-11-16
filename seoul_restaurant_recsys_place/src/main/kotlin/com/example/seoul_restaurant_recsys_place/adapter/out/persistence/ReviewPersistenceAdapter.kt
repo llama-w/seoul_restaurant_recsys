@@ -19,7 +19,7 @@ class ReviewPersistenceAdapter(
 
     @Transactional
     override fun create(userId: Long, restaurantId: Long, rating: Int, content: String?): Review {
-        lockActiveRestaurant(restaurantId)
+        val (lng, lat) = lockActiveRestaurant(restaurantId)
         val saved = try {
             reviewRepository.saveAndFlush(ReviewEntity(restaurantId, userId, rating.toShort(), content))
         } catch (e: DataIntegrityViolationException) {
@@ -27,21 +27,24 @@ class ReviewPersistenceAdapter(
             throw e
         }
         refreshStat(restaurantId)
-        return Review(saved.id!!, saved.restaurantId, saved.userId, saved.rating.toInt(), saved.content, saved.createdAt!!)
+        return Review(saved.id!!, saved.restaurantId, saved.userId, saved.rating.toInt(), saved.content, saved.createdAt!!, lng, lat)
     }
 
     /**
-     * 활성 음식점인지 확인하며 행을 잠근다. 같은 음식점의 리뷰 등록을 직렬화해서 뒤따르는 재집계가
+     * 활성 음식점인지 확인하며 행을 잠그고 좌표(lng, lat)를 돌려준다. 같은 음식점의 리뷰 등록을 직렬화해서 뒤따르는 재집계가
      * 먼저 커밋된 리뷰를 모두 본다 (READ COMMITTED에서 동시 등록 시 집계 누락 방지).
      * NO KEY UPDATE라 다른 테이블의 FK 확인(KEY SHARE)은 막지 않는다.
      */
-    private fun lockActiveRestaurant(restaurantId: Long) {
-        val active = jdbc.sql("SELECT is_active FROM restaurant WHERE id = :id FOR NO KEY UPDATE")
+    private fun lockActiveRestaurant(restaurantId: Long): Pair<Double, Double> {
+        val row = jdbc.sql(
+            "SELECT is_active, ST_X(geom) AS lng, ST_Y(geom) AS lat FROM restaurant WHERE id = :id FOR NO KEY UPDATE"
+        )
             .param("id", restaurantId)
-            .query(Boolean::class.java)
+            .query { rs, _ -> Triple(rs.getBoolean("is_active"), rs.getDouble("lng"), rs.getDouble("lat")) }
             .optional()
-            .orElse(false)
-        if (!active) throw RestaurantNotFoundException(restaurantId)
+            .orElse(null)
+        if (row == null || !row.first) throw RestaurantNotFoundException(restaurantId)
+        return row.second to row.third
     }
 
     /** 리뷰 테이블에서 다시 집계한다. 언제 실행해도 같은 값이 되는 파생값 */

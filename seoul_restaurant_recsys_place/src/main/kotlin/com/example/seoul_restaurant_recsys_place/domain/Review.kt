@@ -26,7 +26,7 @@ class NewReview private constructor(val rating: Int, val content: String?) {
     }
 }
 
-/** 저장된 리뷰. */
+/** 저장된 리뷰. lng, lat은 음식점 좌표 (리뷰 후 타일 캐시 무효화에 쓴다. 응답에는 싣지 않는다). */
 data class Review(
     val id: Long,
     val restaurantId: Long,
@@ -34,6 +34,8 @@ data class Review(
     val rating: Int,
     val content: String?,
     val createdAt: Instant,
+    val lng: Double,
+    val lat: Double,
 )
 
 /**

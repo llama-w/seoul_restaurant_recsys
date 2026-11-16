@@ -45,6 +45,8 @@ class ReviewControllerTest {
                 rating = command.review.rating,
                 content = command.review.content,
                 createdAt = Instant.parse("2026-11-16T03:12:45Z"),
+                lng = 126.978,
+                lat = 37.5665,
             )
         }
     }

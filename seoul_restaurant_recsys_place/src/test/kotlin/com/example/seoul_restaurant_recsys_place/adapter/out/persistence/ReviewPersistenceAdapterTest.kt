@@ -83,6 +83,9 @@ class ReviewPersistenceAdapterTest {
         assertEquals(4, review.rating)
         assertEquals("좋아요", review.content)
         assertNotNull(review.createdAt)
+        // 음식점 좌표 (타일 캐시 무효화에 쓴다)
+        assertEquals(127.0, review.lng, 1e-9)
+        assertEquals(37.55, review.lat, 1e-9)
         val stored = jdbc.sql("SELECT id, created_at FROM review")
             .query { rs, _ -> rs.getLong("id") to rs.getTimestamp("created_at").toInstant() }
             .single()

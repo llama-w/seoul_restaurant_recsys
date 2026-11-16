@@ -5,10 +5,14 @@ import com.example.seoul_restaurant_recsys_place.application.port.out.DuplicateR
 import com.example.seoul_restaurant_recsys_place.application.port.out.RestaurantNotFoundException
 import com.example.seoul_restaurant_recsys_place.application.port.out.ReviewEventPublisher
 import com.example.seoul_restaurant_recsys_place.application.port.out.ReviewWritePort
+import com.example.seoul_restaurant_recsys_place.application.port.out.TileCachePort
 import com.example.seoul_restaurant_recsys_place.application.service.CreateReviewService
 import com.example.seoul_restaurant_recsys_place.domain.NewReview
 import com.example.seoul_restaurant_recsys_place.domain.Review
+import com.example.seoul_restaurant_recsys_place.domain.PlaceSummary
 import com.example.seoul_restaurant_recsys_place.domain.ReviewCreated
+import com.example.seoul_restaurant_recsys_place.domain.Tile
+import java.time.Duration
 import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -28,7 +32,7 @@ class CreateReviewServiceTest {
         override fun create(userId: Long, restaurantId: Long, rating: Int, content: String?): Review {
             calls += "create"
             failure?.let { throw it }
-            return Review(nextId++, restaurantId, userId, rating, content, createdAt)
+            return Review(nextId++, restaurantId, userId, rating, content, createdAt, LNG, LAT)
         }
     }
 
@@ -42,17 +46,30 @@ class CreateReviewServiceTest {
         }
     }
 
+    private inner class FakeTileCache(private val failure: RuntimeException? = null) : TileCachePort {
+        val evictions = mutableListOf<List<Tile>>()
+        override fun get(tile: Tile): List<PlaceSummary>? = null
+        override fun put(tile: Tile, places: List<PlaceSummary>, ttl: Duration) = Unit
+        override fun evict(tiles: List<Tile>) {
+            calls += "evict"
+            evictions += tiles
+            failure?.let { throw it }
+        }
+    }
+
+    private val tileCache = FakeTileCache()
+
     private val command = CreateReviewCommand(userId = 42, restaurantId = 913, review = NewReview.of(5, "맛있어요"))
 
     @Test
     fun `저장 후에 발행하고 이벤트 필드가 저장 결과와 같다`() {
         val publisher = FakePublisher()
-        val service = CreateReviewService(FakeWritePort(), publisher)
+        val service = CreateReviewService(FakeWritePort(), publisher, tileCache)
 
         val review = service.create(command)
 
-        assertEquals(listOf("create", "publish"), calls)
-        assertEquals(Review(17, 913, 42, 5, "맛있어요", createdAt), review)
+        assertEquals(listOf("create", "publish", "evict"), calls)
+        assertEquals(Review(17, 913, 42, 5, "맛있어요", createdAt, LNG, LAT), review)
         val event = publisher.events.single()
         assertEquals(review.id, event.reviewId)
         assertEquals(review.userId, event.userId)
@@ -64,7 +81,7 @@ class CreateReviewServiceTest {
     @Test
     fun `두 번 등록하면 eventId가 다르다`() {
         val publisher = FakePublisher()
-        val service = CreateReviewService(FakeWritePort(), publisher)
+        val service = CreateReviewService(FakeWritePort(), publisher, tileCache)
 
         service.create(command)
         service.create(command.copy(restaurantId = 914))
@@ -77,7 +94,7 @@ class CreateReviewServiceTest {
         listOf(RestaurantNotFoundException(913), DuplicateReviewException(42, 913)).forEach { failure ->
             calls.clear()
             val publisher = FakePublisher()
-            val service = CreateReviewService(FakeWritePort(failure), publisher)
+            val service = CreateReviewService(FakeWritePort(failure), publisher, tileCache)
 
             val thrown = assertFailsWith<RuntimeException> { service.create(command) }
 
@@ -89,11 +106,42 @@ class CreateReviewServiceTest {
 
     @Test
     fun `발행이 예외를 던져도 저장 결과를 반환한다`() {
-        val service = CreateReviewService(FakeWritePort(), FakePublisher(IllegalStateException("broker down")))
+        val service = CreateReviewService(FakeWritePort(), FakePublisher(IllegalStateException("broker down")), tileCache)
 
         val review = service.create(command)
 
         assertEquals(17, review.id)
-        assertEquals(listOf("create", "publish"), calls)
+        assertEquals(listOf("create", "publish", "evict"), calls)
+    }
+
+    @Test
+    fun `등록 후 음식점 좌표의 z13~18 타일 6개로 무효화를 1회 호출한다`() {
+        CreateReviewService(FakeWritePort(), FakePublisher(), tileCache).create(command)
+
+        assertEquals(listOf(Tile.invalidationTargets(LNG, LAT)), tileCache.evictions)
+        assertEquals(6, tileCache.evictions.single().size)
+    }
+
+    @Test
+    fun `무효화가 예외여도 등록 결과는 성공`() {
+        val failing = FakeTileCache(IllegalStateException("redis down"))
+
+        val review = CreateReviewService(FakeWritePort(), FakePublisher(), failing).create(command)
+
+        assertEquals(17, review.id)
+        assertEquals(1, failing.evictions.size)
+    }
+
+    @Test
+    fun `저장이 실패하면 무효화하지 않는다`() {
+        assertFailsWith<RestaurantNotFoundException> {
+            CreateReviewService(FakeWritePort(RestaurantNotFoundException(913)), FakePublisher(), tileCache).create(command)
+        }
+        assertTrue(tileCache.evictions.isEmpty())
+    }
+
+    private companion object {
+        const val LNG = 126.9780
+        const val LAT = 37.5665
     }
 }
