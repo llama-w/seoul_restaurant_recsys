@@ -46,5 +46,16 @@ server:
     include-exception: false
 
 logging:
-  pattern:
-    level: "%5p [%X{requestId:-}]"
+  # JSON 한 줄 로그 (spec/convention/api.md 로그 절). MDC requestId 와 SLF4J 키-값은 최상위 키로 나온다
+  structured:
+    format:
+      console: logstash
+    json:
+      rename:
+        logger_name: logger
+        stack_trace: error
+      add:
+        service: place
+      # @timestamp 는 JVM 시간대·마이크로초라 빼고 customizer 가 UTC 밀리초 timestamp 를 싣는다
+      exclude: "@timestamp,@version,level_value,thread_name,tags"
+      customizer: com.example.seoul_restaurant_recsys_place.config.UtcTimestampLogCustomizer
