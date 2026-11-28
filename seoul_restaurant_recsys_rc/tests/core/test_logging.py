@@ -28,6 +28,9 @@ def test_info_record_with_request_id_is_one_json_line_with_common_fields():
         REQUEST_ID.reset(token)
 
     assert "\n" not in line
+    assert (
+        '"level":"INFO"' in line
+    )  # 공백 없는 compact JSON (place·gateway 와 같은 모양, grep 하기 쉽게)
     out = json.loads(line)
     assert ISO_Z.match(out["timestamp"])
     assert out["level"] == "INFO"
