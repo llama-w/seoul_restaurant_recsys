@@ -99,6 +99,14 @@ L1=$(order after)
 echo "     L1=$L1"
 check "5. order changed (L1 != L0)" [ "$L1" != "$L0" ]
 
+# (로그) 첫 리뷰 요청의 X-Request-Id 로 worker 의 'review event applied' 가 정확히 1줄 (spec/features/infra-json-logging.md)
+RID1="e2e-review-$$-1"
+worker_applied_lines() {
+  compose logs --no-log-prefix recommend-worker 2>/dev/null \
+    | grep -F "\"requestId\":\"$RID1\"" | grep -cF '"message":"review event applied"'
+}
+check "log: worker 'review event applied' for requestId $RID1 exactly once" [ "$(worker_applied_lines)" = "1" ]
+
 # 6. 같은 음식점에 같은 토큰으로 다시 -> 409
 req dup -X POST "$GW/api/v1/places/$FIRST/reviews" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"rating":4}'
 check "6. duplicate review -> 409 PLACE_REVIEW_DUPLICATE" sh -c "[ \"\$(cat '$WORK/dup.status')\" = 409 ] && [ \"\$(jq -r .result.errorCode '$WORK/dup.body')\" = PLACE_REVIEW_DUPLICATE ]"
