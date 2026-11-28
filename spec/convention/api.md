@@ -38,7 +38,11 @@
 - `GET /health/ready`: DB, Redis 등 의존성 연결 가능 여부
 
 ## 로그
-JSON 한 줄. 필수 필드: `timestamp`(UTC ISO 8601), `level`, `service`, `requestId`, `message`
+JSON 한 줄(stdout, 스택트레이스도 같은 줄). 필수 필드: `timestamp`(UTC ISO 8601, 밀리초), `level`, `service`, `requestId`, `message`. 상세는 [infra-json-logging](../features/infra-json-logging.md)
+- `level`: `DEBUG`/`INFO`/`WARN`/`ERROR` 대문자 (파이썬 `WARNING`→`WARN`, `CRITICAL`→`ERROR`)
+- `requestId`: 요청/이벤트 처리 중이 아니면 키를 뺀다 (빈 문자열 금지). 추가 필드는 평탄한 camelCase
+- 요청 완료 로그: `message = "request completed"`, `method`, `path`(쿼리 제외), `status`, `durationMs`, 선택 `userId`. 5xx는 `ERROR`. `/health/*`, `/actuator/*`의 2xx는 남기지 않는다
+- 남기지 않는 것: 요청/응답 본문, 헤더 전체, 쿼리스트링, 토큰, 비밀번호, 이메일
 
 ## 공간 데이터
 - 저장 좌표계 SRID 4326 (경도, 위도 순서)

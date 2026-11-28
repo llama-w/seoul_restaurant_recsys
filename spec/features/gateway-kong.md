@@ -184,6 +184,11 @@ curl -s "localhost:9000/api/v1/places/recommend?bbox=$BBOX&limit=10" -H "Authori
 3. **Kong 기본 오류 형식**: gateway가 만드는 401/404만 봉투로 맞추고 502/503/504는 Kong 기본 `{"message"}`로 둔다 (`api.md` 예외). 추천: 이대로 두고 `api.md`에 "gateway 자체 오류 중 업스트림 장애는 예외" 한 줄 추가
 4. **토큰 없는 추천 = 200 인기순** 유지 (4일차 "5일차에 다시 정한다" 항목). 추천: 유지
 
+## 이후 변경 (7일차, 2026-11-28 승인)
+- 접근 로그: `KONG_PROXY_ACCESS_LOG` 텍스트 대신 `file-log` 플러그인으로 JSON을 stdout에 ([infra-json-logging](infra-json-logging.md))
+- 워커 2개(`KONG_NGINX_WORKER_PROCESSES=2`): 6일차 측정 1.03GiB 메모리 절감 ([infra-observability](infra-observability.md))
+- 라우트 `/map` → `web` 추가. 지도 페이지가 API와 같은 출처라 CORS는 넣지 않는다 (승인 질문 2번의 "CORS는 7일차" 결정) ([web-map-page](web-map-page.md))
+
 ## 확신이 약한 부분
 - `kong:3.9.1` 태그 존재와 OSS 여부: Kong이 3.9 이후 OSS 이미지 배포를 줄였다고 알고 있어 3.9.x를 골랐다. 구현 첫 단계에서 확인
 - Kong `jwt`가 `anonymous` 설정 시 **잘못된 토큰도** 익명으로 통과시키는지, 인증 후 토큰을 `kong.ctx.shared.authenticated_jwt_token`에 남기는지: 3.x 소스 기준 기억이다. 종단 인수 조건(잘못된 토큰 → 401, 유효 토큰 → `X-User-Id`)이 이를 검증한다. 다르면 `post-function`의 판정 방식만 바뀐다

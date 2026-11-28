@@ -120,12 +120,15 @@ seoul_restaurant_recsys/
 ├── contracts/                         # OpenAPI, 이벤트 스키마
 ├── gateway/                           # Kong 선언형 설정
 ├── infra/
-│   └── postgres/init.sql              # 서비스별 DB 생성(auth, place, rc), PostGIS 확장
+│   ├── postgres/init.sql              # 서비스별 DB 생성(auth, place, rc), PostGIS 확장
+│   ├── e2e/                           # 서비스 횡단 종단 스크립트 (6일차)
+│   └── observability/                 # Alloy, Loki, Prometheus, Grafana (7일차, `obs` profile)
+├── web/                               # 지도 페이지 (7일차, Kong `/map` 뒤 nginx)
 ├── seoul_restaurant_recsys_auth/      # auth: FastAPI (app/)
 ├── seoul_restaurant_recsys_place/     # place: Kotlin + Spring Boot (Gradle)
 ├── seoul_restaurant_recsys_rc/        # recommend: FastAPI (app/, api·worker·batch)
 ├── data/                              # 음식점 적재, 합성 데이터 생성기
-├── loadtest/                          # k6
+├── loadtest/                          # k6 (7일차, `loadtest` profile, 결과 요약 `results/`)
 ├── docker-compose.yml             # PostgreSQL(PostGIS), Redis, (profile) Kafka
 ├── .env.dev                           # 로컬 개발용 환경변수 (git 제외)
 └── README.md
