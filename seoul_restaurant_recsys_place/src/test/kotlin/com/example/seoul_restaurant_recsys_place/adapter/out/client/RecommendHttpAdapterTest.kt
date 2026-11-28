@@ -4,6 +4,8 @@ import com.example.seoul_restaurant_recsys_place.config.RecommendClientPropertie
 import com.example.seoul_restaurant_recsys_place.config.REQUEST_ID_MDC_KEY
 import com.example.seoul_restaurant_recsys_place.domain.Ranking
 import com.example.seoul_restaurant_recsys_place.domain.RankingStrategy
+import com.example.seoul_restaurant_recsys_place.support.LogCapture
+import com.example.seoul_restaurant_recsys_place.support.kv
 import org.slf4j.MDC
 import org.yaml.snakeyaml.Yaml
 import tools.jackson.databind.json.JsonMapper
@@ -139,6 +141,24 @@ class RecommendHttpAdapterTest {
             StubRecommendServer { _, ex -> respond(ex, 200, body) }.use { stub ->
                 assertEquals(popularity, RecommendHttpAdapter(props(stub.baseUrl)).rank(7, ids), body)
             }
+        }
+    }
+
+    @Test
+    fun `폴백하면 recommend rank failed 를 WARN 으로 사유·requestId 와 남긴다`() {
+        val closedPort = ServerSocket(0).use { it.localPort }
+        LogCapture(RecommendHttpAdapter::class.java).use { logs ->
+            MDC.put(REQUEST_ID_MDC_KEY, "r-fallback")
+            try {
+                RecommendHttpAdapter(props("http://127.0.0.1:$closedPort")).rank(7, ids)
+            } finally {
+                MDC.remove(REQUEST_ID_MDC_KEY)
+            }
+
+            val event = logs.withMessage("recommend rank failed").single()
+            assertEquals("WARN", event.level.toString())
+            assertEquals("connect", event.kv("reason"))
+            assertEquals("r-fallback", event.mdcPropertyMap[REQUEST_ID_MDC_KEY])
         }
     }
 }

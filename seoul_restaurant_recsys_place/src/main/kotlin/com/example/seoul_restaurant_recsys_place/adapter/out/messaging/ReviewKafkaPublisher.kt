@@ -26,7 +26,7 @@ class ReviewKafkaPublisher(
         val requestId = MDC.get(REQUEST_ID_MDC_KEY)
         try {
             kafkaTemplate.send(TOPIC, event.userId.toString(), toJson(event, requestId))
-                .whenComplete { _, e -> if (e != null) warn(event, e) }
+                .whenComplete { _, e -> if (e != null) withRequestId(requestId) { warn(event, e) } }
         } catch (e: Exception) {
             warn(event, e)
         }
@@ -46,12 +46,18 @@ class ReviewKafkaPublisher(
     }
 
     private fun warn(event: ReviewCreated, e: Throwable) {
-        log.warn(
-            "review event publish failed: eventId={} reviewId={} reason={}",
-            event.eventId,
-            event.reviewId,
-            generateSequence(e) { it.cause }.last().let { "${it.javaClass.simpleName}: ${it.message}" },
-        )
+        log.atWarn()
+            .setMessage("review event publish failed")
+            .addKeyValue("eventId", event.eventId.toString())
+            .addKeyValue("reviewId", event.reviewId)
+            .addKeyValue("reason", generateSequence(e) { it.cause }.last().let { "${it.javaClass.simpleName}: ${it.message}" })
+            .log()
+    }
+
+    /** 전송 완료 콜백은 프로듀서 스레드라 MDC 가 비어 있다. 발행 요청의 requestId 를 그동안만 다시 싣는다. */
+    private inline fun withRequestId(requestId: String?, block: () -> Unit) {
+        if (requestId == null || MDC.get(REQUEST_ID_MDC_KEY) != null) return block()
+        MDC.putCloseable(REQUEST_ID_MDC_KEY, requestId).use { block() }
     }
 
     companion object {

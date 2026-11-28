@@ -159,12 +159,23 @@ class ReviewKafkaPublisherTest {
         val event = event()
         try {
             val started = System.nanoTime()
-            unreachable.publish(event)
+            MDC.put(REQUEST_ID_MDC_KEY, "gw-unreachable")
+            try {
+                unreachable.publish(event)
+            } finally {
+                MDC.remove(REQUEST_ID_MDC_KEY)
+            }
             val elapsed = Duration.ofNanos(System.nanoTime() - started)
 
             assertTrue(elapsed < Duration.ofMillis(3500), "publish took $elapsed")
             val warn = appender.list.firstOrNull { it.level == Level.WARN }
-            assertTrue(warn != null && warn.formattedMessage.contains(event.eventId.toString()), appender.list.toString())
+            assertTrue(warn != null, appender.list.toString())
+            assertEquals("review event publish failed", warn.message)
+            val kv = warn.keyValuePairs.associate { it.key to it.value }
+            assertEquals(event.eventId.toString(), kv["eventId"].toString())
+            assertEquals(event.reviewId, kv["reviewId"])
+            // 콜백은 프로듀서 스레드에서 돌지만 발행 요청의 requestId 를 MDC 로 다시 싣는다
+            assertEquals("gw-unreachable", warn.mdcPropertyMap[REQUEST_ID_MDC_KEY])
         } finally {
             logger.detachAppender(appender)
             template.destroy()

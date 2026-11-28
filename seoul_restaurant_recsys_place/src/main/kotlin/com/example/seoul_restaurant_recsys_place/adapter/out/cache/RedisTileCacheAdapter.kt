@@ -41,7 +41,12 @@ class RedisTileCacheAdapter(
         try {
             block()
         } catch (e: Exception) {
-            log.warn("tile cache {} failed: tiles={} reason={}: {}", operation, target, e.javaClass.simpleName, e.message)
+            log.atWarn()
+                .setMessage("tile cache unavailable")
+                .addKeyValue("operation", operation)
+                .addKeyValue("tiles", target)
+                .addKeyValue("reason", "${e.javaClass.simpleName}: ${e.message}")
+                .log()
             throw TileCacheUnavailableException("tile cache $operation failed", e)
         }
 

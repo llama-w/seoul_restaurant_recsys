@@ -3,6 +3,8 @@ package com.example.seoul_restaurant_recsys_place.adapter.out.cache
 import com.example.seoul_restaurant_recsys_place.TestcontainersConfig
 import com.example.seoul_restaurant_recsys_place.application.port.out.TileCacheUnavailableException
 import com.example.seoul_restaurant_recsys_place.domain.Tile
+import com.example.seoul_restaurant_recsys_place.support.LogCapture
+import com.example.seoul_restaurant_recsys_place.support.kv
 import org.junit.jupiter.api.BeforeEach
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Qualifier
@@ -164,7 +166,13 @@ class TileCacheIntegrationTest {
         try {
             val adapter = RedisTileCacheAdapter(StringRedisTemplate(factory), jsonMapper)
             val started = System.nanoTime()
-            assertFailsWith<TileCacheUnavailableException> { adapter.get(tile) }
+            LogCapture(RedisTileCacheAdapter::class.java).use { logs ->
+                assertFailsWith<TileCacheUnavailableException> { adapter.get(tile) }
+                val warn = logs.withMessage("tile cache unavailable").single()
+                assertEquals("WARN", warn.level.toString())
+                assertEquals("get", warn.kv("operation"))
+                assertTrue((warn.kv("reason") as String).isNotBlank())
+            }
             val elapsed = Duration.ofNanos(System.nanoTime() - started)
             println("connection refused took ${elapsed.toMillis()} ms")
             assertTrue(elapsed < Duration.ofMillis(1000), "took $elapsed")
