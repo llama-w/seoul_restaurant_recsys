@@ -172,6 +172,27 @@ check "no X-Request-Id -> UUID in response" header_matches anon_rec X-Request-Id
 check "401 response has X-Request-Id" header_matches bad3 X-Request-Id "$UUID"
 check "404 response has X-Request-Id" header_matches nf3 X-Request-Id "$UUID"
 
+# --- JSON 로그 (spec/features/infra-json-logging.md): gateway 요청 완료 로그, 민감정보 없음, 서비스 간 requestId ---
+svc_log_has() { compose logs --no-log-prefix "$1" 2>/dev/null | grep -qF "\"requestId\":\"$2\""; }
+gw_log_has_no_secrets() {
+  ! compose logs --no-log-prefix gateway 2>/dev/null | grep -qi 'authorization' \
+    && ! compose logs --no-log-prefix gateway 2>/dev/null | grep -qF "$DEV"
+}
+LOG_RID="gw-smoke-log-$(date +%s)-$$"
+req logreq "$RECOMMEND" -H "Authorization: Bearer $DEV" -H "X-Request-Id: $LOG_RID"
+sleep 1
+compose logs --no-log-prefix gateway 2>/dev/null | grep -F "\"requestId\":\"$LOG_RID\"" | tail -1 > "$WORK/gwlog.json"
+check "gateway log: JSON request completed with method/path/status/durationMs/userId" \
+  jq -e --arg rid "$LOG_RID" --arg uid "$ALS_USER" \
+  '.service == "gateway" and .message == "request completed" and .requestId == $rid and .method == "GET"
+   and .path == "/api/v1/places/recommend" and .status == 200 and (.durationMs | type) == "number" and .userId == $uid' \
+  "$WORK/gwlog.json"
+check "gateway log requestId == response X-Request-Id" header_is logreq X-Request-Id "$LOG_RID"
+check "gateway logs contain no authorization header or token" gw_log_has_no_secrets
+for svc in gateway place recommend; do
+  check "requestId $LOG_RID appears in $svc logs" svc_log_has "$svc" "$LOG_RID"
+done
+
 # place 로그의 requestId: recommend를 pause하면 place가 read timeout으로 폴백하며 requestId를 WARN으로 남긴다
 FB_RID="gw-smoke-fb-$(date +%s)-$$"
 touch "$WORK.paused"
@@ -181,7 +202,10 @@ compose unpause recommend >/dev/null 2>&1
 rm -f "$WORK.paused"
 check "recommend paused -> 200 popularity fallback" jq_is fallback .result.strategy popularity
 sleep 1
-check "place log contains X-Request-Id from gateway" sh -c "docker compose --project-directory '$ROOT' --env-file '$ROOT/.env.dev' logs --since 2m place 2>/dev/null | grep -q 'requestId=$FB_RID'"
+place_fallback_logged() {
+  compose logs --no-log-prefix --since 2m place 2>/dev/null | grep -F "\"requestId\":\"$FB_RID\"" | grep -qF '"message":"recommend rank failed"'
+}
+check "place log has 'recommend rank failed' with X-Request-Id from gateway" place_fallback_logged
 
 echo "passed $pass, failed $fail"
 [ "$fail" -eq 0 ]
