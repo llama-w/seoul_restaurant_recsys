@@ -50,7 +50,7 @@ class JsonFormatter(logging.Formatter):
         elif record.exc_text:
             out["error"] = record.exc_text
         # json.dumps 는 문자열 안의 줄바꿈을 \n 으로 이스케이프하므로 항상 한 줄
-        return json.dumps(out, ensure_ascii=False, default=str)
+        return json.dumps(out, ensure_ascii=False, default=str, separators=(",", ":"))
 
 
 def log_config(service: str, level: str = "INFO") -> dict:
