@@ -1,6 +1,10 @@
 spring:
   application:
     name: seoul_restaurant_recsys_place
+  threads:
+    virtual:
+      # 요청 처리 스레드를 가상 스레드로 (부하 비교용, 기본 끔). 코드 경로는 같다
+      enabled: ${PLACE_VIRTUAL_THREADS:false}
   datasource:
     url: ${PLACE_DB_URL:jdbc:postgresql://localhost:5432/place}
     username: ${POSTGRES_USER:postgres}
