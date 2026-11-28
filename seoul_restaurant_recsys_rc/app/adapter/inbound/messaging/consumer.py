@@ -152,15 +152,16 @@ class ReviewEventConsumer:
                 },
             )
             return
-        log.info(
-            "review event applied",
-            extra={
-                **fields,
-                "runs": result.runs,
-                "pairs": result.pairs,
-                "durationMs": round((time.monotonic() - started) * 1000, 1),
-                "lagMs": round(
-                    (datetime.now(UTC) - event.occurred_at).total_seconds() * 1000, 1
-                ),
-            },
-        )
+        applied = {
+            **fields,
+            "pairs": result.pairs,
+            "durationMs": round((time.monotonic() - started) * 1000, 1),
+            "lagMs": round(
+                (datetime.now(UTC) - event.occurred_at).total_seconds() * 1000, 1
+            ),
+        }
+        if result.runs:
+            # 로그 값은 스칼라만 (배열 금지). 처리 도중 학습이 전환돼 run 두 개에 썼다면
+            # 마지막 것이 지금 서빙 중인 run 이다
+            applied["runId"] = result.runs[-1]
+        log.info("review event applied", extra=applied)

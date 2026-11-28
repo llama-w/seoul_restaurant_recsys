@@ -217,3 +217,29 @@ def test_no_model_logs_skipped_reason_no_model(worker_logs):
     assert line["requestId"] == "r-4"
     assert line["inserted"] is True
     assert worker_logs("review event applied") == []
+
+
+def _all_values_scalar(line: dict) -> bool:
+    return all(isinstance(v, str | int | float | bool) for v in line.values())
+
+
+def test_worker_log_values_are_scalars_and_run_id_is_last_run(worker_logs):
+    run(
+        [event_message(0, "r-5"), Message(0, 1, b"not json"), event_message(2, "r-6")],
+        results=[ApplyResult(True, [7, 8], 1), ApplyResult(True, [], 0, model=False)],
+    )
+
+    lines = worker_logs()
+    assert lines
+    assert all(_all_values_scalar(x) for x in lines), lines
+    [applied] = worker_logs("review event applied")
+    assert applied["runId"] == 8  # 처리 도중 전환됐으면 마지막(지금 서빙 중인) run
+    assert "runs" not in applied
+
+
+def test_applied_without_written_run_has_no_run_id(worker_logs):
+    run([event_message(0, "r-7")], results=[ApplyResult(True, [], 0)])
+
+    [applied] = worker_logs("review event applied")
+    assert "runId" not in applied
+    assert applied["pairs"] == 0
