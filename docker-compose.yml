@@ -94,6 +94,8 @@ services:
       PLACE_KAFKA_BOOTSTRAP: kafka:9092
       # 타일 캐시 (키 접두사 place:)
       PLACE_REDIS_URL: redis://redis:6379/0
+      # 가상 스레드 끔/켬 비교용 (spec/features/infra-loadtest-k6.md). 기본 false
+      PLACE_VIRTUAL_THREADS: ${PLACE_VIRTUAL_THREADS:-false}
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
@@ -186,6 +188,20 @@ services:
       retries: 20
       start_period: 10s
 
+  # ───── 부하 테스트 (loadtest profile, spec/features/infra-loadtest-k6.md) ─────
+  # 직접 띄우지 않고 sh loadtest/run.sh <recommend|tiles> <VU> 로 실행한다 (대상은 gateway 내부 주소)
+  k6:
+    image: grafana/k6:1.8.3
+    profiles: ["loadtest"]
+    working_dir: /scripts
+    environment:
+      BASE_URL: http://gateway:8000
+      K6_PROMETHEUS_RW_SERVER_URL: http://prometheus:9090/api/v1/write
+      K6_PROMETHEUS_RW_TREND_STATS: "p(50),p(95),p(99),max"
+    volumes:
+      - ./loadtest:/scripts:ro
+      - ./loadtest/results:/results
+
   # ───── 관측 스택 (obs profile, spec/features/infra-observability.md) ─────
   # 기동: docker compose --env-file .env.dev --profile app --profile obs up -d
   # Grafana http://127.0.0.1:3000 (익명 Admin, 로그인 폼 없음: 127.0.0.1 바인딩 전제의 로컬 전용 설정)
@@ -196,6 +212,14 @@ services:
     volumes:
       - ./infra/observability/loki/config.yaml:/etc/loki/config.yaml:ro
       - lokidata:/loki
+    # Alloy 가 준비 전 Loki 로 보내 500 재시도 경고를 내지 않게 준비(/ready 200) 뒤에 띄운다.
+    # 준비 직후 15초 동안은 503("Ingester not ready")이라 healthy 까지 그만큼 걸린다
+    healthcheck:
+      test: ["CMD", "/busybox/wget", "-q", "-O", "/dev/null", "http://localhost:3100/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 10s
     restart: unless-stopped
 
   alloy:
@@ -218,7 +242,8 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - alloydata:/var/lib/alloy/data   # 어디까지 읽었는지 (재시작해도 중복 전송 안 함)
     depends_on:
-      - loki
+      loki:
+        condition: service_healthy
     restart: unless-stopped
 
   prometheus:
