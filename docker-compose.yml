@@ -120,6 +120,12 @@ services:
       # nginx 텍스트 access log 는 끄고 file-log 플러그인이 JSON 요청 완료 로그를 stdout 에 쓴다
       KONG_PROXY_ACCESS_LOG: "off"
       KONG_PROXY_ERROR_LOG: /dev/stderr
+      # 업스트림(auth/place) 이름 해석 캐시를 짧게: 앱 컨테이너만 다시 만들면 IP가 바뀌는데
+      # 기본값(레코드 TTL + stale 3600초)이면 Kong이 옛 IP(다른 서비스에 재할당될 수 있음)로 계속 보낸다
+      KONG_DNS_VALID_TTL: "5"
+      KONG_DNS_STALE_TTL: "1"
+      # 워커 수 고정 (기본 auto = CPU 수, 6일차 1.03GiB). 개발 PC 메모리 절감
+      KONG_NGINX_WORKER_PROCESSES: "2"
     ports:
       - "9000:8000"
     volumes:
