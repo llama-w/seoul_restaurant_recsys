@@ -186,6 +186,80 @@ services:
       retries: 20
       start_period: 10s
 
+  # ───── 관측 스택 (obs profile, spec/features/infra-observability.md) ─────
+  # 기동: docker compose --env-file .env.dev --profile app --profile obs up -d
+  # Grafana http://127.0.0.1:3000 (익명 Admin, 로그인 폼 없음: 127.0.0.1 바인딩 전제의 로컬 전용 설정)
+  loki:
+    image: grafana/loki:3.3.2
+    profiles: ["obs"]
+    command: -config.file=/etc/loki/config.yaml
+    volumes:
+      - ./infra/observability/loki/config.yaml:/etc/loki/config.yaml:ro
+      - lokidata:/loki
+    restart: unless-stopped
+
+  alloy:
+    image: grafana/alloy:v1.5.1
+    profiles: ["obs"]
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+    environment:
+      # 이 프로젝트 컨테이너만 수집한다 (compose 가 프로젝트 이름을 넘긴다)
+      COMPOSE_PROJECT: ${COMPOSE_PROJECT_NAME:-seoul_restaurant_recsys}
+    ports:
+      - "127.0.0.1:12345:12345"   # Alloy 상태 화면 (수집 대상 확인용)
+    volumes:
+      - ./infra/observability/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      # Docker API 전체 권한(읽기 전용 마운트여도)이라 로컬 전용. OrbStack/Docker Desktop 은 호스트에 링크가 없어도
+      # 컨테이너의 /var/run/docker.sock 마운트를 VM 의 소켓으로 연결한다
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloydata:/var/lib/alloy/data   # 어디까지 읽었는지 (재시작해도 중복 전송 안 함)
+    depends_on:
+      - loki
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v3.1.0
+    profiles: ["obs"]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --web.enable-remote-write-receiver   # k6 -o experimental-prometheus-rw 를 받는다
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./infra/observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheusdata:/prometheus
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    profiles: ["obs"]
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    volumes:
+      - ./infra/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/observability/grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafanadata:/var/lib/grafana
+    depends_on:
+      - loki
+      - prometheus
+    restart: unless-stopped
+
 volumes:
   pgdata:
   kafkadata:
+  lokidata:
+  alloydata:
+  prometheusdata:
+  grafanadata:

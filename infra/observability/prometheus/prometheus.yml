@@ -1,0 +1,9 @@
+# k6 결과(remote write, --web.enable-remote-write-receiver)를 받는다. 보관 7일은 compose command 에서.
+# 앱 지표 스크레이프(place Actuator, Kong prometheus)는 선택 태스크(D7-T6)에서 추가한다.
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]

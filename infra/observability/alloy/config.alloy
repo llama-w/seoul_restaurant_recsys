@@ -1,0 +1,44 @@
+// Docker 소켓으로 이 compose 프로젝트의 컨테이너 로그를 읽어 Loki 로 보낸다 (spec/features/infra-observability.md).
+// 라벨은 env="local", app=<compose 서비스명> 두 개만 둔다. level·requestId 는 쿼리에서 `| json` 으로 꺼낸다.
+// 시각은 Docker 가 붙인 수신 시각을 쓴다.
+
+discovery.docker "containers" {
+  host = "unix:///var/run/docker.sock"
+}
+
+discovery.relabel "compose" {
+  targets = []
+
+  // 이 compose 프로젝트 컨테이너만 (프로젝트 이름은 compose 가 COMPOSE_PROJECT 로 넘긴다)
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+    regex         = sys.env("COMPOSE_PROJECT")
+    action        = "keep"
+  }
+
+  // 관측 스택 자기 로그와 k6 는 뺀다
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    regex         = "loki|alloy|prometheus|grafana|k6"
+    action        = "drop"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "app"
+  }
+}
+
+loki.source.docker "containers" {
+  host          = "unix:///var/run/docker.sock"
+  targets       = discovery.docker.containers.targets
+  labels        = {"env" = "local"}
+  relabel_rules = discovery.relabel.compose.rules
+  forward_to    = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}
