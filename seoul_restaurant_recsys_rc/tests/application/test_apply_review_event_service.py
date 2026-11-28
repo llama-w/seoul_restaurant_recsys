@@ -118,6 +118,7 @@ def test_no_current_model_only_inserts():
     assert p["vectors"].writes == []
     assert result.inserted is True
     assert result.runs == []
+    assert result.model is False
 
 
 def test_writes_user_vector_for_current_run():
@@ -131,6 +132,7 @@ def test_writes_user_vector_for_current_run():
     assert vector.dtype == np.float32
     assert result.runs == [7]
     assert result.pairs == 2
+    assert result.model is True
 
 
 def test_duplicate_insert_still_folds_in():
@@ -192,6 +194,7 @@ def test_missing_model_run_params_only_inserts():
     assert len(p["writer"].calls) == 1
     assert p["vectors"].writes == []
     assert result.runs == []
+    assert result.model is False
 
 
 def test_vector_matches_domain_fold_in():

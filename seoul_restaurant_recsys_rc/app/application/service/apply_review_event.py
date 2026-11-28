@@ -54,7 +54,8 @@ class ApplyReviewEventService:
         inserted = self._interactions.insert_review(event)
         run_id = self._current.current_run_id()
         if run_id is None:
-            return ApplyResult(inserted)  # 학습 전. 다음 학습이 이 행을 포함한다
+            # 학습 전. 다음 학습이 이 행을 포함한다
+            return ApplyResult(inserted, model=False)
 
         history = self._history.read_user(event.user_id)
         runs: list[int] = []
@@ -62,6 +63,8 @@ class ApplyReviewEventService:
         for _ in range(MAX_RUNS_PER_EVENT):
             model = self._model(run_id)
             if model is None:
+                if not runs:
+                    return ApplyResult(inserted, model=False)
                 break
             confidences = user_confidences(history, model.index, model.alpha)
             pairs = len(confidences)

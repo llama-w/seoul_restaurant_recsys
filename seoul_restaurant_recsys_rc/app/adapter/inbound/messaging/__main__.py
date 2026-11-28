@@ -6,6 +6,7 @@ import os
 import signal
 
 from app.adapter.inbound.messaging.wiring import run_worker, worker_settings
+from app.core.logging import configure_logging
 
 
 async def _main() -> None:
@@ -18,10 +19,7 @@ async def _main() -> None:
 
 
 def main() -> None:
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s %(levelname)s %(name)s %(message)s",
-    )
+    configure_logging("recommend-worker")
     logging.getLogger("aiokafka").setLevel(logging.WARNING)
     asyncio.run(_main())
 
