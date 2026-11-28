@@ -77,8 +77,9 @@ plugins:
         durationMs: |
           local ms = (ngx.now() - ngx.req.start_time()) * 1000
           return math.floor(ms * 10 + 0.5) / 10
-        # post-function 이 클라이언트 값을 지우고 토큰의 sub 로 다시 넣은 업스트림 요청 헤더
-        userId: return ngx.req.get_headers()["X-User-Id"]
+        # post-function 이 토큰의 sub 로 주입한 값만 (kong.ctx.shared). 조기 종료 라우트(catch-all 404 등)에서
+        # 클라이언트가 보낸 X-User-Id 가 기록되거나, 두 번 보낸 헤더가 배열로 남지 않게 요청 헤더는 읽지 않는다
+        userId: return kong.ctx.shared.user_id
         request: return nil
         response: return nil
         latencies: return nil
@@ -138,6 +139,7 @@ plugins:
               return invalid_token()
             end
             kong.service.request.set_header("X-User-Id", sub)
+            kong.ctx.shared.user_id = sub -- 요청 완료 로그(file-log)의 userId
           elseif consumer.username == "anonymous" and kong.request.get_header("Authorization") then
             return invalid_token()
           end

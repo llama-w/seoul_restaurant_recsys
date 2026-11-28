@@ -193,6 +193,16 @@ for svc in gateway place recommend; do
   check "requestId $LOG_RID appears in $svc logs" svc_log_has "$svc" "$LOG_RID"
 done
 
+# gateway 로그 userId 는 post-function 이 주입한 값만: 조기 종료(404)에서 클라이언트 X-User-Id(두 번 보내도)는 기록 안 됨
+SPOOF_RID="gw-smoke-spoof-$(date +%s)-$$"
+curl -s -o /dev/null "$GW/nope" -H "X-Request-Id: $SPOOF_RID" -H 'X-User-Id: 777' -H 'X-User-Id: 888'
+sleep 1
+compose logs --no-log-prefix gateway 2>/dev/null | grep -F "\"requestId\":\"$SPOOF_RID\"" | tail -1 > "$WORK/gwspoof.json"
+check "gateway log: client X-User-Id on 404 is not logged as userId" \
+  jq -e '.status == 404 and (has("userId") | not)' "$WORK/gwspoof.json"
+check "gateway log values are scalars (no arrays/objects)" \
+  jq -e -s 'length == 2 and all(.[]; [.[] | type] | all(. != "array" and . != "object"))' "$WORK/gwspoof.json" "$WORK/gwlog.json"
+
 # place 로그의 requestId: recommend를 pause하면 place가 read timeout으로 폴백하며 requestId를 WARN으로 남긴다
 FB_RID="gw-smoke-fb-$(date +%s)-$$"
 touch "$WORK.paused"
