@@ -187,12 +187,26 @@ docker compose --env-file .env.dev logs -f recommend-worker    # 컨슈머 그�
 - 합성 유저에게 이벤트가 없으면 `als`가 나오지 않습니다. 그때는 rc DB에서 `SELECT user_id FROM interaction LIMIT 1`로 고르세요.
 - API를 GUI로 확인하려면 [Bruno](https://www.usebruno.com/)에서 `bruno/` 폴더를 컬렉션으로 열고 환경 `local`을 고르세요 (auth 가입→로그인→갱신, place 조회/추천, recommend 내부 API, 헬스체크, gateway 경유). CLI: `cd bruno && npx @usebruno/cli run --env local -r --env-var devToken=$DEV` (`gateway/4`가 개발 토큰을 쓴다. gateway 폴더만: `npx @usebruno/cli run gateway --env local --env-var devToken=$DEV`)
 
+### 관측 (7일차, Grafana)
+로그(Loki)와 k6 지표(Prometheus)를 Grafana 대시보드 하나로 본다. 앱과 별도 `obs` profile이라 필요할 때만 켠다.
+
+```bash
+docker compose --env-file .env.dev --profile app --profile obs up -d --wait
+sh infra/observability/smoke.sh
+open http://127.0.0.1:3000/d/tastile        # 익명 Admin (127.0.0.1에만 열림)
+```
+
+- 모든 서비스가 JSON 한 줄 로그를 남긴다(`requestId`, `message="request completed"`, `durationMs` 등). 대시보드 `요청 id` 칸에 응답 헤더 `X-Request-Id`를 넣으면 gateway → place → recommend → worker 로그를 이어 본다
+- 패널: 요청 수·4xx/5xx·p95, 타일 캐시 적중률, 추천 전략(als/popularity) 비율, 추천 폴백, worker 처리량·지연, k6 처리량·p95·에러율. 구성과 주의점은 [infra/observability/README.md](infra/observability/README.md)
+- gateway(Kong)는 워커 2개로 돈다(`KONG_NGINX_WORKER_PROCESSES=2`, 메모리 약 1GiB → 약 180MiB)
+
 ## 리포 구조
 ```
 spec/{plan, convention, features}   기획서, 규약, 기능 스펙
 contracts/                          OpenAPI, 이벤트 스키마
 infra/postgres/init.sql             서비스별 DB(auth, place, rc) 생성, PostGIS 확장
 data/                               음식점 적재, 합성 데이터 생성기
+infra/observability/                Loki, Alloy, Prometheus, Grafana 설정과 대시보드 생성기 (obs profile)
 loadtest/                           k6
 docker-compose.yml
 ```
