@@ -55,6 +55,46 @@ plugins:
       generator: uuid
       echo_downstream: true
 
+  # 요청 완료 로그: JSON 한 줄을 stdout 으로 (spec/features/infra-json-logging.md).
+  # Kong 기본 로그 객체의 중첩 키(request/response 헤더 포함)는 모두 지우고 평탄한 공통·요청 필드만 남긴다
+  - name: file-log
+    config:
+      path: /dev/stdout
+      reopen: false
+      custom_fields_by_lua:
+        timestamp: |
+          local now = ngx.now()
+          return os.date("!%Y-%m-%dT%H:%M:%S", math.floor(now)) .. string.format(".%03dZ", math.floor((now % 1) * 1000))
+        level: |
+          local status = kong.response.get_status()
+          return status >= 500 and "ERROR" or "INFO"
+        service: return "gateway"
+        requestId: return kong.response.get_header("X-Request-Id")
+        message: return "request completed"
+        method: return kong.request.get_method()
+        path: return kong.request.get_path()
+        status: return kong.response.get_status()
+        durationMs: |
+          local ms = (ngx.now() - ngx.req.start_time()) * 1000
+          return math.floor(ms * 10 + 0.5) / 10
+        # post-function 이 클라이언트 값을 지우고 토큰의 sub 로 다시 넣은 업스트림 요청 헤더
+        userId: return ngx.req.get_headers()["X-User-Id"]
+        request: return nil
+        response: return nil
+        latencies: return nil
+        tries: return nil
+        route: return nil
+        consumer: return nil
+        authenticated_entity: return nil
+        upstream_uri: return nil
+        upstream_status: return nil
+        client_ip: return nil
+        started_at: return nil
+        workspace: return nil
+        workspace_name: return nil
+        source: return nil
+        correlation_id: return nil  # correlation-id 플러그인이 붙이는 키. requestId 와 같은 값
+
   # X-User-Id 위조 제거와 주입 (모든 라우트, access 단계, jwt 다음에 실행)
   - name: post-function
     config:

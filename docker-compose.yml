@@ -117,7 +117,8 @@ services:
       KONG_ADMIN_LISTEN: "off"
       KONG_STATUS_LISTEN: 0.0.0.0:8100
       KONG_UNTRUSTED_LUA: "on"
-      KONG_PROXY_ACCESS_LOG: /dev/stdout
+      # nginx 텍스트 access log 는 끄고 file-log 플러그인이 JSON 요청 완료 로그를 stdout 에 쓴다
+      KONG_PROXY_ACCESS_LOG: "off"
       KONG_PROXY_ERROR_LOG: /dev/stderr
     ports:
       - "9000:8000"
