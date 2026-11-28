@@ -93,7 +93,7 @@ LEVELS = {"error": "ERROR", "warn": "WARN"}
 - [ ] Given 생성 결과 Then 패널 제목에 "타일 캐시 적중률", "추천 전략 비율", "추천 폴백", "worker 처리", "k6 p95", "k6 처리량", "k6 에러율"이 있다
 
 ### 스택 (Docker, `infra/observability/smoke.sh`)
-- [ ] Given `--profile app --profile obs` 기동 When 30초 대기 Then Grafana `/api/health` 200, Loki `/ready` 200, Prometheus `/-/ready` 200 (Loki는 alloy 컨테이너 안에서 확인)
+- [ ] Given `--profile app --profile obs` 기동 When 30초 대기 Then Grafana `/api/health` 200, Loki `/ready` 200, Prometheus `/-/ready` 200 (Loki는 호스트 포트가 없어 Grafana 데이터소스 프록시 `/api/datasources/proxy/uid/loki/ready`로 확인. Alloy 이미지에 HTTP 도구가 없음, D7-T2)
 - [ ] Given Grafana When `/api/dashboards/uid/tastile` Then 200, `/api/datasources` 에 uid `loki`, `prometheus`
 - [ ] Given gateway로 요청 1건(응답 `X-Request-Id=R`) When Loki 쿼리 `{env="local"} |= "R"` (최대 15초 재시도) Then `app` 라벨 `gateway`, `place`가 모두 나온다
 - [ ] Given 같은 R When `{env="local", app="place"} | json | requestId="R" | message="request completed"` Then 1줄, `status`가 숫자로 파싱
