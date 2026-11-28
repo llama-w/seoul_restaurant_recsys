@@ -30,7 +30,8 @@
 | `error` | string | 선택. 예외가 있으면 예외 종류와 스택트레이스 (한 줄 JSON 안의 문자열, 줄바꿈은 `\n`로 이스케이프) |
 
 - 한 줄에 JSON 객체 하나, stdout. 줄 단위로 끊기지 않게 스택트레이스도 같은 줄에 넣는다
-- 추가 필드는 평탄한 camelCase 키로 붙인다 (중첩 객체를 만들지 않는다)
+- 추가 필드는 평탄한 camelCase 키로 붙인다. 값은 스칼라(문자열·숫자·불리언)만 쓴다: 중첩 객체와 배열을 만들지 않는다 (D7-T1 후 명확히 함)
+- 도메인 로그는 아래 표의 필드 외에 진단용 필드를 더할 수 있다 (D7-T1 구현: `cause`, `eventId`, `reason`, `operation`, `tiles`, worker 독약 메시지의 `detail`·`raw`(원문 앞 200바이트) 등). 대시보드는 표의 필드만 쓴다
 
 ### 요청 완료 로그 (`message = "request completed"`)
 각 HTTP 진입점(auth, place, recommend api, gateway)이 응답을 보낸 뒤 한 줄 남긴다.
@@ -40,7 +41,7 @@
 | `method` | string | `GET`, `POST` ... |
 | `path` | string | 쿼리스트링을 뺀 경로 (`/api/v1/places/tiles/16/55883/25378`) |
 | `status` | int | 응답 상태 코드 |
-| `durationMs` | number | 요청 수신부터 응답 완료까지, 소수 1자리 |
+| `durationMs` | number | 요청 수신부터 응답 완료까지, 소수 1자리 (gateway는 `ngx.now()` 해상도라 사실상 1ms 단위) |
 | `userId` | string | 선택. `X-User-Id`가 있으면 그 값 (gateway는 주입한 값) |
 | `cache` | string | 선택, place만. 응답 헤더 `X-Cache` 값(`HIT`/`MISS`/`BYPASS`) |
 | `strategy` | string | 선택, place 추천만. 응답의 `strategy`(`als`/`popularity`) |

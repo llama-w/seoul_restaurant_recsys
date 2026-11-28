@@ -187,6 +187,8 @@ curl -s "localhost:9000/api/v1/places/recommend?bbox=$BBOX&limit=10" -H "Authori
 ## 이후 변경 (7일차, 2026-11-28 승인)
 - 접근 로그: `KONG_PROXY_ACCESS_LOG` 텍스트 대신 `file-log` 플러그인으로 JSON을 stdout에 ([infra-json-logging](infra-json-logging.md))
 - 워커 2개(`KONG_NGINX_WORKER_PROCESSES=2`): 6일차 측정 1.03GiB 메모리 절감 ([infra-observability](infra-observability.md))
+- 요청 로그의 `userId`는 post-function이 주입한 값만 쓴다(`kong.ctx.shared`). 조기 종료 라우트(catch-all 404 등)에서 클라이언트가 보낸 `X-User-Id`가 기록되지 않게 한다 (D7-T1 테스터 Minor)
+- 업스트림 DNS 캐시 짧게(`KONG_DNS_VALID_TTL` 등): 앱 컨테이너만 재생성하면 Kong이 옛 IP로 보내 다른 서비스로 라우팅되는 문제가 D7-T1에서 관찰됨
 - 라우트 `/map` → `web` 추가. 지도 페이지가 API와 같은 출처라 CORS는 넣지 않는다 (승인 질문 2번의 "CORS는 7일차" 결정) ([web-map-page](web-map-page.md))
 
 ## 확신이 약한 부분
