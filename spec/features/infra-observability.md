@@ -37,6 +37,7 @@ T1 → T2 → T3은 순서 의존이 있다(T3의 대시보드 확인에 T2가 �
 
 ### 로그 수집 (Alloy)
 - `discovery.docker`(`/var/run/docker.sock` 읽기 전용 마운트) → `discovery.relabel`로 compose 프로젝트 라벨(`com.docker.compose.project`)이 이 프로젝트인 컨테이너만, `com.docker.compose.service`를 `app` 라벨로 → `loki.source.docker` → `loki.write`
+- Loki는 healthcheck(`/ready`)를 두고 Alloy는 `depends_on: loki(service_healthy)`로 기동한다 (기동 직후 500 재시도 경고 방지, D7-T3)
 - Loki 라벨은 `env="local"`, `app=<compose 서비스명>` 두 개만 둔다 (카디널리티). `level`, `requestId` 같은 값은 라벨로 올리지 않고 쿼리에서 `| json`으로 꺼낸다
 - 제외: `loki`, `alloy`, `prometheus`, `grafana`, `k6` 자기 로그
 - 시각은 Docker가 붙인 수신 시각을 쓴다 (템플릿의 "앞에 붙은 RFC3339 시각" 처리는 파일 수집용이라 뺀다)
@@ -97,7 +98,7 @@ LEVELS = {"error": "ERROR", "warn": "WARN"}
 - [ ] Given Grafana When `/api/dashboards/uid/tastile` Then 200, `/api/datasources` 에 uid `loki`, `prometheus`
 - [ ] Given gateway로 요청 1건(응답 `X-Request-Id=R`) When Loki 쿼리 `{env="local"} |= "R"` (최대 15초 재시도) Then `app` 라벨 `gateway`, `place`가 모두 나온다
 - [ ] Given 같은 R When `{env="local", app="place"} | json | requestId="R" | message="request completed"` Then 1줄, `status`가 숫자로 파싱
-- [ ] Given Loki 라벨 목록 `/loki/api/v1/labels` Then `env`, `app` 외의 사용자 라벨이 없다 (`service_name` 등 Loki 자동 라벨은 허용)
+- [ ] Given Loki 라벨 목록 `/loki/api/v1/labels` Then `env`, `app` 외의 사용자 라벨이 없다 (`service_name`, 부하 중 자동 샤딩 라벨 `__stream_shard__` 등 Loki 자동 라벨은 허용, D7-T3)
 - [ ] Given `obs` 기동 When `docker compose ps` Then `loki`, `prometheus`, `grafana`가 `127.0.0.1`에만 바인딩(또는 호스트 포트 없음)
 
 ### 요청 추적 (수동, 결과를 PR에 캡처)
