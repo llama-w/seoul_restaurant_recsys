@@ -76,4 +76,5 @@ sh loadtest/bbox_index_test.sh     # 인수 조건 검사 (줌 15·13 사용 행
 node loadtest/lib/screens_test.js     # 화면 bbox, 타일 번호, hot 타일 분포
 node loadtest/lib/summary_test.js     # 요약 JSON 반올림 (비율은 소수 5자리)
 sh loadtest/run_test.sh               # run.sh 인자 검증 (가짜 docker, VU 가 1 이상의 정수가 아니면 exit 2)
+python3 loadtest/readme_metrics_test.py  # 루트 README 수치표: 출처 파일 존재, 부하 값 = 요약 JSON, 문구
 ```
