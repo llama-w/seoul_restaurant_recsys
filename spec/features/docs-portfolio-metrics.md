@@ -33,7 +33,7 @@
 5. 표의 "출처" 칸에 결과 파일 경로나 명령, 커밋 SHA를 적는다
 
 ## 인수 조건
-- [ ] Given `sh loadtest/bbox_index.sh` (전체 기동, 음식점 적재 후) Then 6행(화면 3종 × 인덱스 사용/미사용) 표를 출력하고, 인덱스 사용 행의 계획에 `idx_restaurant_geom`이 있고 미사용 행에는 없다
+- [ ] Given `sh loadtest/bbox_index.sh` (전체 기동, 음식점 적재 후) Then 6행(화면 3종 × 인덱스 사용/미사용) 표를 출력하고, 줌 15·13 인덱스 사용 행의 계획에 `idx_restaurant_geom`이 있고 미사용 3행에는 없다. 서울 전체 사용 행은 플래너 선택(기본 설정에서 Seq Scan일 수 있음)을 그대로 기록한다 (D7-T5 QA 스펙 문제 반영)
 - [ ] Given 같은 스크립트 실행 후 When place DB 인덱스 목록 Then `idx_restaurant_geom`이 그대로 있다 (세션 설정만 바꿈)
 - [ ] Given README 수치표 When 각 행의 출처 Then 결과 파일 경로·명령이 저장소에 실제로 있다
 - [ ] Given README 수치표 When 부하 값 Then `loadtest/results/` 요약 JSON 값과 같다 (반올림만 허용)
@@ -60,5 +60,5 @@
 
 ## 근거가 약한 부분
 - 음식점 수가 실데이터 14만인지 합성 5만인지 측정 환경에 따라 다르다. 표에 반드시 구분해 적는다
-- 서울 전체 bbox는 인덱스를 써도 대부분의 행을 읽어 차이가 작을 수 있다 (그 자체로 "줌아웃 문제" 설명 근거가 된다)
+- 서울 전체 bbox는 활성 행 전부를 덮어 기본 설정에서도 플래너가 Seq Scan을 고른다 (D7-T5 확인, 11,371/11,371행). 그 자체로 "줌아웃 문제" 설명 근거가 된다
 - `enable_bitmapscan`·`enable_indexscan`을 꺼도 플래너가 다른 인덱스(`idx_restaurant_stat_review_count`)를 쓰는 계획을 고를 수 있다. 인수 조건은 `idx_restaurant_geom` 유무만 본다
