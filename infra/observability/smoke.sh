@@ -75,10 +75,11 @@ loki_query "{env=\"local\", app=\"place\"} | json | requestId=\"$R\" | message=\
 check "place request completed for R: exactly 1 line, status is a number" \
   jqq '[.data.result[].values[]] | length == 1 and ((.[0][1] | fromjson | .status) | type) == "number"' "$WORK/place.json"
 
-# --- 라벨: env, app 외 사용자 라벨 없음 (Loki 자동 라벨 service_name 은 허용) ---
+# --- 라벨: env, app 외 사용자 라벨 없음 (Loki 자동 라벨 service_name, __stream_shard__ 는 허용) ---
+# __stream_shard__: k6 부하처럼 수집량이 많으면 Loki 3 가 스트림을 자동 분할하며 붙인다 (내부 라벨)
 curl -s "$LOKI/loki/api/v1/labels" > "$WORK/labels.json"
-check "Loki labels are only env, app (+ service_name)" \
-  jqq '.data - ["env", "app", "service_name"] | length == 0' "$WORK/labels.json"
+check "Loki labels are only env, app (+ service_name, __stream_shard__)" \
+  jqq '.data - ["env", "app", "service_name", "__stream_shard__"] | length == 0' "$WORK/labels.json"
 
 # --- 바인딩: loki/prometheus/grafana/alloy 는 127.0.0.1 또는 호스트 포트 없음 ---
 loopback_only() {
