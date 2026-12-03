@@ -1,7 +1,12 @@
 // handleSummary 공통: 측정 구간 수치를 결과 JSON(loadtest/results/<testid>.json)으로 쓴다.
 // 서브지표(예: http_req_duration{scenario:measure})는 thresholds 에 이름이 있어야 data.metrics 에 나온다.
 
-const num = (v) => (v === undefined || v === null || Number.isNaN(v) ? null : Math.round(v * 100) / 100);
+const round = (v, digits) =>
+  v === undefined || v === null || Number.isNaN(v) ? null : Math.round(v * 10 ** digits) / 10 ** digits;
+const num = (v) => round(v, 2);
+
+/** 비율(0~1)은 소수 5자리. 2자리로 반올림하면 0.99988 이 1 로 보인다. */
+export const ratio = (v) => round(v, 5);
 
 export function metric(data, name) {
   return (data.metrics[name] || {}).values || {};
@@ -18,7 +23,7 @@ export function stats(data, selector, seconds) {
     p95: num(d["p(95)"]),
     p99: num(d["p(99)"]),
     max: num(d.max),
-    failedRate: num(metric(data, `http_req_failed{${selector}}`).rate ?? 0),
+    failedRate: ratio(metric(data, `http_req_failed{${selector}}`).rate ?? 0),
   };
 }
 

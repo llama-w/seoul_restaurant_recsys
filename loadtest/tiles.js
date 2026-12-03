@@ -5,7 +5,7 @@ import { check } from "k6";
 import exec from "k6/execution";
 import { Rate, Trend } from "k6/metrics";
 import { bboxParam, hotTiles, pickTile, rng, tileBbox } from "./lib/screens.js";
-import { conditions, metric, output, stats } from "./lib/summary.js";
+import { conditions, metric, output, ratio, stats } from "./lib/summary.js";
 
 const BASE = __ENV.BASE_URL || "http://gateway:8000";
 const VUS = Number(__ENV.VUS || 10);
@@ -89,7 +89,7 @@ export function handleSummary(data) {
     measure: after,
     byEndpoint: { bbox: before, tile: after },
     tile: {
-      hitRate: ms(metric(data, "tile_cache_hit").rate),
+      hitRate: ratio(metric(data, "tile_cache_hit").rate),
       hitP95: ms(metric(data, "tile_duration{cache:HIT}")["p(95)"]),
       missP95: ms(metric(data, "tile_duration{cache:MISS}")["p(95)"]),
     },

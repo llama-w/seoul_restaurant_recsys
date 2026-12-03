@@ -4,7 +4,7 @@ import { check } from "k6";
 import exec from "k6/execution";
 import { Counter } from "k6/metrics";
 import { bboxParam, rng, screenBbox } from "./lib/screens.js";
-import { conditions, metric, output, stats } from "./lib/summary.js";
+import { conditions, metric, output, ratio, stats } from "./lib/summary.js";
 
 const BASE = __ENV.BASE_URL || "http://gateway:8000";
 const VUS = Number(__ENV.VUS || 10);
@@ -65,7 +65,7 @@ export function handleSummary(data) {
     scenario: "recommend",
     conditions: conditions({ measureSeconds: MEASURE_SECONDS }),
     measure: stats(data, "scenario:measure", MEASURE_SECONDS),
-    checksRate: metric(data, "checks{scenario:measure}").rate ?? null,
+    checksRate: ratio(metric(data, "checks{scenario:measure}").rate),
     strategy: {
       als: metric(data, "rec_strategy{strategy:als}").count || 0,
       popularity: metric(data, "rec_strategy{strategy:popularity}").count || 0,
