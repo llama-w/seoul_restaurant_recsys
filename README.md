@@ -120,6 +120,12 @@ flowchart LR
 - 추천 API 대표 행은 에러율 1% 미만인 가장 높은 VU(50)입니다. VU를 10에서 50으로 올려도 처리량이 약 490~545 req/s에 머물고 p95만 늘어납니다. 이때 recommend 컨테이너 CPU가 VU와 상관없이 약 1.2코어(119~127%)에서 멈춰, uvicorn 프로세스 1개인 recommend가 병목으로 보입니다(place 58~67%, postgres 18~20%) — [results/cpu-1203.md](loadtest/results/cpu-1203.md)
 - 타일 캐시는 이 규모(음식점 1.1만 건)에서 bbox API보다 빠르지 않습니다. 인덱스를 탄 bbox 쿼리가 1ms 미만이라 DB가 병목이 아니고, 두 API 모두 gateway(CPU 약 1.6코어)·place·k6가 같은 VM을 나눠 쓰는 쪽에서 막힙니다. 캐시 HIT과 MISS의 p95 차이(8.76 대 10.69ms)가 캐시 자체의 효과입니다
 
+![k6 부하 중 Grafana 대시보드 (recommend-1203-2201, VU 50)](docs/img/dashboard-k6-recommend-vu50.png)
+*k6 부하 중 대시보드: `recommend-1203-2201`(VU 50) 구간의 처리량·p95·에러율·VU와 같은 기간의 로그 집계*
+
+![requestId로 gateway·place·recommend 로그 추적](docs/img/request-trace.png)
+*요청 추적: gateway 경유 추천 요청 하나의 `X-Request-Id`를 대시보드 `요청 id`에 넣으면 gateway → place → recommend(`/internal/v1/rank`) 로그가 함께 나온다*
+
 ### place 가상 스레드 끔/켬
 같은 세션(2026-12-03 21:29~21:39, `model_run` 5)에서 끔·켬을 이어서 측정했습니다.
 
