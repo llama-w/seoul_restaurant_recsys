@@ -5,15 +5,20 @@
 #   sh loadtest/run.sh recommend 30 vt-on    # testid 에 표시를 붙인다 (recommend-vt-on-MMDD-HHMM)
 # 전제: --profile app --profile obs 기동, 음식점·합성 유저 적재, 학습 완료
 set -eu
-SCENARIO=${1:?usage: run.sh recommend|tiles <VU> [label]}
-VUS=${2:?usage: run.sh recommend|tiles <VU> [label]}
+USAGE="usage: run.sh recommend|tiles <VU> [label]"
+SCENARIO=${1:-}
+VUS=${2:-}
 LABEL=${3:-}
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 compose() { docker compose --project-directory "$ROOT" --env-file "$ROOT/.env.dev" "$@"; }
 
 case "$SCENARIO" in
   recommend | tiles) ;;
-  *) echo "run.sh: 시나리오는 recommend 또는 tiles" >&2; exit 2 ;;
+  *) echo "run.sh: 시나리오는 recommend 또는 tiles. $USAGE" >&2; exit 2 ;;
+esac
+# VU 는 1 이상의 정수. 캐시 삭제·토큰 발급·k6 호출 전에 확인한다
+case "$VUS" in
+  '' | *[!0-9]* | 0*) echo "run.sh: VU 는 1 이상의 정수 (받은 값: '$VUS'). $USAGE" >&2; exit 2 ;;
 esac
 TESTID="$SCENARIO${LABEL:+-$LABEL}-$(date +%m%d-%H%M)"
 

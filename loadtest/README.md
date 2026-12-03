@@ -17,7 +17,7 @@ sh loadtest/run.sh recommend 30 vt-on      # testid 에 표시를 붙인다: rec
 - 긴 측정은 잠자기 방지: `caffeinate -dis sh loadtest/run.sh ...` (macOS)
 
 ## 결과
-- 요약: `loadtest/results/<testid>.json` (커밋). 단위 ms, 비율 0~1. `measure`는 warmup을 뺀 구간
+- 요약: `loadtest/results/<testid>.json` (커밋). 단위 ms(소수 2자리), 비율 0~1(소수 5자리). `measure`는 warmup을 뺀 구간
 - 같은 testid가 Prometheus에도 있다. Grafana `tastile` 대시보드의 `k6 실행` 변수로 골라 처리량·p95·에러율·VU를 본다 (Prometheus 보관 7일)
 
 ## 측정 조건 기록
@@ -45,5 +45,7 @@ docker compose --env-file .env.dev --profile app up -d --no-deps place   # 기�
 
 ## 순수 함수 테스트
 ```bash
-node loadtest/lib/screens_test.js
+node loadtest/lib/screens_test.js     # 화면 bbox, 타일 번호, hot 타일 분포
+node loadtest/lib/summary_test.js     # 요약 JSON 반올림 (비율은 소수 5자리)
+sh loadtest/run_test.sh               # run.sh 인자 검증 (가짜 docker, VU 가 1 이상의 정수가 아니면 exit 2)
 ```
