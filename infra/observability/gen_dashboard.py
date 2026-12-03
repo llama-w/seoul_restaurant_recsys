@@ -8,7 +8,7 @@
     필드 method / path / status / durationMs / userId / requestId (place 는 cache, strategy 도)
   - 도메인 로그: place "recommend rank failed"(reason), worker "review event applied"(lagMs)
   - Loki 라벨: env, app (Alloy 가 compose 서비스명을 app 으로 붙인다)
-  - k6 → Prometheus remote write (k6_http_reqs_total, k6_http_req_duration_p95/p99, k6_http_req_failed_rate, k6_vus)
+  - k6 → Prometheus remote write (k6_http_reqs_total{expected_response}, k6_http_req_duration_p95/p99, k6_vus)
 
 템플릿과 다른 점: 필드 이름을 FIELDS 설정으로 뺐다(템플릿은 pino 이름을 쿼리에 박아 둠).
 pino 전제 패널(힙·RSS, 앱 기동 횟수, 큰 요청/응답, IP·사용자 Top, 끝나지 않은 요청)은 뺐고
@@ -190,6 +190,7 @@ LOG_OPTS = {"showTime": True, "wrapLogMessage": True, "sortOrder": "Descending",
 warn5 = [{"color": "text", "value": None}, {"color": "#d03b3b", "value": 1}]
 warn4 = [{"color": "text", "value": None}, {"color": "#fab219", "value": 1}]
 K6 = '{testid=~"$testid"}'
+K6_FAILED = '{testid=~"$testid", expected_response="false"}'
 
 CACHE_ALL = f'{PLACE_DONE} | cache=~"HIT|MISS|BYPASS"'
 CACHE_HIT = f'{PLACE_DONE} | cache="HIT"'
@@ -204,20 +205,23 @@ def build() -> dict:
     panels = [
         row("k6 부하 (Prometheus, testid 로 실행 선택)", 0),
         panel("timeseries", "k6 처리량 (요청/초)", (0, 1, 6, 8),
-              [target(f"sum(rate(k6_http_reqs_total{K6}[1m]))", "req/s", ds=PROM)],
+              [target(f"sum by (testid) (rate(k6_http_reqs_total{K6}[1m]))", "{{testid}}", ds=PROM)],
               unit="reqps", defaults={"min": 0}, ds=PROM),
         panel("timeseries", "k6 p95 / p99", (6, 1, 6, 8),
-              [target(f"max(k6_http_req_duration_p95{K6})", "p95", ds=PROM),
-               target(f"max(k6_http_req_duration_p99{K6})", "p99", ref="B", ds=PROM)],
+              [target(f"max by (testid) (k6_http_req_duration_p95{K6})", "{{testid}} p95", ds=PROM),
+               target(f"max by (testid) (k6_http_req_duration_p99{K6})", "{{testid}} p99", ref="B", ds=PROM)],
               unit="s", defaults={"min": 0}, ds=PROM,
-              desc="k6 클라이언트 기준 응답시간 (K6_PROMETHEUS_RW_TREND_STATS=p(95),p(99))"),
+              desc="k6 클라이언트 기준 응답시간. 시나리오(warmup/measure)·상태별 시리즈 중 최댓값 (K6_PROMETHEUS_RW_TREND_STATS)"),
         panel("timeseries", "k6 에러율", (12, 1, 6, 8),
-              [target(f"avg(k6_http_req_failed_rate{K6})", "failed", ds=PROM)],
-              unit="percentunit", defaults={"min": 0, "max": 1}, ds=PROM),
+              [target(f"(sum by (testid) (rate(k6_http_reqs_total{K6_FAILED}[1m])) "
+                     f"or 0 * sum by (testid) (rate(k6_http_reqs_total{K6}[1m]))) "
+                     f"/ sum by (testid) (rate(k6_http_reqs_total{K6}[1m]))", "{{testid}}", ds=PROM)],
+              unit="percentunit", defaults={"min": 0, "max": 1}, ds=PROM,
+              desc="실패 요청 수 / 전체 요청 수 (expected_response=false). 실패가 없으면 빈 선이 아니라 0"),
         panel("timeseries", "k6 VU 수", (18, 1, 6, 8),
-              [target(f"max(k6_vus{K6})", "VU", ds=PROM)], unit="short", defaults={"min": 0}, ds=PROM),
+              [target(f"max by (testid) (k6_vus{K6})", "{{testid}}", ds=PROM)], unit="short", defaults={"min": 0}, ds=PROM),
         panel("timeseries", "k6 p95 (엔드포인트별)", (0, 9, 24, 8),
-              [target(f"max by (endpoint) (k6_http_req_duration_p95{K6})", "{{endpoint}}", ds=PROM)],
+              [target(f"max by (testid, endpoint) (k6_http_req_duration_p95{K6})", "{{testid}} {{endpoint}}", ds=PROM)],
               unit="s", defaults={"min": 0}, ds=PROM, desc="k6 스크립트가 요청에 붙인 endpoint 태그"),
 
         row("한눈에 (선택한 기간, 로그)", 17),

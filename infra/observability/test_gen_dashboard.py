@@ -4,6 +4,7 @@
 """
 
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -60,6 +61,26 @@ class GenDashboardTest(unittest.TestCase):
         titles = " | ".join(p["title"] for p in self.panels)
         for title in REQUIRED_TITLES:
             self.assertIn(title, titles)
+
+    def test_k6_queries_use_remote_write_names_and_split_by_testid(self):
+        # k6 1.x experimental-prometheus-rw 가 실제로 쓰는 이름 (K6_PROMETHEUS_RW_TREND_STATS=p(50),p(95),p(99),max)
+        known = {"k6_http_reqs_total", "k6_http_req_duration_p95", "k6_http_req_duration_p99", "k6_vus"}
+        exprs = [t["expr"] for p in self.panels for t in p["targets"] if t["datasource"]["uid"] == "prometheus"]
+        self.assertTrue(exprs)
+        for expr in exprs:
+            names = set(re.findall(r"\bk6_[a-z0-9_]+", expr))
+            self.assertTrue(names, expr)
+            self.assertLessEqual(names, known, expr)
+            self.assertIn('testid=~"$testid"', expr)
+            self.assertIn("by (testid", expr)  # 여러 실행을 고르면 실행별 선으로 나눈다
+
+    def test_k6_error_rate_is_weighted_by_requests(self):
+        # k6_http_req_failed_rate 는 status 별 시리즈라 평균하면 요청 수 가중이 아니다 (200 시리즈 0, 5xx 시리즈 1)
+        err = next(p for p in self.panels if p["title"] == "k6 에러율")
+        expr = err["targets"][0]["expr"]
+        self.assertNotIn("k6_http_req_failed_rate", expr)
+        self.assertIn('expected_response="false"', expr)
+        self.assertIn("k6_http_reqs_total", expr)
 
     def test_request_id_search_variable_and_trace_panel(self):
         names = [v["name"] for v in self.dash["templating"]["list"]]

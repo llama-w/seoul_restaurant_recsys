@@ -119,10 +119,10 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(rate(k6_http_reqs_total{testid=~\"$testid\"}[1m]))",
+          "expr": "sum by (testid) (rate(k6_http_reqs_total{testid=~\"$testid\"}[1m]))",
           "instant": false,
           "range": true,
-          "legendFormat": "req/s"
+          "legendFormat": "{{testid}}"
         }
       ],
       "fieldConfig": {
@@ -170,10 +170,10 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max(k6_http_req_duration_p95{testid=~\"$testid\"})",
+          "expr": "max by (testid) (k6_http_req_duration_p95{testid=~\"$testid\"})",
           "instant": false,
           "range": true,
-          "legendFormat": "p95"
+          "legendFormat": "{{testid}} p95"
         },
         {
           "refId": "B",
@@ -181,10 +181,10 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max(k6_http_req_duration_p99{testid=~\"$testid\"})",
+          "expr": "max by (testid) (k6_http_req_duration_p99{testid=~\"$testid\"})",
           "instant": false,
           "range": true,
-          "legendFormat": "p99"
+          "legendFormat": "{{testid}} p99"
         }
       ],
       "fieldConfig": {
@@ -200,7 +200,7 @@
         },
         "overrides": []
       },
-      "description": "k6 클라이언트 기준 응답시간 (K6_PROMETHEUS_RW_TREND_STATS=p(95),p(99))",
+      "description": "k6 클라이언트 기준 응답시간. 시나리오(warmup/measure)·상태별 시리즈 중 최댓값 (K6_PROMETHEUS_RW_TREND_STATS)",
       "options": {
         "legend": {
           "displayMode": "list",
@@ -233,10 +233,10 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "avg(k6_http_req_failed_rate{testid=~\"$testid\"})",
+          "expr": "(sum by (testid) (rate(k6_http_reqs_total{testid=~\"$testid\", expected_response=\"false\"}[1m])) or 0 * sum by (testid) (rate(k6_http_reqs_total{testid=~\"$testid\"}[1m]))) / sum by (testid) (rate(k6_http_reqs_total{testid=~\"$testid\"}[1m]))",
           "instant": false,
           "range": true,
-          "legendFormat": "failed"
+          "legendFormat": "{{testid}}"
         }
       ],
       "fieldConfig": {
@@ -253,6 +253,7 @@
         },
         "overrides": []
       },
+      "description": "실패 요청 수 / 전체 요청 수 (expected_response=false). 실패가 없으면 빈 선이 아니라 0",
       "options": {
         "legend": {
           "displayMode": "list",
@@ -285,10 +286,10 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max(k6_vus{testid=~\"$testid\"})",
+          "expr": "max by (testid) (k6_vus{testid=~\"$testid\"})",
           "instant": false,
           "range": true,
-          "legendFormat": "VU"
+          "legendFormat": "{{testid}}"
         }
       ],
       "fieldConfig": {
@@ -336,10 +337,10 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max by (endpoint) (k6_http_req_duration_p95{testid=~\"$testid\"})",
+          "expr": "max by (testid, endpoint) (k6_http_req_duration_p95{testid=~\"$testid\"})",
           "instant": false,
           "range": true,
-          "legendFormat": "{{endpoint}}"
+          "legendFormat": "{{testid}} {{endpoint}}"
         }
       ],
       "fieldConfig": {
