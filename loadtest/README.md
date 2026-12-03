@@ -43,6 +43,34 @@ docker compose --env-file .env.dev --profile app up -d --no-deps place   # 기�
 ```
 요청 스레드 확인: place 로그는 `thread_name`을 뺀다. 확인할 때만 compose 오버라이드로 `LOGGING_STRUCTURED_JSON_EXCLUDE=@timestamp,@version,level_value,tags`를 주고 띄우면 `request completed` 줄의 `thread_name`이 끔 `http-nio-8080-exec-N`, 켬 `tomcat-handler-N`(가상 스레드)으로 나온다. 측정은 오버라이드 없이 한다.
 
+## README 수치표의 다른 행
+루트 README "수치" 절의 데이터 규모·정확도·공간 검색 행을 만드는 명령 ([spec/features/docs-portfolio-metrics.md](../spec/features/docs-portfolio-metrics.md)).
+
+### 데이터 규모
+```bash
+docker compose --env-file .env.dev exec -T postgres psql -U postgres -d place -Atc \
+  "SELECT source, count(*) FILTER (WHERE is_active) AS active, count(*) AS total FROM restaurant GROUP BY source"
+docker compose --env-file .env.dev exec -T postgres psql -U postgres -d rc -Atc \
+  "SELECT count(*) AS events, count(DISTINCT user_id) AS users,
+          count(*) FILTER (WHERE user_id >= 1000000) AS sim_events,
+          count(DISTINCT user_id) FILTER (WHERE user_id >= 1000000) AS sim_users
+   FROM interaction"
+```
+- `source`가 `synthetic`이면 합성 음식점(`data/seed_restaurants`), `semas`면 실데이터. 합성 유저 id는 1,000,000부터이고 그 아래는 가입 유저(리뷰 이벤트)다
+
+### 추천 정확도
+3일차 평가가 `rc.model_run.metrics`에 남긴 값을 다시 계산하지 않고 `format_report`로 옮긴다. 결과와 명령: [results/model-run-2-report.md](results/model-run-2-report.md)
+
+### 공간 검색 인덱스 전/후
+```bash
+sh loadtest/bbox_index.sh          # 6행 표 (화면 3종 × 인덱스 사용/미사용)
+sh loadtest/bbox_index_test.sh     # 인수 조건 검사 (줌 15·13 사용 행에 idx_restaurant_geom, 미사용 행에 없음, 실행 후 인덱스 그대로)
+```
+- 쿼리는 place `PlacePersistenceAdapter.findActiveInBbox`와 같은 SQL(카테고리 없음, `limit 50`), 화면은 서울시청 중심
+- 미사용은 같은 세션에서 `SET enable_indexscan = off; SET enable_bitmapscan = off;`만 한다. 인덱스를 지우지 않는다
+- 조합마다 워밍업 1회 후 `EXPLAIN (ANALYZE, BUFFERS)` 5회의 `Execution Time` 중앙값. 다른 측정(k6)이 돌지 않을 때 실행한다
+- 서울 전체 화면은 bbox가 거의 모든 행을 덮어 기본 설정에서도 플래너가 Seq Scan을 고른다 (줌아웃할수록 인덱스 이점이 사라짐)
+
 ## 순수 함수 테스트
 ```bash
 node loadtest/lib/screens_test.js     # 화면 bbox, 타일 번호, hot 타일 분포
