@@ -84,7 +84,12 @@ class RecommendHttpAdapter(properties: RecommendClientProperties) : RankingPort 
     }
 
     private fun warn(reason: String, requestId: String?, e: Exception?) {
-        log.warn("recommend rank failed, falling back to popularity: reason={} requestId={} cause={}", reason, requestId, e?.message)
+        // requestId 는 요청 스레드의 MDC 로 실린다 (popularity 로 폴백)
+        log.atWarn()
+            .setMessage("recommend rank failed")
+            .addKeyValue("reason", reason)
+            .addKeyValue("cause", e?.message)
+            .log()
     }
 
     private data class RankRequest(val candidateIds: List<Long>)

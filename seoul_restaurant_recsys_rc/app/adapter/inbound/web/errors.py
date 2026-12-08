@@ -50,7 +50,8 @@ def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(RecommendUnavailableError)
     async def unavailable_handler(request: Request, error: RecommendUnavailableError):
         logger.warning(
-            "vector store unavailable requestId=%s: %s", request_id_of(request), error
+            "vector store unavailable",
+            extra={"requestId": request_id_of(request), "reason": str(error)},
         )
         return error_response(
             request,
@@ -69,8 +70,10 @@ def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(Exception)
     async def unexpected_handler(request: Request, error: Exception):
         # 원인은 로그에만 남기고 응답에는 내부 정보를 싣지 않는다
-        logger.exception(
-            "unexpected error requestId=%s", request_id_of(request), exc_info=error
+        logger.error(
+            "unexpected error",
+            exc_info=error,
+            extra={"requestId": request_id_of(request)},
         )
         return error_response(
             request, 500, "RECOMMEND_INTERNAL_ERROR", "서버 내부 오류가 발생했습니다."

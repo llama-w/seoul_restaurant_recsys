@@ -1,9 +1,14 @@
 import asyncio
 import json
+import logging
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+
+import pytest
 
 from app.adapter.inbound.messaging.consumer import Message, ReviewEventConsumer
 from app.application.port_in.apply_review_event import ApplyResult
+from app.core.logging import JsonFormatter
 
 SCHEMA = (
     Path(__file__).resolve().parents[3]
@@ -35,11 +40,11 @@ class FakeSource:
 
 
 class FakeUseCase:
-    def __init__(self, calls, failures=()):
+    def __init__(self, calls, failures=(), results=()):
         self.calls = calls
-        self.failures = list(
-            failures
-        )  # apply 호출마다 순서대로 던질 예외 (None 이면 성공)
+        # apply 호출마다 순서대로 던질 예외 (None 이면 성공)
+        self.failures = list(failures)
+        self.results = list(results)
 
     def apply(self, event):
         self.calls.append(("apply", event.user_id))
@@ -47,10 +52,10 @@ class FakeUseCase:
             failure = self.failures.pop(0)
             if failure is not None:
                 raise failure
-        return ApplyResult(True, [7], 1)
+        return self.results.pop(0) if self.results else ApplyResult(True, [7], 1)
 
 
-def run(messages, failures=(), stop_after_sleeps=None):
+def run(messages, failures=(), stop_after_sleeps=None, results=()):
     calls: list[tuple] = []
     sleeps: list[float] = []
 
@@ -65,7 +70,7 @@ def run(messages, failures=(), stop_after_sleeps=None):
 
     consumer = ReviewEventConsumer(
         FakeSource(messages, calls),
-        FakeUseCase(calls, failures),
+        FakeUseCase(calls, failures, results),
         is_transient=lambda e: isinstance(e, TransientError),
         sleep=fake_sleep,
         run_sync=direct,
@@ -132,3 +137,109 @@ def test_stop_during_infrastructure_retry_exits_without_commit():
 
     assert calls == [("apply", 42), ("apply", 42)]
     assert sleeps == [1, 2]
+
+
+@pytest.fixture
+def worker_logs(caplog):
+    caplog.set_level(logging.DEBUG)
+    caplog.handler.setFormatter(JsonFormatter("recommend-worker"))
+
+    def lines(message=None) -> list[dict]:
+        out = [json.loads(line) for line in caplog.text.splitlines() if line]
+        return [x for x in out if message is None or x["message"] == message]
+
+    return lines
+
+
+def event_message(offset, request_id=..., occurred_at=None):
+    body = {**EXAMPLE, "eventId": f"00000000-0000-4000-8000-{offset:012d}"}
+    if occurred_at is not None:
+        body["occurredAt"] = occurred_at
+    if request_id is ...:
+        pass
+    elif request_id is None:
+        body.pop("requestId", None)
+    else:
+        body["requestId"] = request_id
+    return Message(0, offset, json.dumps(body).encode())
+
+
+def test_applied_log_has_fixed_message_and_fields(worker_logs):
+    occurred = (datetime.now(UTC) - timedelta(seconds=2)).isoformat()
+    run([event_message(0, "r-3", occurred)])
+
+    [line] = worker_logs("review event applied")
+    assert line["level"] == "INFO"
+    assert line["service"] == "recommend-worker"
+    assert line["requestId"] == "r-3"
+    assert line["eventId"] == "00000000-0000-4000-8000-000000000000"
+    assert line["userId"] == 42
+    assert line["inserted"] is True
+    assert line["pairs"] == 1
+    assert isinstance(line["durationMs"], float)
+    assert line["lagMs"] >= 2000
+
+
+def test_request_id_does_not_leak_to_next_event(worker_logs):
+    run([event_message(0, "r-3"), event_message(1, None)])
+
+    first, second = worker_logs("review event applied")
+    assert first["requestId"] == "r-3"
+    assert "requestId" not in second
+
+
+def test_poison_message_logs_skipped_with_reason_partition_offset(worker_logs):
+    run([Message(2, 41, b"not json")])
+
+    [line] = worker_logs("review event skipped")
+    assert line["level"] == "WARN"
+    assert line["reason"] == "poison"
+    assert line["partition"] == 2
+    assert line["offset"] == 41
+    assert "eventId" not in line
+
+
+def test_unexpected_errors_log_skipped_reason_error_with_stack(worker_logs):
+    run([event_message(0, "r-9")], failures=[ValueError("bug")] * 3)
+
+    [line] = worker_logs("review event skipped")
+    assert line["reason"] == "error"
+    assert line["eventId"] == "00000000-0000-4000-8000-000000000000"
+    assert line["requestId"] == "r-9"
+    assert "ValueError: bug" in line["error"]
+
+
+def test_no_model_logs_skipped_reason_no_model(worker_logs):
+    run([event_message(0, "r-4")], results=[ApplyResult(True, [], 0, model=False)])
+
+    [line] = worker_logs("review event skipped")
+    assert line["reason"] == "no-model"
+    assert line["requestId"] == "r-4"
+    assert line["inserted"] is True
+    assert worker_logs("review event applied") == []
+
+
+def _all_values_scalar(line: dict) -> bool:
+    return all(isinstance(v, str | int | float | bool) for v in line.values())
+
+
+def test_worker_log_values_are_scalars_and_run_id_is_last_run(worker_logs):
+    run(
+        [event_message(0, "r-5"), Message(0, 1, b"not json"), event_message(2, "r-6")],
+        results=[ApplyResult(True, [7, 8], 1), ApplyResult(True, [], 0, model=False)],
+    )
+
+    lines = worker_logs()
+    assert lines
+    assert all(_all_values_scalar(x) for x in lines), lines
+    [applied] = worker_logs("review event applied")
+    assert applied["runId"] == 8  # 처리 도중 전환됐으면 마지막(지금 서빙 중인) run
+    assert "runs" not in applied
+
+
+def test_applied_without_written_run_has_no_run_id(worker_logs):
+    run([event_message(0, "r-7")], results=[ApplyResult(True, [], 0)])
+
+    [applied] = worker_logs("review event applied")
+    assert "runId" not in applied
+    assert applied["pairs"] == 0

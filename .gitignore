@@ -9,3 +9,6 @@ data/raw/
 
 __pycache__/
 *.pyc
+
+# 부하 테스트 토큰 (실행마다 새로 발급)
+loadtest/.tokens.json

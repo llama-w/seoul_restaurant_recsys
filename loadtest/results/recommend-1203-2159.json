@@ -1,0 +1,31 @@
+{
+  "testid": "recommend-1203-2159",
+  "scenario": "recommend",
+  "conditions": {
+    "vus": 30,
+    "measureSeconds": 120,
+    "gitSha": "f052baf",
+    "kongWorkers": 2,
+    "restaurants": 11371,
+    "modelRunId": 6,
+    "dockerCpus": 15,
+    "dockerMemGiB": 11.7,
+    "placeVirtualThreads": false,
+    "hikariMaxPool": 10,
+    "sameVmAsServices": true
+  },
+  "measure": {
+    "reqs": 59301,
+    "rps": 494.18,
+    "p50": 57.78,
+    "p95": 97.97,
+    "p99": 120.81,
+    "max": 195.71,
+    "failedRate": 0
+  },
+  "checksRate": 1,
+  "strategy": {
+    "als": 59301,
+    "popularity": 0
+  }
+}

@@ -120,12 +120,15 @@ seoul_restaurant_recsys/
 ├── contracts/                         # OpenAPI, 이벤트 스키마
 ├── gateway/                           # Kong 선언형 설정
 ├── infra/
-│   └── postgres/init.sql              # 서비스별 DB 생성(auth, place, rc), PostGIS 확장
+│   ├── postgres/init.sql              # 서비스별 DB 생성(auth, place, rc), PostGIS 확장
+│   ├── e2e/                           # 서비스 횡단 종단 스크립트 (6일차)
+│   └── observability/                 # Alloy, Loki, Prometheus, Grafana (7일차, `obs` profile)
+├── web/                               # 지도 페이지 (7일차, Kong `/map` 뒤 nginx)
 ├── seoul_restaurant_recsys_auth/      # auth: FastAPI (app/)
 ├── seoul_restaurant_recsys_place/     # place: Kotlin + Spring Boot (Gradle)
 ├── seoul_restaurant_recsys_rc/        # recommend: FastAPI (app/, api·worker·batch)
 ├── data/                              # 음식점 적재, 합성 데이터 생성기
-├── loadtest/                          # k6
+├── loadtest/                          # k6 (7일차, `loadtest` profile, 결과 요약 `results/`)
 ├── docker-compose.yml             # PostgreSQL(PostGIS), Redis, (profile) Kafka
 ├── .env.dev                           # 로컬 개발용 환경변수 (git 제외)
 └── README.md
@@ -215,7 +218,7 @@ seoul_restaurant_recsys/
 | ✅ ~~4~~ | ~~recommend API(FastAPI), place 연동, 콜드 스타트, 폴백~~ | ~~화면 기준 개인화 추천 동작~~ |
 | ✅ ~~5~~ | ~~gateway(Kong, auth의 JWT 검증 연동)~~ | ~~로그인 후 토큰으로 추천 호출~~ |
 | ✅ ~~6~~ | ~~Kafka 이벤트 → recommend-worker에서 유저 벡터 갱신, 타일 캐시~~ | ~~리뷰 등록 후 추천 결과가 바뀜~~ |
-| 7 | 부하 테스트(k6), 관측(Grafana 대시보드 하나에 Loki 로그 수집 + Prometheus 지표), 간단한 지도 페이지, README와 수치 정리 | 처리량/응답시간 수치 확보, `requestId`로 서비스 간 로그 검색, k6 부하 중 p95/처리량/에러율/캐시 적중률을 대시보드에서 확인 |
+| ✅ ~~7~~ | ~~부하 테스트(k6), 관측(Grafana 대시보드 하나에 Loki 로그 수집 + Prometheus 지표), README와 수치 정리~~ (지도 페이지 `web-map-page`와 선택 T6는 8일차로 이월, 2026-12-08) | ~~처리량/응답시간 수치 확보, `requestId`로 서비스 간 로그 검색, k6 부하 중 p95/처리량/에러율/캐시 적중률을 대시보드에서 확인~~ |
 
 ### 우선순위
 

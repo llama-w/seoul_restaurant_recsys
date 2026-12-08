@@ -12,6 +12,7 @@ import logging
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any, Protocol
 
 from app.adapter.inbound.messaging.messages import (
@@ -19,6 +20,8 @@ from app.adapter.inbound.messaging.messages import (
     parse_review_created,
 )
 from app.application.port_in.apply_review_event import ApplyReviewEventUseCase
+from app.core.logging import REQUEST_ID
+from app.domain.review_event import ReviewCreated
 
 log = logging.getLogger(__name__)
 
@@ -74,16 +77,32 @@ class ReviewEventConsumer:
         try:
             event = parse_review_created(message.value)
         except InvalidMessageError as e:
-            log.error(
-                "invalid review event skipped: partition=%s offset=%s error=%s raw=%r",
-                message.partition,
-                message.offset,
-                str(e).splitlines()[0],
-                (message.value or b"")[:200],
+            log.warning(
+                "review event skipped",
+                extra={
+                    "reason": "poison",
+                    "partition": message.partition,
+                    "offset": message.offset,
+                    "detail": str(e).splitlines()[0],
+                    "raw": (message.value or b"")[:200].decode("utf-8", "replace"),
+                },
             )
             await self._source.commit(message)
             return
 
+        # 이 이벤트를 처리하는 동안의 로그(스레드에서 도는 서비스 포함)에 발행 요청의 requestId 를 싣는다
+        token = REQUEST_ID.set(event.request_id)
+        try:
+            await self._handle_event(message, event)
+        finally:
+            REQUEST_ID.reset(token)
+
+    async def _handle_event(self, message: Message, event: ReviewCreated) -> None:
+        ids = {
+            "eventId": str(event.event_id),
+            "partition": message.partition,
+            "offset": message.offset,
+        }
         backoff = 1.0
         unexpected = 0
         while True:
@@ -94,45 +113,55 @@ class ReviewEventConsumer:
             except Exception as e:
                 if self._is_transient(e):
                     if self._should_stop():
-                        log.warning(
-                            "stopping during retry; not committed: eventId=%s",
-                            event.event_id,
-                        )
+                        log.warning("stopping during retry; not committed", extra=ids)
                         return
                     log.warning(
-                        "review event retry after %.0fs (infrastructure): eventId=%s error=%s",
-                        backoff,
-                        event.event_id,
-                        e,
+                        "review event retry",
+                        extra={**ids, "backoffSeconds": backoff, "reason": str(e)},
                     )
                     await self._sleep(backoff)
                     backoff = min(backoff * 2, MAX_BACKOFF_SECONDS)
                     if self._should_stop():
-                        log.warning(
-                            "stopping during retry; not committed: eventId=%s",
-                            event.event_id,
-                        )
+                        log.warning("stopping during retry; not committed", extra=ids)
                         return
                     continue
                 unexpected += 1
                 if unexpected >= MAX_UNEXPECTED_ATTEMPTS:
-                    log.exception(
-                        "review event skipped after %d attempts: partition=%s offset=%s eventId=%s",
-                        unexpected,
-                        message.partition,
-                        message.offset,
-                        event.event_id,
+                    log.warning(
+                        "review event skipped",
+                        exc_info=e,
+                        extra={**ids, "reason": "error", "attempts": unexpected},
                     )
                     await self._source.commit(message)
                     return
         await self._source.commit(message)
-        log.info(
-            "review event applied: eventId=%s requestId=%s userId=%s runs=%s pairs=%d inserted=%s ms=%.1f",
-            event.event_id,
-            event.request_id,
-            event.user_id,
-            result.runs,
-            result.pairs,
-            result.inserted,
-            (time.monotonic() - started) * 1000,
-        )
+        fields = {
+            "eventId": str(event.event_id),
+            "userId": event.user_id,
+            "inserted": result.inserted,
+        }
+        if not result.model:
+            # 학습 전이거나 서빙 모델의 파라미터가 없다: 저장만 했고 다음 학습이 이 행을 포함한다
+            log.warning(
+                "review event skipped",
+                extra={
+                    **fields,
+                    "reason": "no-model",
+                    "partition": message.partition,
+                    "offset": message.offset,
+                },
+            )
+            return
+        applied = {
+            **fields,
+            "pairs": result.pairs,
+            "durationMs": round((time.monotonic() - started) * 1000, 1),
+            "lagMs": round(
+                (datetime.now(UTC) - event.occurred_at).total_seconds() * 1000, 1
+            ),
+        }
+        if result.runs:
+            # 로그 값은 스칼라만 (배열 금지). 처리 도중 학습이 전환돼 run 두 개에 썼다면
+            # 마지막 것이 지금 서빙 중인 run 이다
+            applied["runId"] = result.runs[-1]
+        log.info("review event applied", extra=applied)

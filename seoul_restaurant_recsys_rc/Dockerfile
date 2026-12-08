@@ -15,8 +15,9 @@ WORKDIR /app
 COPY --from=build /app/.venv /app/.venv
 COPY app ./app
 COPY migrations ./migrations
-COPY alembic.ini ./
+COPY alembic.ini logging.json ./
 ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1
 USER app
 EXPOSE 8000
-CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+# 로그: uvicorn 텍스트 access log 를 끄고(미들웨어가 요청 완료 로그) uvicorn 로거까지 JSON 으로
+CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --no-access-log --log-config logging.json"]
