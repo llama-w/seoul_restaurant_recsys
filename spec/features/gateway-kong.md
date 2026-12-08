@@ -36,6 +36,7 @@
 |---|---|---|---|
 | `auth` | `/api/v1/auth` | `http://auth:8000` | 없음 |
 | `places` | `/api/v1/places` | `http://place:8080` | **선택 인증** (아래) |
+| `map` | `/map/`, `~/map$` | `http://web:80` | 없음. 지도 페이지 정적 파일 ([web-map-page](web-map-page.md), 8일차 추가). 접두사 `/map`만 쓰면 `/mapx`도 web으로 가서 정확히 `/map`과 `/map/` 아래만 받는다 |
 | `catch-all` | `/` | 없음 (`request-termination`) | 없음. `404 GATEWAY_NOT_FOUND` 봉투 |
 
 - `/internal/**`, `/health/**`, recommend는 라우트가 없어 `catch-all`의 404가 된다 (내부 API 비노출)
@@ -74,7 +75,7 @@ Kong OSS에는 클레임 → 헤더 기능이 없어 `post-function`(Lua)으로 
 - 업스트림(auth, place)이 만든 응답은 손대지 않고 그대로 전달한다
 
 ### 호출 제한, CORS
-- 둘 다 이번 범위에서 넣지 않는다 (승인 질문 2번). 호출 제한은 7일차 부하 테스트가 gateway를 지날 때 결과를 왜곡하고, CORS는 지도 페이지(7일차)의 출처가 정해질 때 넣는다
+- 둘 다 이번 범위에서 넣지 않는다 (승인 질문 2번). 호출 제한은 7일차 부하 테스트가 gateway를 지날 때 결과를 왜곡하고, CORS는 지도 페이지(7일차)의 출처가 정해질 때 넣는다. → 8일차: 지도 페이지를 `/map` 라우트로 API와 같은 출처에 두어 CORS는 넣지 않는다
 
 ### compose 변경
 | 대상 | 변경 |

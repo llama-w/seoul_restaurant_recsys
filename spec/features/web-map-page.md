@@ -10,7 +10,7 @@
 
 ### 서빙
 - `web` 컨테이너: `nginx` alpine 이미지(태그 고정), `app` profile. 정적 파일 `web/`을 읽기 전용으로 마운트하고 호스트 포트는 열지 않는다
-- gateway에 라우트 `/map` → `http://web:80`(`strip_path: false`)을 추가한다. 페이지는 `http://localhost:9000/map/`에서 열리고 API(`/api/v1/...`)와 **같은 출처**라 CORS가 필요 없다
+- gateway에 라우트 `/map` → `http://web:80`(`strip_path: false`)을 추가한다. 경로는 `["/map/", "~/map$"]` (2026-12-08 구현 중 추가: 접두사 `/map`만 쓰면 `/mapx`도 web으로 가 catch-all 404 봉투 대신 nginx 404가 된다) 페이지는 `http://localhost:9000/map/`에서 열리고 API(`/api/v1/...`)와 **같은 출처**라 CORS가 필요 없다
 - `web`은 앱 서비스가 아니다 (Kong처럼 인프라 컨테이너). "서비스 4개 상한"에 들어가지 않는다
 
 ### 배경 지도 (8일차 변경)
@@ -104,7 +104,9 @@
 - 기획서 §3 아키텍처·§3.2 리포 구조: `web/` 폴더와 `web` 컨테이너 없음 (추가 필요, 팀장). README 아키텍처의 "지도 클라이언트(VWorld 타일)"는 네이버 지도로 고친다 (8일차 변경)
 
 ## 근거가 약한 부분
-- 네이버 지도 스크립트 파라미터 이름(`ncpKeyId`, 예전 `ncpClientId`)과 무료 사용량·상업적 이용 조건: 구현 시 NCP Maps 공식 문서로 확인
+- 네이버 지도 스크립트 파라미터 이름: **`ncpKeyId`로 확인** (2026-12-08, [NAVER Maps API v3 튜토리얼](https://navermaps.github.io/maps.js.en/docs/tutorial-1-Getting-Client-ID.html): NCP 서비스 개편으로 `ncpClientId` → `ncpKeyId`. 실제로 `ncpClientId`로 인증을 부르면 400). 무료 사용량·상업적 이용 조건은 미확인
+- Web 서비스 URL: [NCP Maps 문제 해결](https://guide.ncloud-docs.com/docs/maps-troubleshoot)은 "포트 번호와 URI를 뺀 호스트 도메인만" 등록하라고 한다 (`http://localhost:9000`이 아니라 `http://localhost`일 수 있음)
+- 키 인증이 실패하면(`navermap_authFailure`) 지도를 버리고 키 없을 때처럼 서울시청 기본 화면으로 목록만 보여 준다 (2026-12-08 구현 중 추가: 실패한 지도의 경계가 비어 bbox 400이 났다)
 - 네이버 지도 줌 값이 표준 XYZ 줌과 같은지(타일 계산 `lib.js`에 그대로 넣어도 되는지): 구현 첫 단계에서 서울시청 줌 16 → (55883, 25378) 대조로 확인
 - `localhost:9000`이 Web 서비스 URL로 등록되는지(포트 포함 여부): 사용자가 콘솔에서 등록
 - 줌 15 화면에서 추천 후보 500개 상한에 걸리면 화면 가장자리 음식점이 빠질 수 있다 (추천 스펙의 기존 동작)

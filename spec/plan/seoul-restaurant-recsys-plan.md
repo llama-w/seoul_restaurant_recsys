@@ -31,7 +31,8 @@
 
 ```mermaid
 flowchart LR
-  C[지도 클라이언트] --> GW[gateway: Kong]
+  C[지도 페이지<br/>네이버 지도 JS v3] --> GW[gateway: Kong]
+  GW -->|/map| WEB[web: nginx 정적]
   GW --> AUTH[auth: FastAPI]
   GW --> PLACE[place: Kotlin/Spring]
   PLACE -->|후보 정렬 요청| REC[recommend-api: FastAPI]
@@ -49,6 +50,7 @@ flowchart LR
 | 서비스 | 역할 | 스택 | 분리 이유 |
 |---|---|---|---|
 | gateway | 라우팅, JWT 검증, 호출 제한 | Kong | 인증 검사를 한 곳에서 처리 |
+| web (인프라) | 지도 페이지 정적 서빙 (`/map` 뒤, 네이버 지도 Client ID를 기동 시 `config.js`로 주입). 서비스 4개 상한에 넣지 않는다 | nginx | API와 같은 출처라 CORS 불필요 ([web-map-page](../features/web-map-page.md)) |
 | auth | 가입, 로그인, 토큰 발급/갱신 | Python + FastAPI | 전 서비스 공통 의존 |
 | place | 음식점 조회, 화면 기준 공간 검색, 리뷰 등록 | Kotlin 2.3 + Spring Boot 4.1 (Java 25), PostGIS | 서비스 본체 |
 | recommend | 후보 정렬(api), 이벤트 소비와 벡터 갱신(worker), 학습 배치 | Python + FastAPI | 언어와 부하 특성이 다름 |
@@ -123,7 +125,7 @@ seoul_restaurant_recsys/
 │   ├── postgres/init.sql              # 서비스별 DB 생성(auth, place, rc), PostGIS 확장
 │   ├── e2e/                           # 서비스 횡단 종단 스크립트 (6일차)
 │   └── observability/                 # Alloy, Loki, Prometheus, Grafana (7일차, `obs` profile)
-├── web/                               # 지도 페이지 (7일차, Kong `/map` 뒤 nginx)
+├── web/                               # 지도 페이지 (8일차, Kong `/map` 뒤 nginx, 네이버 지도 JS API v3)
 ├── seoul_restaurant_recsys_auth/      # auth: FastAPI (app/)
 ├── seoul_restaurant_recsys_place/     # place: Kotlin + Spring Boot (Gradle)
 ├── seoul_restaurant_recsys_rc/        # recommend: FastAPI (app/, api·worker·batch)
@@ -143,7 +145,7 @@ seoul_restaurant_recsys/
 ### 음식점 (실데이터)
 
 - **확정**: 소상공인 상가(상권)정보 CSV(공공데이터포털)의 서울 음식점 업종. 경도/위도(WGS84)가 포함되어 좌표 변환이 필요 없음
-- VWorld는 배경지도 타일에만 사용 (음식점 데이터 소스로는 쓰지 않음)
+- 배경 지도는 네이버 지도 JS API v3 (8일차 변경, 원안 VWorld 타일). 음식점 데이터 소스로는 쓰지 않음
 - 적재: raw 적재 → SQL로 `restaurant`에 변환(upsert). 테이블 설계는 [db-design.md](db-design.md) 참고
 - 대안: 서울시 음식점 인허가 데이터 (폐업 필터링, TM 좌표 변환 필요)
 - 저장: `geometry(Point, 4326)` + GiST 인덱스, 거리 계산은 미터 단위 좌표계로 변환
