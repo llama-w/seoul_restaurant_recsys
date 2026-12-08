@@ -226,7 +226,7 @@ function drawDots(items) {
         map,
         zIndex: 1,
         clickable: false,
-        icon: { content: '<div class="dot"></div>', anchor: new naver.maps.Point(3, 3) },
+        icon: { content: '<div class="dot"></div>', anchor: new naver.maps.Point(4, 4) },
       }),
   );
 }
