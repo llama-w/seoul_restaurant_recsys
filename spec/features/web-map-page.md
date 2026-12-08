@@ -67,7 +67,7 @@
 - [ ] Given 전체 기동 When `GET :9000/map/` Then `200`, `text/html`, 본문에 `config.js`와 `app.js`
 - [ ] Given `NAVER_MAP_CLIENT_ID=test-key` When `GET :9000/map/config.js` Then 본문에 `test-key`
 - [ ] Given 키 없음 When `GET :9000/map/config.js` Then `naverClientId: ""`
-- [ ] Given `git grep -n NAVER_MAP_CLIENT_ID` Then `.env.example`(빈 값)·`docker-compose.yml`·`web/`·문서에만 있고 값이 들어간 곳이 없다
+- [ ] Given `git grep -n NAVER_MAP_CLIENT_ID` Then `.env.example`(빈 값)·`docker-compose.yml`·`web/`·테스트 스크립트(`gateway/smoke.sh`, 값 없음)·문서에만 있고 값이 들어간 곳이 없다
 - [ ] Given `.env.example` Then `NAVER_MAP_CLIENT_ID=`와 `NAVER_MAP_CLIENT_SECRET=`가 둘 다 빈 값으로 있다
 - [ ] Given `NAVER_MAP_CLIENT_SECRET=test-secret`로 기동 When `docker compose config`의 `web` 환경변수와 `GET :9000/map/config.js` Then 어디에도 `test-secret`이 없다 (`docker-compose.yml`에 `NAVER_MAP_CLIENT_SECRET` 참조 없음)
 - [ ] Given `GET :9000/map/app.js` Then 네이버 지도 스크립트 URL은 있으나 `oapi.map.naver.com`을 Kong·nginx 라우트로 받는 설정이 없다 (프록시 없음)
@@ -102,6 +102,9 @@
 ### 기존 문서와 어긋남
 - `gateway-kong.md`: 라우트 `/map` → `web` 추가. "CORS는 지도 페이지 출처가 정해질 때" → 같은 출처로 정해져 CORS를 넣지 않는다
 - 기획서 §3 아키텍처·§3.2 리포 구조: `web/` 폴더와 `web` 컨테이너 없음 (추가 필요, 팀장). README 아키텍처의 "지도 클라이언트(VWorld 타일)"는 네이버 지도로 고친다 (8일차 변경)
+
+## 남은 수동 확인 (D8-T1 판정, 2026-12-08)
+- 개발 환경에서 네이버 인증이 401이라 지도 화면 항목(마커 20개·강조, 네이버 줌 == XYZ 줌 대조, 대시보드 `요청 id`, 캡처 `docs/img/map-*.png`)은 사용자가 NCP 콘솔 설정을 고친 뒤 확인한다. 목록 모드·API 수준은 QA 재실행으로 통과
 
 ## 근거가 약한 부분
 - 네이버 지도 스크립트 파라미터 이름: **`ncpKeyId`로 확인** (2026-12-08, [NAVER Maps API v3 튜토리얼](https://navermaps.github.io/maps.js.en/docs/tutorial-1-Getting-Client-ID.html): NCP 서비스 개편으로 `ncpClientId` → `ncpKeyId`. 실제로 `ncpClientId`로 인증을 부르면 400). 무료 사용량·상업적 이용 조건은 미확인
