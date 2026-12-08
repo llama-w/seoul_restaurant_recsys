@@ -1,6 +1,6 @@
 // 지도 페이지 (spec/features/web-map-page.md): 네이버 지도 + 로그인 + 추천·타일 호출 + 그리기.
 // 계산은 lib.js 순수 함수에 두고 여기서는 DOM·네이버 지도·fetch 만 다룬다.
-import { bboxString, tileRange, parseRecommend, parseTile, classifyError, countCache, boundsAround } from "./lib.js";
+import { bboxString, tileRange, parseRecommend, parseTile, classifyError, countCache, boundsAround, isUsableBounds } from "./lib.js";
 
 const CITY_HALL = { lat: 37.5665, lng: 126.978 };
 const START_ZOOM = 15;
@@ -112,6 +112,8 @@ async function load() {
   controller = new AbortController();
   const { signal } = controller;
   const { bounds, zoom } = currentView();
+  // 지도 크기가 0이면 경계가 비어 있다: 400을 부르지 않고 다음 idle(크기가 잡힌 뒤)을 기다린다
+  if (!isUsableBounds(bounds)) return showError("지도 화면 크기를 아직 알 수 없습니다 (경계가 비어 있음)");
   showError("");
   await Promise.all([loadRecommend(bounds, signal), loadTiles(bounds, zoom, signal)]);
 }

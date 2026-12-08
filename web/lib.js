@@ -11,6 +11,17 @@ export function bboxString({ west, south, east, north }) {
   return [west, south, east, north].map(round6).join(",");
 }
 
+/**
+ * 추천·타일을 부를 수 있는 경계인지: 네 값이 모두 유한한 숫자이고 서<동, 남<북.
+ * 지도 컨테이너 크기가 0이면 네이버 getBounds()가 남==북(또는 서==동)을 돌려 bbox 400이 난다.
+ */
+export function isUsableBounds(bounds) {
+  if (!bounds || typeof bounds !== "object") return false;
+  const { west, south, east, north } = bounds;
+  if (![west, south, east, north].every(Number.isFinite)) return false;
+  return west < east && south < north;
+}
+
 // 웹 메르카토르 (표준 XYZ, 256px 타일). 네이버 지도 v3 기본 지도도 같은 줌·타일 체계다.
 const lngToX = (lng, z) => ((lng + 180) / 360) * 2 ** z;
 const latToY = (lat, z) => {
