@@ -1,6 +1,6 @@
 # 간단한 지도 페이지
-- 서비스: web (정적 파일), gateway / 관련 일차: 7 (D7-T4, 밀리면 8일차)
-- 상태: 승인됨 (2026-11-28)
+- 서비스: web (정적 파일), gateway / 관련 일차: 8 (D7-T4에서 이월)
+- 상태: 승인됨 (2026-11-28), 8일차 변경 승인됨 (2026-12-08): 배경 지도를 VWorld+Leaflet에서 네이버 지도 JS API v3로 바꾼다 (아래 "8일차 변경")
 - 승인 질문: [infra-observability](infra-observability.md)의 "7일차 승인 질문" 1, 8번
 
 ## 목적
@@ -13,11 +13,13 @@
 - gateway에 라우트 `/map` → `http://web:80`(`strip_path: false`)을 추가한다. 페이지는 `http://localhost:9000/map/`에서 열리고 API(`/api/v1/...`)와 **같은 출처**라 CORS가 필요 없다
 - `web`은 앱 서비스가 아니다 (Kong처럼 인프라 컨테이너). "서비스 4개 상한"에 들어가지 않는다
 
-### 배경 지도
-- 지도 라이브러리: Leaflet 1.9.4 (unpkg, 버전 고정). 기본 좌표계가 XYZ 웹 메르카토르라 타일 API(`place-tile-cache.md`)와 번호가 같다
-- VWorld 배경 타일: `https://api.vworld.kr/req/wmts/1.0.0/{key}/Base/{z}/{y}/{x}.png`
-- 키는 `.env.dev`의 `VWORLD_API_KEY`를 compose가 `web`에 넘기고, 컨테이너 시작 스크립트(`/docker-entrypoint.d/`)가 `window.TASTILE_CONFIG = { vworldKey: "..." }`를 담은 `config.js`를 컨테이너 안에 만든다. 저장소에는 키도 `config.js`도 없다 (`.env.example`에 빈 `VWORLD_API_KEY=`만 추가)
-- 키가 비어 있으면 OpenStreetMap 타일(`https://tile.openstreetmap.org/{z}/{x}/{y}.png`, 저작자 표시)로 대신하고 화면 위에 "VWorld 키 없음" 표시
+### 배경 지도 (8일차 변경)
+- 지도 라이브러리: **네이버 지도 JS API v3** (네이버 클라우드 플랫폼 Maps, Dynamic Map). 스크립트 `https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=<Client ID>`를 `config.js`가 읽은 값으로 동적으로 붙인다. 기본 좌표계가 웹 메르카토르라 화면 경계 → 타일 번호 계산(`lib.js`)은 그대로 쓴다
+- **프록시하지 않는다**: Dynamic Map은 Client ID만 쓰고, Client ID는 브라우저에 노출되는 값이다. 보호는 NCP 콘솔의 **Web 서비스 URL 등록**(`http://localhost:9000`)으로 한다. 지도 스크립트·타일을 Kong이나 nginx로 대신 받는 것은 하지 않는다 (약관·리퍼러 검사)
+- Client Secret이 필요한 API(Geocoding, Static Map, Directions)는 이번 범위에 없다. 나중에 쓰면 Secret은 서버(place 또는 별도 어댑터)에만 두고 서버가 대신 호출한다
+- 키 주입: 사용자가 `.env.example`을 `.env.dev`로 복사해 `NAVER_MAP_CLIENT_ID=`에 값을 넣는다 → `docker-compose.yml`은 `NAVER_MAP_CLIENT_ID: ${NAVER_MAP_CLIENT_ID:-}`로 `web`에 넘긴다 → 컨테이너 시작 스크립트(`/docker-entrypoint.d/40-config.sh`)가 `window.TASTILE_CONFIG = { naverClientId: "..." }`를 담은 `config.js`를 컨테이너 안에 만든다. 저장소에는 키도 `config.js`도 없다 (`.env.example`에는 빈 `NAVER_MAP_CLIENT_ID=`, `NAVER_MAP_CLIENT_SECRET=` 두 줄. 사용자가 `.env.dev`에 직접 채운다)
+- `NAVER_MAP_CLIENT_SECRET`은 자리만 둔다: 이번에는 어떤 컨테이너에도 넘기지 않는다. 특히 `web` 컨테이너 환경변수와 `config.js`에는 절대 들어가지 않는다. 나중에 Secret이 필요한 API를 쓸 때 서버 컨테이너에만 넘긴다
+- 키가 비어 있으면 지도 스크립트를 부르지 않고 "네이버 지도 키 없음 (.env.dev의 NAVER_MAP_CLIENT_ID)" 안내를 보여 준다. 추천 목록(옆 패널)은 키 없이도 서울시청 기본 화면 bbox로 동작한다 (테스터·CI용)
 - 시작 위치: 서울시청 (37.5665, 126.9780), 줌 15
 
 ### 로그인
@@ -27,7 +29,7 @@
 - API가 `401`(`GATEWAY_INVALID_TOKEN`)이면 토큰을 지우고 "다시 로그인" 표시. 가입 화면은 만들지 않는다
 
 ### 추천 표시
-- 지도 이동·확대가 끝나면(`moveend`, 300ms 디바운스) `GET /api/v1/places/recommend?bbox=<화면>&limit=20`, 토큰이 있으면 `Authorization: Bearer`
+- 지도 이동·확대가 끝나면(네이버 `idle` 이벤트, 300ms 디바운스) `GET /api/v1/places/recommend?bbox=<화면>&limit=20`, 토큰이 있으면 `Authorization: Bearer`
 - 결과: 순위 번호가 붙은 마커 20개 + 옆 목록(순위, 이름, 업종, 평점·리뷰 수). 마커와 목록 항목을 누르면 서로 강조
 - 상태 줄: `strategy`(`als`/`popularity`), 응답 시간, 응답 헤더 `X-Request-Id` (대시보드 `요청 id`에 붙여 넣어 로그를 볼 수 있게. 복사 버튼)
 - 이전 요청이 끝나기 전에 다시 움직이면 이전 요청을 취소(`AbortController`)하고 마지막 결과만 그린다
@@ -41,8 +43,8 @@
 ### 파일
 | 파일 | 내용 |
 |---|---|
-| `web/index.html` | 레이아웃, Leaflet 로드, `config.js`·`app.js` 로드 |
-| `web/app.js` | 지도·로그인·호출·그리기 (DOM 의존) |
+| `web/index.html` | 레이아웃, `config.js`·`app.js` 로드 (네이버 지도 스크립트는 `app.js`가 키가 있을 때만 붙임) |
+| `web/app.js` | 지도(`naver.maps.Map`, `Marker`, `idle` 이벤트)·로그인·호출·그리기 (DOM 의존) |
 | `web/lib.js` | 순수 함수: bbox 문자열, 화면 → 타일 범위, 응답 파싱, 오류 분류 (ES 모듈) |
 | `web/lib.test.mjs` | `node --test` 단위 테스트 |
 | `web/style.css` | 최소 스타일 |
@@ -52,7 +54,7 @@
 ## 인수 조건
 
 ### 순수 함수 (`docker run --rm -v ./web:/w node:22-alpine node --test /w/lib.test.mjs`)
-- [ ] Given Leaflet 경계 (서→동 126.97~126.99, 남→북 37.56~37.57) When bbox 문자열 Then `126.97,37.56,126.99,37.57` (`minLng,minLat,maxLng,maxLat`, 소수 6자리)
+- [ ] Given 지도 경계 (서→동 126.97~126.99, 남→북 37.56~37.57) When bbox 문자열 Then `126.97,37.56,126.99,37.57` (`minLng,minLat,maxLng,maxLat`, 소수 6자리)
 - [ ] Given 서울시청 한 점과 줌 16 When 타일 범위 Then (55883, 25378)을 포함
 - [ ] Given 줌 12 When 타일 범위 Then 빈 목록 (호출 없음)
 - [ ] Given 줌 13에서 13타일을 덮는 화면 Then "too-many" 결과 (호출 없음)
@@ -62,9 +64,13 @@
 - [ ] Given 502 Kong 기본 형식(`{"message": ...}`) When 오류 분류 Then `upstream` (래퍼가 아니어도 깨지지 않음)
 
 ### 서빙 (Docker, `gateway/smoke.sh`에 추가)
-- [ ] Given 전체 기동 When `GET :9000/map/` Then `200`, `text/html`, 본문에 `leaflet@1.9.4`
-- [ ] Given `VWORLD_API_KEY=test-key` When `GET :9000/map/config.js` Then 본문에 `test-key`
-- [ ] Given 키 없음 When `GET :9000/map/config.js` Then `vworldKey: ""`
+- [ ] Given 전체 기동 When `GET :9000/map/` Then `200`, `text/html`, 본문에 `config.js`와 `app.js`
+- [ ] Given `NAVER_MAP_CLIENT_ID=test-key` When `GET :9000/map/config.js` Then 본문에 `test-key`
+- [ ] Given 키 없음 When `GET :9000/map/config.js` Then `naverClientId: ""`
+- [ ] Given `git grep -n NAVER_MAP_CLIENT_ID` Then `.env.example`(빈 값)·`docker-compose.yml`·`web/`·문서에만 있고 값이 들어간 곳이 없다
+- [ ] Given `.env.example` Then `NAVER_MAP_CLIENT_ID=`와 `NAVER_MAP_CLIENT_SECRET=`가 둘 다 빈 값으로 있다
+- [ ] Given `NAVER_MAP_CLIENT_SECRET=test-secret`로 기동 When `docker compose config`의 `web` 환경변수와 `GET :9000/map/config.js` Then 어디에도 `test-secret`이 없다 (`docker-compose.yml`에 `NAVER_MAP_CLIENT_SECRET` 참조 없음)
+- [ ] Given `GET :9000/map/app.js` Then 네이버 지도 스크립트 URL은 있으나 `oapi.map.naver.com`을 Kong·nginx 라우트로 받는 설정이 없다 (프록시 없음)
 - [ ] Given `GET :9000/map/../api` 같은 경로 조작 Then 정적 파일 밖을 읽지 않는다 (nginx 기본 정규화, `404` 또는 API 라우팅)
 - [ ] Given `GET :9000/` Then 여전히 `404 GATEWAY_NOT_FOUND` (catch-all 유지)
 - [ ] Given `git ls-files web` Then `config.js`가 없다
@@ -86,18 +92,19 @@
 | 결정 | 이유 | 버린 대안 |
 |---|---|---|
 | `web` nginx를 Kong `/map` 뒤에 둠 | 같은 출처라 CORS가 필요 없고, 클라이언트 단일 진입점(:9000)이 유지된다 | 호스트에서 `python -m http.server` + Kong CORS 플러그인: 출처 두 개, CORS 설정 추가. place의 Spring 정적 리소스: 프론트가 place 배포에 묶인다. Kong이 직접 정적 파일 서빙: OSS 선언형 설정으로는 어색함 |
-| VWorld 키는 기동 시 `config.js`로 주입 | 비밀값 커밋 금지 규칙. gateway 공개키 렌더(`render.sh`)와 같은 방식 | 페이지에서 키 입력 + localStorage: 시연마다 입력. 키 커밋: 규칙 위반 (VWorld 키는 브라우저에 노출되는 클라이언트 키지만 저장소에는 넣지 않는다) |
-| 키 없으면 OSM 배경 | 키 없는 환경(테스터, CI)에서도 페이지가 동작 | 배경 없이 마커만: 위치 파악이 어려움 |
-| Leaflet | XYZ 기본, 가볍고 CDN 한 줄 | OpenLayers: 기능 대비 무거움. VWorld 자체 JS API: 키 도메인 검사·전역 스크립트 의존 |
+| 네이버 지도 JS API v3 (8일차 변경) | 한국 지도 품질, 거리뷰(파노라마), iOS·Android SDK가 있어 나중 앱과 같은 지도를 쓸 수 있다. 백엔드는 위경도·타일 번호만 쓰므로 지도 제공사와 무관 | VWorld+Leaflet(원안): 거리뷰·모바일 SDK 없음. 카카오맵: 동급, 사용자 선택으로 네이버. Leaflet에 네이버 타일 URL 직접: 공개 API가 아니라 약관 위반 소지 |
+| Client ID는 기동 시 `config.js`로 주입, 프록시 없음 | Client ID는 원래 브라우저에 노출되는 값이고 보호는 서비스 URL 등록으로 한다. 비밀값 커밋 금지 규칙에 맞춰 저장소에는 넣지 않는다. gateway 공개키 렌더(`render.sh`)와 같은 방식 | 지도 스크립트·타일 프록시: 숨길 비밀이 없고 약관·리퍼러 검사와 충돌. 페이지에서 키 입력: 시연마다 입력 |
+| 키 없으면 지도 없이 목록만 | 키 없는 환경(테스터, CI)에서도 추천 호출·목록이 동작 | OSM 배경 대체: 지도 라이브러리가 둘이 되어 코드가 늘어남 |
 | 토큰은 메모리에만 | XSS 시 노출 면을 줄이고, 시연 페이지라 새로고침 로그아웃이 문제 아님 | localStorage: 편하지만 규약상 근거 없이 토큰을 남김 |
 | 로그인 폼 + 토큰 붙여넣기 | 새 유저는 항상 인기순이라 개인화 시연에는 합성 유저 토큰이 필요 | 로그인 폼만: `als`를 못 보여 줌 |
 | 순수 함수를 `lib.js`로 분리해 `node --test` | DOM 없이 단위 테스트 (팀 규칙: 단위 테스트 위주). Node는 컨테이너로 실행해 설치 불필요 | 테스트 없음: 규칙 위반. Playwright: 범위 초과 |
 
 ### 기존 문서와 어긋남
 - `gateway-kong.md`: 라우트 `/map` → `web` 추가. "CORS는 지도 페이지 출처가 정해질 때" → 같은 출처로 정해져 CORS를 넣지 않는다
-- 기획서 §3 아키텍처·§3.2 리포 구조: `web/` 폴더와 `web` 컨테이너 없음 (추가 필요, 팀장). README 아키텍처의 "지도 클라이언트(VWorld 타일)"와는 맞는다
+- 기획서 §3 아키텍처·§3.2 리포 구조: `web/` 폴더와 `web` 컨테이너 없음 (추가 필요, 팀장). README 아키텍처의 "지도 클라이언트(VWorld 타일)"는 네이버 지도로 고친다 (8일차 변경)
 
 ## 근거가 약한 부분
-- VWorld WMTS URL 형식(`{z}/{y}/{x}` 순서)과 키의 서비스 URL 등록(`localhost:9000`)이 필요한지: 구현 시 VWorld 문서로 확인
-- OSM 타일 사용 정책은 개발·시연 수준의 소량 사용만 허용한다. 부하 테스트에 쓰지 않는다
+- 네이버 지도 스크립트 파라미터 이름(`ncpKeyId`, 예전 `ncpClientId`)과 무료 사용량·상업적 이용 조건: 구현 시 NCP Maps 공식 문서로 확인
+- 네이버 지도 줌 값이 표준 XYZ 줌과 같은지(타일 계산 `lib.js`에 그대로 넣어도 되는지): 구현 첫 단계에서 서울시청 줌 16 → (55883, 25378) 대조로 확인
+- `localhost:9000`이 Web 서비스 URL로 등록되는지(포트 포함 여부): 사용자가 콘솔에서 등록
 - 줌 15 화면에서 추천 후보 500개 상한에 걸리면 화면 가장자리 음식점이 빠질 수 있다 (추천 스펙의 기존 동작)
