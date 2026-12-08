@@ -22,7 +22,8 @@
 
 ```mermaid
 flowchart LR
-  C[지도 클라이언트<br/>VWorld 타일] --> GW[gateway: Kong]
+  C[지도 페이지<br/>네이버 지도 JS v3] --> GW[gateway: Kong]
+  GW -->|/map| WEB[web<br/>nginx 정적]
   GW --> AUTH[auth<br/>FastAPI]
   GW --> PLACE[place<br/>Kotlin / Spring]
   PLACE -->|후보 재정렬 요청| REC[recommend-api<br/>FastAPI]

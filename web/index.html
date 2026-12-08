@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tastile 지도</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header id="login">
+    <strong>Tastile</strong>
+    <form id="login-form">
+      <input id="email" type="email" placeholder="이메일" autocomplete="username">
+      <input id="password" type="password" placeholder="비밀번호" autocomplete="current-password">
+      <button type="submit">로그인</button>
+    </form>
+    <form id="token-form">
+      <input id="token" type="text" placeholder="토큰 붙여넣기 (issue_dev_token --sub 1000000)">
+      <button type="submit">토큰 사용</button>
+    </form>
+    <span id="who">비로그인</span>
+    <button id="logout" type="button" hidden>로그아웃</button>
+  </header>
+  <main>
+    <div id="map-wrap">
+      <div id="map"></div>
+      <!-- 지도 밖에 둔다: 네이버 지도가 #map 의 자식을 비운다 -->
+      <p id="map-note" hidden></p>
+    </div>
+    <aside>
+      <div id="status">
+        <div>전략 <b id="st-strategy">-</b> · <span id="st-time">-</span></div>
+        <div>X-Request-Id <code id="st-rid">-</code> <button id="copy-rid" type="button">복사</button></div>
+        <div>타일 <span id="st-tiles">-</span></div>
+        <div id="st-error" class="error"></div>
+      </div>
+      <ol id="list"></ol>
+    </aside>
+  </main>
+  <script src="config.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

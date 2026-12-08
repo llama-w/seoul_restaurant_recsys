@@ -28,6 +28,16 @@ services:
               uri_param_names: []
               cookie_names: []
 
+  # 지도 페이지 정적 파일 (spec/features/web-map-page.md). API 와 같은 출처라 CORS 가 필요 없다.
+  # 네이버 지도 스크립트·타일은 브라우저가 직접 받는다 (프록시 없음)
+  - name: web
+    url: http://web:80
+    routes:
+      - name: map
+        # "/map" 접두사만 쓰면 /mapx 같은 경로도 web 으로 간다: /map/ 아래와 /map 정확히만 받는다
+        paths: ["/map/", "~/map$"]
+        strip_path: false
+
 routes:
   # 위 라우트에 걸리지 않는 모든 경로(/internal/**, /health/**, recommend 등)는 404
   - name: catch-all

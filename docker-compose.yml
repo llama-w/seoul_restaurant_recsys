@@ -146,8 +146,27 @@ services:
       # place에는 healthcheck가 없어 시작만 기다린다
       place:
         condition: service_started
+      web:
+        condition: service_started
     healthcheck:
       test: ["CMD", "kong", "health"]
+      interval: 5s
+      retries: 10
+
+  # 지도 페이지 정적 서빙 (spec/features/web-map-page.md). 앱 서비스가 아닌 인프라 컨테이너, 호스트 포트 없음.
+  # gateway 의 /map 라우트 뒤에서 http://localhost:9000/map/ 으로 열린다
+  web:
+    image: nginx:1.28.0-alpine
+    profiles: ["app"]
+    environment:
+      # 브라우저에 노출되는 Client ID 만 넘긴다 (40-config.sh 가 config.js 로 만든다). Secret 은 넘기지 않는다
+      NAVER_MAP_CLIENT_ID: ${NAVER_MAP_CLIENT_ID:-}
+    volumes:
+      - ./web:/srv/web:ro
+      - ./web/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./web/docker-entrypoint.d/40-config.sh:/docker-entrypoint.d/40-config.sh:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/map/"]
       interval: 5s
       retries: 10
 
