@@ -5,7 +5,8 @@ header form { display: flex; gap: 4px; }
 header input { padding: 4px 6px; }
 #token { width: 280px; }
 main { flex: 1; display: flex; min-height: 0; }
-#map { flex: 1; position: relative; background: #f2f2f2; }
+#map-wrap { flex: 1; position: relative; background: #f2f2f2; }
+#map { position: absolute; inset: 0; }
 #map-note { position: absolute; inset: 40% 0 auto; text-align: center; color: #555; }
 aside { width: 340px; display: flex; flex-direction: column; border-left: 1px solid #ddd; }
 #status { padding: 8px 12px; border-bottom: 1px solid #ddd; font-size: 13px; }

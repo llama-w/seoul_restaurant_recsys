@@ -16,6 +16,7 @@ let markers = []; // 추천 마커
 let dots = []; // 타일 점
 let controller = null; // 진행 중인 이동의 AbortController
 let debounceTimer = null;
+let mapAuthFailed = false;
 
 // ---------- 로그인 ----------
 
@@ -237,6 +238,7 @@ function showMapNote(text) {
 }
 
 function initMap() {
+  if (mapAuthFailed) return;
   map = new naver.maps.Map("map", {
     center: new naver.maps.LatLng(CITY_HALL.lat, CITY_HALL.lng),
     zoom: START_ZOOM,
@@ -246,8 +248,20 @@ function initMap() {
 }
 
 // 네이버 지도 인증 실패(키 오류, 서비스 URL 미등록) 시 지도 스크립트가 부르는 전역 함수
+// 지도를 버리고 키 없을 때처럼 기본 화면으로 목록만 보여 준다 (인증 실패한 지도의 경계는 비어 있어 bbox 400)
 window.navermap_authFailure = () => {
+  mapAuthFailed = true;
   showMapNote("네이버 지도 인증 실패 (Client ID, NCP 콘솔의 Web 서비스 URL 확인)");
+  const broken = map;
+  map = null;
+  markers = [];
+  dots = [];
+  try {
+    broken?.destroy();
+  } catch {
+    // 인증 실패한 지도는 정리 중 오류가 날 수 있다. 목록 동작에는 영향 없음
+  }
+  refresh();
 };
 
 if (config.naverClientId) {

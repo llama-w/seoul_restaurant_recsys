@@ -22,7 +22,11 @@
     <button id="logout" type="button" hidden>로그아웃</button>
   </header>
   <main>
-    <div id="map"><p id="map-note" hidden></p></div>
+    <div id="map-wrap">
+      <div id="map"></div>
+      <!-- 지도 밖에 둔다: 네이버 지도가 #map 의 자식을 비운다 -->
+      <p id="map-note" hidden></p>
+    </div>
     <aside>
       <div id="status">
         <div>전략 <b id="st-strategy">-</b> · <span id="st-time">-</span></div>
