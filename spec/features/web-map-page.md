@@ -58,7 +58,6 @@
 - [x] Given 서울시청 한 점과 줌 16 When 타일 범위 Then (55883, 25378)을 포함
 - [x] Given 줌 12 When 타일 범위 Then 빈 목록 (호출 없음)
 - [x] Given 31타일을 덮는 화면 Then "too-many" 결과 (호출 없음), 30타일은 통과
-- [x] Given 지도 영역 1060×816px, 줌 16 (브라우저) Then "확대하세요" 없이 타일 점이 그려지고 캡처에서 점이 식별된다 (2026-12-08 D8-T1c: 줌 16 타일 20개, 점 463개, `map-tiles-z16.png`)
 - [x] Given 줌 15.6 Then 타일 계산은 줌 15 (내림)
 - [x] Given 지도 경계가 비어 있음(남==북 또는 서==동, 숫자가 아님) When 호출 전 검사 Then 추천·타일을 호출하지 않는다 (2026-12-08 D8-T1b 추가: 지도 크기 0일 때 bbox 400 재현)
 - [x] Given `{code:200,result:{strategy:"als",items:[...]}}` When 파싱 Then 순위가 1부터 붙은 목록과 `als`
@@ -82,6 +81,7 @@
 - [x] Given 합성 유저 개발 토큰 붙여넣기 When 같은 화면 Then 상태 줄 `als`, 순서가 비로그인과 다르다
 - [x] Given 상태 줄의 `X-Request-Id` When 대시보드 `요청 id`에 입력 Then gateway·place·recommend 로그가 나온다
 - [x] Given 줌 16에서 지도를 조금 옮겼다 되돌림 Then 두 번째 이동의 타일 `X-Cache`가 대부분 `HIT`
+- [x] Given 지도 영역 1060×816px, 줌 16 (브라우저) Then "확대하세요" 없이 타일 점이 그려지고 캡처에서 점이 식별된다 (2026-12-08 D8-T1c: 줌 16 타일 20개, 점 463개, `map-tiles-z16.png`)
 
 ## 비범위
 - 리뷰 작성 UI, 가입 UI, 음식점 상세 화면, 카테고리 필터
