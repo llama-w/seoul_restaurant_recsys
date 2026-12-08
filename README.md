@@ -71,6 +71,18 @@ flowchart LR
   POUT -.구현.-> CACHE
 ```
 
+### 지도 페이지 (`http://localhost:9000/map/`)
+지도를 움직이면 화면(bbox) 안 추천 20개가 마커와 목록으로 바뀝니다. 같은 서울시청 줌 15 화면이라도 비로그인은 인기순(`popularity`), 합성 유저 토큰을 붙이면 개인화(`als`)로 순서가 달라집니다. 스펙: [web-map-page](spec/features/web-map-page.md)
+
+![비로그인: 서울시청 줌 15, 인기순 추천 20개](docs/img/map-popularity.png)
+*비로그인 (`popularity`). 상태 줄의 `X-Request-Id`를 대시보드 `요청 id`에 넣으면 이 요청의 gateway·place·recommend 로그가 나온다*
+
+![합성 유저 1000000 토큰: 같은 화면, ALS 개인화 추천](docs/img/map-als.png)
+*합성 유저 1000000의 개발 토큰 (`als`): 같은 화면에서 추천 목록이 바뀐다*
+
+![줌 16: 화면을 덮는 타일 12개, 되돌아오면 X-Cache 전부 HIT](docs/img/map-tiles-z16.png)
+*줌 16 타일 (회색 점 = 타일 API의 영역 안 음식점): 지도를 옮겼다 되돌리면 타일 12개가 모두 `HIT`*
+
 ## 개발 방식
 
 스펙 주도(SDD) + 테스트 주도(TDD)로 진행하고, AI(Claude Code)는 이 규칙 안에서 구현을 돕는 페어로 씁니다. "프롬프트로 한 번에 생성"이 아니라, **사람이 스펙과 설계를 결정하고 AI가 규칙에 맞춰 구현하는 방식**입니다.
