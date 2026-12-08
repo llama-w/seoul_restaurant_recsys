@@ -1,0 +1,60 @@
+#!/bin/sh
+# compose 정적 검사 (spec/features/infra-runtime-hardening.md "정적 검사 스크립트").
+# 컨테이너를 띄우지 않는다: docker compose config 결과(JSON)만 읽는다. Docker 데몬 불필요, compose CLI와 jq만 필요.
+#   (a) gateway를 뺀 모든 서비스의 공개 포트 host_ip가 127.0.0.1
+#   (b) redis의 /data가 이름 있는 볼륨 redisdata이고 명령에 --appendonly yes가 있다
+#   (c) 오래 도는 서비스 전부의 logging.driver가 json-file이고 max-size·max-file이 있다
+# 하나라도 어기면 위반을 출력하고 종료 코드 1.
+# 실행: sh infra/compose_check.sh
+# 다른 compose 파일(임시 사본 등) 검사: sh infra/compose_check.sh -f <파일> (상대 경로는 저장소 루트 기준으로 해석)
+#   또는 COMPOSE_FILE=<파일> sh infra/compose_check.sh
+set -u
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+# 로그 로테이션 필수 대상 (일회성 k6는 제외)
+LONG_RUNNING="postgres redis auth recommend recommend-worker place gateway web kafka loki alloy prometheus grafana"
+
+config=$(docker compose --project-directory "$ROOT" --env-file "$ROOT/.env.example" \
+  --profile app --profile obs "$@" config --format json) || {
+  echo "FAIL - docker compose config 실패"
+  exit 1
+}
+
+violations=$(printf '%s' "$config" | jq -r --arg long "$LONG_RUNNING" '
+  .services as $s
+  | (
+      # (a) 공개 포트는 127.0.0.1에만
+      [ $s | to_entries[] | select(.key != "gateway") | .key as $name
+        | (.value.ports // [])[]
+        | select((.host_ip // "") != "127.0.0.1")
+        | "\($name): 포트 \(.published // "?"):\(.target)의 host_ip가 127.0.0.1이 아니다 (\(.host_ip // "모든 인터페이스"))" ]
+    + # (b) redis 영속
+      ( if ($s.redis == null) then ["redis: 서비스가 없다"]
+        else
+          ( if any(($s.redis.volumes // [])[]; .type == "volume" and .source == "redisdata" and .target == "/data")
+            then [] else ["redis: /data가 이름 있는 볼륨 redisdata가 아니다"] end )
+          + ( ($s.redis.command // []) | if type == "array" then join(" ") else . end ) as $cmd
+            | ( if ($cmd | test("--appendonly yes")) then [] else ["redis: 명령에 --appendonly yes가 없다"] end )
+        end )
+    + # (c) 로그 로테이션
+      [ $long | split(" ")[] as $name
+        | if ($s[$name] == null) then "\($name): 서비스가 없다"
+          else $s[$name].logging as $l
+            | if ($l == null) then "\($name): logging 설정이 없다"
+              elif ($l.driver != "json-file") then "\($name): logging.driver가 json-file이 아니다 (\($l.driver // "없음"))"
+              elif (($l.options["max-size"] // "") == "" or ($l.options["max-file"] // "") == "")
+                then "\($name): logging.options에 max-size·max-file이 없다"
+              else empty end
+          end ]
+    )
+  | .[]
+') || {
+  echo "FAIL - jq 검사 실패"
+  exit 1
+}
+
+if [ -n "$violations" ]; then
+  printf '%s\n' "$violations" | sed 's/^/FAIL - /'
+  exit 1
+fi
+echo "ok   - compose 정적 검사 통과"
