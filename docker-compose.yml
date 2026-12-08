@@ -1,11 +1,21 @@
+# 로그 로테이션 (spec/features/infra-runtime-hardening.md): 컨테이너당 최대 약 30MB.
+# json-file 유지: docker compose logs, Alloy의 Docker API 수집이 그대로 동작한다
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   postgres:
     image: imresamu/postgis:17-3.5
+    logging: *default-logging
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    # 같은 PC에서만 (DB 클라이언트·data/ 도구·pytest는 localhost:5432 그대로)
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql
@@ -16,8 +26,14 @@ services:
 
   redis:
     image: redis:7-alpine
+    logging: *default-logging
+    # AOF(everysec) + 기본 RDB: 컨테이너를 다시 만들어도 학습 모델·fold-in 벡터가 남는다 (잃는 범위 최대 약 1초).
+    # maxmemory·축출 정책은 넣지 않는다 (축출이 모델 hash를 지우면 추천이 조용히 깨진다)
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec"]
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redisdata:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -25,6 +41,7 @@ services:
 
   auth:
     build: ./seoul_restaurant_recsys_auth
+    logging: *default-logging
     profiles: ["app"]
     environment:
       AUTH_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/auth
@@ -43,6 +60,7 @@ services:
 
   recommend:
     build: ./seoul_restaurant_recsys_rc
+    logging: *default-logging
     profiles: ["app"]
     environment:
       RC_DB_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/rc
@@ -62,6 +80,7 @@ services:
   recommend-worker:
     # recommend와 같은 이미지. Kafka place.review-created → interaction → 유저 벡터 fold-in → Redis
     build: ./seoul_restaurant_recsys_rc
+    logging: *default-logging
     profiles: ["app"]
     command: ["python", "-m", "app.adapter.inbound.messaging"]
     # 루프 밖 예외(예: 기동 시 Kafka 연결 실패)로 프로세스가 끝나도 소비가 멈추지 않게
@@ -84,6 +103,7 @@ services:
 
   place:
     build: ./seoul_restaurant_recsys_place
+    logging: *default-logging
     profiles: ["app"]
     environment:
       PLACE_DB_URL: jdbc:postgresql://postgres:5432/place
@@ -110,6 +130,7 @@ services:
 
   gateway:
     image: kong:3.9.1
+    logging: *default-logging
     profiles: ["app"]
     # kong.yml.tmpl + auth 공개키 -> /tmp/kong.yml 렌더 후 kong docker-start (gateway/render.sh)
     entrypoint: ["/gateway/render.sh"]
@@ -157,6 +178,7 @@ services:
   # gateway 의 /map 라우트 뒤에서 http://localhost:9000/map/ 으로 열린다
   web:
     image: nginx:1.28.0-alpine
+    logging: *default-logging
     profiles: ["app"]
     environment:
       # 브라우저에 노출되는 Client ID 만 넘긴다 (40-config.sh 가 config.js 로 만든다). Secret 은 넘기지 않는다
@@ -172,6 +194,7 @@ services:
 
   kafka:
     image: apache/kafka:3.9.0
+    logging: *default-logging
     # app: 전체 기동, kafka: Kafka만 띄워 개발할 때
     profiles: ["app", "kafka"]
     environment:
@@ -226,6 +249,7 @@ services:
   # Grafana http://127.0.0.1:3000 (익명 Admin, 로그인 폼 없음: 127.0.0.1 바인딩 전제의 로컬 전용 설정)
   loki:
     image: grafana/loki:3.3.2
+    logging: *default-logging
     profiles: ["obs"]
     command: -config.file=/etc/loki/config.yaml
     volumes:
@@ -243,6 +267,7 @@ services:
 
   alloy:
     image: grafana/alloy:v1.5.1
+    logging: *default-logging
     profiles: ["obs"]
     command:
       - run
@@ -267,6 +292,7 @@ services:
 
   prometheus:
     image: prom/prometheus:v3.1.0
+    logging: *default-logging
     profiles: ["obs"]
     command:
       - --config.file=/etc/prometheus/prometheus.yml
@@ -282,6 +308,7 @@ services:
 
   grafana:
     image: grafana/grafana:11.4.0
+    logging: *default-logging
     profiles: ["obs"]
     ports:
       - "127.0.0.1:3000:3000"
@@ -302,6 +329,7 @@ services:
 
 volumes:
   pgdata:
+  redisdata:
   kafkadata:
   lokidata:
   alloydata:
