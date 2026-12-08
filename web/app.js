@@ -1,6 +1,6 @@
 // 지도 페이지 (spec/features/web-map-page.md): 네이버 지도 + 로그인 + 추천·타일 호출 + 그리기.
 // 계산은 lib.js 순수 함수에 두고 여기서는 DOM·네이버 지도·fetch 만 다룬다.
-import { bboxString, tileRange, parseRecommend, parseTile, classifyError, countCache, boundsAround, isUsableBounds } from "./lib.js";
+import { bboxString, tileRange, parseRecommend, parseTile, classifyError, countCache, boundsAround, isUsableBounds, MAX_TILES } from "./lib.js";
 
 const CITY_HALL = { lat: 37.5665, lng: 126.978 };
 const START_ZOOM = 15;
@@ -143,7 +143,7 @@ async function loadTiles(bounds, zoom, signal) {
   const range = tileRange(bounds, zoom);
   if (range.kind === "too-many") {
     drawDots([]);
-    return ($("st-tiles").textContent = "확대하세요 (타일 12개 초과)");
+    return ($("st-tiles").textContent = `확대하세요 (타일 ${MAX_TILES}개 초과)`);
   }
   if (range.kind !== "tiles") {
     drawDots([]);

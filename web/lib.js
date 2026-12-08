@@ -2,7 +2,7 @@
 
 export const TILE_MIN_ZOOM = 13;
 export const TILE_MAX_ZOOM = 18;
-export const MAX_TILES = 12;
+export const MAX_TILES = 30;
 
 const round6 = (v) => Number(v.toFixed(6));
 
@@ -37,7 +37,7 @@ const lastIndex = (v, start) => Math.max(start, Math.ceil(v - EPS) - 1);
  * 화면 경계와 줌(실수) -> 화면을 덮는 타일 목록.
  * - 줌은 내림한 정수로 계산한다
  * - 줌이 13 미만(또는 18 초과): {kind: "low-zoom" | "high-zoom", tiles: []}
- * - 12타일 초과: {kind: "too-many", tiles: []}
+ * - 30타일 초과: {kind: "too-many", tiles: []}
  * - 그 외: {kind: "tiles", tiles: [{z, x, y}, ...]} (y, x 순)
  */
 export function tileRange(bounds, zoom) {

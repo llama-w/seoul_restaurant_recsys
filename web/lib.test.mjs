@@ -34,14 +34,14 @@ test("줌 12 -> 빈 목록 (호출 없음)", () => {
   assert.deepEqual(r.tiles, []);
 });
 
-test("줌 13에서 13타일을 덮는 화면 -> too-many (호출 없음)", () => {
+test("줌 13에서 31타일을 덮는 화면 -> too-many (호출 없음)", () => {
   const z = 13;
   const x0 = 6985;
   const y0 = 3172;
-  // 한 줄(y0)에서 x0 ~ x0+12 의 13타일 안쪽 좌표
+  // 한 줄(y0)에서 x0 ~ x0+30 의 31타일 안쪽 좌표
   const bounds = {
     west: tileLng(x0, z) + 1e-4,
-    east: tileLng(x0 + 13, z) - 1e-4,
+    east: tileLng(x0 + 31, z) - 1e-4,
     north: tileLat(y0, z) - 1e-4,
     south: tileLat(y0 + 1, z) + 1e-4,
   };
@@ -50,21 +50,28 @@ test("줌 13에서 13타일을 덮는 화면 -> too-many (호출 없음)", () =>
   assert.deepEqual(r.tiles, []);
 });
 
-test("줌 13에서 12타일 화면 -> 12타일 모두 (상한 포함)", () => {
+test("줌 13에서 30타일 화면(6x5) -> 30타일 모두 (상한 포함)", () => {
   const z = 13;
   const x0 = 6985;
   const y0 = 3172;
   const bounds = {
     west: tileLng(x0, z) + 1e-4,
-    east: tileLng(x0 + 4, z) - 1e-4,
+    east: tileLng(x0 + 6, z) - 1e-4,
     north: tileLat(y0, z) - 1e-4,
-    south: tileLat(y0 + 3, z) + 1e-4,
+    south: tileLat(y0 + 5, z) + 1e-4,
   };
   const r = tileRange(bounds, z);
   assert.equal(r.kind, "tiles");
-  assert.equal(r.tiles.length, 12);
+  assert.equal(r.tiles.length, 30);
   assert.deepEqual(r.tiles[0], { z, x: x0, y: y0 });
-  assert.deepEqual(r.tiles[11], { z, x: x0 + 3, y: y0 + 2 });
+  assert.deepEqual(r.tiles[29], { z, x: x0 + 5, y: y0 + 4 });
+});
+
+test("지도 영역 1060x816px, 줌 16 -> 상한 안 (확대하세요 없음)", () => {
+  const b = boundsAround({ lat: 37.5665, lng: 126.978 }, 16, 1060, 816);
+  const r = tileRange(b, 16);
+  assert.equal(r.kind, "tiles");
+  assert.ok(r.tiles.length <= 30);
 });
 
 test("타일 경계에 딱 맞는 화면은 이웃 타일을 더하지 않는다", () => {
@@ -149,7 +156,7 @@ test("지도 없이 기본 화면 경계: 중심·줌·픽셀 크기 -> 중심�
   assert.ok(Math.abs(b.west - (126.978 - halfLng)) < 1e-9);
   assert.ok(Math.abs(b.east - (126.978 + halfLng)) < 1e-9);
   assert.ok(b.south < 37.5665 && b.north > 37.5665);
-  // 같은 줌의 타일 범위(작은 화면이라 12타일 이하)가 서울시청 타일을 포함
+  // 같은 줌의 타일 범위(작은 화면이라 30타일 이하)가 서울시청 타일을 포함
   const r = tileRange(b, 15);
   assert.ok(r.tiles.some((t) => t.x === 27941 && t.y === 12689));
 });
