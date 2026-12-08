@@ -1,6 +1,6 @@
 # 간단한 지도 페이지
 - 서비스: web (정적 파일), gateway / 관련 일차: 8 (D7-T4에서 이월)
-- 상태: 승인됨 (2026-11-28), 8일차 변경 승인됨 (2026-12-08): 배경 지도를 VWorld+Leaflet에서 네이버 지도 JS API v3로 바꾼다 (아래 "8일차 변경")
+- 상태: 승인됨 (2026-11-28), 8일차 변경 승인됨 (2026-12-08, 타일 상한 30·점 스타일 추가 승인): 배경 지도를 VWorld+Leaflet에서 네이버 지도 JS API v3로 바꾼다 (아래 "8일차 변경")
 - 승인 질문: [infra-observability](infra-observability.md)의 "7일차 승인 질문" 1, 8번
 
 ## 목적
@@ -35,8 +35,8 @@
 - 이전 요청이 끝나기 전에 다시 움직이면 이전 요청을 취소(`AbortController`)하고 마지막 결과만 그린다
 
 ### 타일 표시
-- 줌 13~18일 때만: 화면을 덮는 현재 줌(정수)의 타일 번호를 계산해 `GET /api/v1/places/tiles/{z}/{x}/{y}`를 타일마다 호출하고 결과를 회색 작은 점으로 그린다 (추천이 아닌 "영역 안 인기 음식점 전체")
-- 한 번에 최대 12타일. 넘으면 그리지 않고 "확대하세요" 표시
+- 줌 13~18일 때만: 화면을 덮는 현재 줌(정수)의 타일 번호를 계산해 `GET /api/v1/places/tiles/{z}/{x}/{y}`를 타일마다 호출하고 결과를 점으로 그린다 (2026-12-08 변경: 지름 8px, 진한 색 `#d9480f`, 흰 테두리 1px, 불투명도 0.9 — 네이버 지도 위에서 보이게. 추천 마커보다 작고 아래에 둔다) (추천이 아닌 "영역 안 인기 음식점 전체")
+- 한 번에 최대 **30타일** (2026-12-08 변경, 원안 12: 데스크톱 지도 1060×816px도 약 5×4~6×5타일이라 들어간다). 넘으면 그리지 않고 "확대하세요" 표시
 - 상태 줄에 이번 이동의 `X-Cache` 개수(`HIT n / MISS n / BYPASS n`)
 - 줌 13 미만이면 타일 호출 없음
 
@@ -54,33 +54,34 @@
 ## 인수 조건
 
 ### 순수 함수 (`docker run --rm -v ./web:/w node:22-alpine node --test /w/lib.test.mjs`)
-- [ ] Given 지도 경계 (서→동 126.97~126.99, 남→북 37.56~37.57) When bbox 문자열 Then `126.97,37.56,126.99,37.57` (`minLng,minLat,maxLng,maxLat`, 소수 6자리)
-- [ ] Given 서울시청 한 점과 줌 16 When 타일 범위 Then (55883, 25378)을 포함
-- [ ] Given 줌 12 When 타일 범위 Then 빈 목록 (호출 없음)
-- [ ] Given 줌 13에서 13타일을 덮는 화면 Then "too-many" 결과 (호출 없음)
-- [ ] Given 줌 15.6 Then 타일 계산은 줌 15 (내림)
+- [x] Given 지도 경계 (서→동 126.97~126.99, 남→북 37.56~37.57) When bbox 문자열 Then `126.97,37.56,126.99,37.57` (`minLng,minLat,maxLng,maxLat`, 소수 6자리)
+- [x] Given 서울시청 한 점과 줌 16 When 타일 범위 Then (55883, 25378)을 포함
+- [x] Given 줌 12 When 타일 범위 Then 빈 목록 (호출 없음)
+- [x] Given 31타일을 덮는 화면 Then "too-many" 결과 (호출 없음), 30타일은 통과
+- [x] Given 줌 15.6 Then 타일 계산은 줌 15 (내림)
 - [x] Given 지도 경계가 비어 있음(남==북 또는 서==동, 숫자가 아님) When 호출 전 검사 Then 추천·타일을 호출하지 않는다 (2026-12-08 D8-T1b 추가: 지도 크기 0일 때 bbox 400 재현)
-- [ ] Given `{code:200,result:{strategy:"als",items:[...]}}` When 파싱 Then 순위가 1부터 붙은 목록과 `als`
-- [ ] Given `401` + `GATEWAY_INVALID_TOKEN` When 오류 분류 Then `auth-expired` (토큰을 지우는 분기)
-- [ ] Given 502 Kong 기본 형식(`{"message": ...}`) When 오류 분류 Then `upstream` (래퍼가 아니어도 깨지지 않음)
+- [x] Given `{code:200,result:{strategy:"als",items:[...]}}` When 파싱 Then 순위가 1부터 붙은 목록과 `als`
+- [x] Given `401` + `GATEWAY_INVALID_TOKEN` When 오류 분류 Then `auth-expired` (토큰을 지우는 분기)
+- [x] Given 502 Kong 기본 형식(`{"message": ...}`) When 오류 분류 Then `upstream` (래퍼가 아니어도 깨지지 않음)
 
 ### 서빙 (Docker, `gateway/smoke.sh`에 추가)
-- [ ] Given 전체 기동 When `GET :9000/map/` Then `200`, `text/html`, 본문에 `config.js`와 `app.js`
-- [ ] Given `NAVER_MAP_CLIENT_ID=test-key` When `GET :9000/map/config.js` Then 본문에 `test-key`
-- [ ] Given 키 없음 When `GET :9000/map/config.js` Then `naverClientId: ""`
-- [ ] Given `git grep -n NAVER_MAP_CLIENT_ID` Then `.env.example`(빈 값)·`docker-compose.yml`·`web/`·테스트 스크립트(`gateway/smoke.sh`, 값 없음)·문서에만 있고 값이 들어간 곳이 없다
-- [ ] Given `.env.example` Then `NAVER_MAP_CLIENT_ID=`와 `NAVER_MAP_CLIENT_SECRET=`가 둘 다 빈 값으로 있다
-- [ ] Given `NAVER_MAP_CLIENT_SECRET=test-secret`로 기동 When `docker compose config`의 `web` 환경변수와 `GET :9000/map/config.js` Then 어디에도 `test-secret`이 없다 (`docker-compose.yml`에 `NAVER_MAP_CLIENT_SECRET` 참조 없음)
-- [ ] Given `GET :9000/map/app.js` Then 네이버 지도 스크립트 URL은 있으나 `oapi.map.naver.com`을 Kong·nginx 라우트로 받는 설정이 없다 (프록시 없음)
-- [ ] Given `GET :9000/map/../api` 같은 경로 조작 Then 정적 파일 밖을 읽지 않는다 (nginx 기본 정규화, `404` 또는 API 라우팅)
-- [ ] Given `GET :9000/` Then 여전히 `404 GATEWAY_NOT_FOUND` (catch-all 유지)
-- [ ] Given `git ls-files web` Then `config.js`가 없다
+- [x] Given 전체 기동 When `GET :9000/map/` Then `200`, `text/html`, 본문에 `config.js`와 `app.js`
+- [x] Given `NAVER_MAP_CLIENT_ID=test-key` When `GET :9000/map/config.js` Then 본문에 `test-key`
+- [x] Given 키 없음 When `GET :9000/map/config.js` Then `naverClientId: ""`
+- [x] Given `git grep -n NAVER_MAP_CLIENT_ID` Then `.env.example`(빈 값)·`docker-compose.yml`·`web/`·테스트 스크립트(`gateway/smoke.sh`, 값 없음)·문서에만 있고 값이 들어간 곳이 없다
+- [x] Given `.env.example` Then `NAVER_MAP_CLIENT_ID=`와 `NAVER_MAP_CLIENT_SECRET=`가 둘 다 빈 값으로 있다
+- [x] Given `NAVER_MAP_CLIENT_SECRET=test-secret`로 기동 When `docker compose config`의 `web` 환경변수와 `GET :9000/map/config.js` Then 어디에도 `test-secret`이 없다 (`docker-compose.yml`에 `NAVER_MAP_CLIENT_SECRET` 참조 없음)
+- [x] Given `GET :9000/map/app.js` Then 네이버 지도 스크립트 URL은 있으나 `oapi.map.naver.com`을 Kong·nginx 라우트로 받는 설정이 없다 (프록시 없음)
+- [x] Given `GET :9000/map/../api` 같은 경로 조작 Then 정적 파일 밖을 읽지 않는다 (nginx 기본 정규화, `404` 또는 API 라우팅)
+- [x] Given `GET :9000/` Then 여전히 `404 GATEWAY_NOT_FOUND` (catch-all 유지)
+- [x] Given `git ls-files web` Then `config.js`가 없다
 
 ### 브라우저 (수동, 캡처를 PR·README에)
 - [x] Given 비로그인 When 서울시청 줌 15 Then 추천 마커 20개, 상태 줄 `popularity`
 - [x] Given 합성 유저 개발 토큰 붙여넣기 When 같은 화면 Then 상태 줄 `als`, 순서가 비로그인과 다르다
 - [x] Given 상태 줄의 `X-Request-Id` When 대시보드 `요청 id`에 입력 Then gateway·place·recommend 로그가 나온다
 - [x] Given 줌 16에서 지도를 조금 옮겼다 되돌림 Then 두 번째 이동의 타일 `X-Cache`가 대부분 `HIT`
+- [x] Given 지도 영역 1060×816px, 줌 16 (브라우저) Then "확대하세요" 없이 타일 점이 그려지고 캡처에서 점이 식별된다 (2026-12-08 D8-T1c: 줌 16 타일 20개, 점 463개, `map-tiles-z16.png`)
 
 ## 비범위
 - 리뷰 작성 UI, 가입 UI, 음식점 상세 화면, 카테고리 필터
@@ -113,11 +114,18 @@ NCP 콘솔 수정 후 Chrome(Playwright로 조작, 지도 영역 1060×816px)에
 - 줌 16 (지도 500×704px, 아래 "타일 12개 상한" 참고): 첫 표시 12타일 MISS 12 → 옮김 HIT 12 → 되돌림 HIT 12. 타일 목록에 (55883, 25378) 포함
 - **네이버 줌 == 표준 XYZ 줌**: 같은 크기(1060×816)의 네이버 지도를 서울시청에 줌 15·16으로 만들어 `getBounds()`와 `boundsAround(center, zoom, w, h)`를 비교하니 네 경계 차가 최대 3.4e-8도(네이버가 소수 7자리로 반올림)였다. `getZoom()`은 정수 15·16 그대로. 서울시청 한 점의 줌 16 타일은 (55883, 25378). `lib.js` 변경 없음
 
+### D8-T1c (2026-12-08, 타일 상한 30·점 스타일)
+같은 방식(창 1400×860, 지도 영역 1060×816px)으로 다시 확인하고 캡처 3장을 이 크기로 다시 찍었다.
+- 서울시청 줌 15 (비로그인·als 모두): 타일 25개 `HIT 25`, 점 1524개, "확대하세요" 없음
+- 줌 16 (더블클릭): 타일 20개 (첫 표시 `MISS 20`, 다시 찍을 때 `HIT 20`), 점 463개, "확대하세요" 없음
+- 점의 계산된 스타일: 8×8px, `rgb(217, 72, 15)`, `1px solid rgb(255, 255, 255)`, 불투명도 0.9, 점 zIndex 1 (추천 마커 80~99보다 아래)
+- als 1위 `종로 아침 한식당 4859` 그대로. `node --test` 22/22, `gateway/smoke.sh` passed 63 failed 0
+
 ## 근거가 약한 부분
 - 네이버 지도 스크립트 파라미터 이름: **`ncpKeyId`로 확인** (2026-12-08, [NAVER Maps API v3 튜토리얼](https://navermaps.github.io/maps.js.en/docs/tutorial-1-Getting-Client-ID.html): NCP 서비스 개편으로 `ncpClientId` → `ncpKeyId`. 실제로 `ncpClientId`로 인증을 부르면 400). 무료 사용량·상업적 이용 조건은 미확인
 - Web 서비스 URL: [NCP Maps 문제 해결](https://guide.ncloud-docs.com/docs/maps-troubleshoot)은 "포트 번호와 URI를 뺀 호스트 도메인만" 등록하라고 하지만, **실측으로는 포트 포함 `http://localhost:9000` 등록이 동작한다** (2026-12-08: `oapi.map.naver.com/v3/auth?ncpKeyId=<키>&url=http://localhost:9000/map/` → 200, `url=http://localhost/map/` → 401)
 - 키 인증이 실패하면(`navermap_authFailure`) 지도를 버리고 키 없을 때처럼 서울시청 기본 화면으로 목록만 보여 준다 (2026-12-08 구현 중 추가: 실패한 지도의 경계가 비어 bbox 400이 났다)
 - 네이버 지도 줌 값이 표준 XYZ 줌과 같은지: **같음으로 확인** (위 "수동 확인 결과")
 - `localhost:9000`이 Web 서비스 URL로 등록되는지(포트 포함 여부): **등록·동작 확인** (위 Web 서비스 URL 실측)
-- **타일 12개 상한이 데스크톱 화면에 작다** (2026-12-08 D8-T1b 발견, 미결정): 256px 타일이라 덮는 타일 수는 줌과 무관하게 화면 픽셀로 정해진다 (약 (W/256+1)×(H/256+1)). 지도 영역 1060×816px에서는 모든 줌에서 12개를 넘어 "확대하세요"만 나온다. 이번 확인·캡처는 창을 줄여(지도 500×704px) 했다. 상한을 올릴지(예: 30)는 팀장 판단
+- **타일 12개 상한이 데스크톱 화면에 작다** (2026-12-08 D8-T1b 발견 → 같은 날 사용자 승인으로 30개로 상향, 점 스타일 변경): 256px 타일이라 덮는 타일 수는 줌과 무관하게 화면 픽셀로 정해진다 (약 (W/256+1)×(H/256+1)). 지도 영역 1060×816px에서는 모든 줌에서 12개를 넘어 (상한 12일 때) "확대하세요"만 나왔다. D8-T1b 확인은 창을 줄여(지도 500×704px) 했고, 상한 30 적용 뒤 D8-T1c에서 1060×816px 그대로 다시 확인했다 (최대 6×5 = 30타일)
 - 줌 15 화면에서 추천 후보 500개 상한에 걸리면 화면 가장자리 음식점이 빠질 수 있다 (추천 스펙의 기존 동작)
