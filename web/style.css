@@ -6,7 +6,8 @@ header input { padding: 4px 6px; }
 #token { width: 280px; }
 main { flex: 1; display: flex; min-height: 0; }
 #map-wrap { flex: 1; position: relative; background: #f2f2f2; }
-#map { position: absolute; inset: 0; }
+/* 네이버 지도가 #map 에 inline position: relative 를 넣어 inset 이 무시되므로 크기를 직접 준다 */
+#map { position: absolute; inset: 0; width: 100%; height: 100%; }
 #map-note { position: absolute; inset: 40% 0 auto; text-align: center; color: #555; }
 aside { width: 340px; display: flex; flex-direction: column; border-left: 1px solid #ddd; }
 #status { padding: 8px 12px; border-bottom: 1px solid #ddd; font-size: 13px; }
