@@ -4,6 +4,7 @@
 # 필요: curl, jq, uv, docker. 실행: sh gateway/smoke.sh
 # 주의: place는 recommend 폴백 때만 requestId를 로그에 남기므로, 마지막 검사에서 recommend를 잠깐
 #       pause 했다가 unpause 한다 (중단돼도 trap이 unpause).
+#       지도 페이지 검사는 web 컨테이너를 시험 키로 두 번 다시 만들고, 끝나면 .env.dev 값으로 되돌린다 (trap 포함).
 set -u
 
 GW=${GATEWAY_URL:-http://localhost:9000}
@@ -15,7 +16,11 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 AUTH_DIR="$ROOT/seoul_restaurant_recsys_auth"
 WORK=$(mktemp -d)
 compose() { docker compose --project-directory "$ROOT" --env-file "$ROOT/.env.dev" "$@"; }
-trap 'rm -rf "$WORK"; [ -f "$WORK.paused" ] && compose unpause recommend >/dev/null 2>&1; rm -f "$WORK.paused"' EXIT
+# web 을 .env.dev 값으로 다시 만든다 (시험 키 환경변수를 지우고)
+restore_web() { env -u NAVER_MAP_CLIENT_ID -u NAVER_MAP_CLIENT_SECRET docker compose --project-directory "$ROOT" \
+  --env-file "$ROOT/.env.dev" --profile app up -d --force-recreate --wait web >/dev/null 2>&1; }
+trap 'rm -rf "$WORK"; [ -f "$WORK.paused" ] && compose unpause recommend >/dev/null 2>&1; rm -f "$WORK.paused";
+  [ -f "$WORK.web" ] && restore_web; rm -f "$WORK.web"' EXIT
 
 pass=0
 fail=0
@@ -216,6 +221,64 @@ place_fallback_logged() {
   compose logs --no-log-prefix --since 2m place 2>/dev/null | grep -F "\"requestId\":\"$FB_RID\"" | grep -qF '"message":"recommend rank failed"'
 }
 check "place log has 'recommend rank failed' with X-Request-Id from gateway" place_fallback_logged
+
+# --- 지도 페이지 (spec/features/web-map-page.md "서빙") ---
+req map_index "$GW/map/"
+check "GET /map/ -> 200 text/html" sh -c "[ \"\$(cat '$WORK/map_index.status')\" = 200 ] && tr -d '\r' < '$WORK/map_index.headers' | grep -qi '^content-type: text/html'"
+check "GET /map/ body loads config.js and app.js" sh -c "grep -q 'src=\"config.js\"' '$WORK/map_index.body' && grep -q 'src=\"app.js\"' '$WORK/map_index.body'"
+req map_app "$GW/map/app.js"
+check "app.js has the Naver Maps script URL (browser loads it directly)" grep -qF 'https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=' "$WORK/map_app.body"
+check "no Kong/nginx route proxies oapi.map.naver.com" sh -c "! grep -qi 'naver' '$ROOT/gateway/kong.yml.tmpl' '$ROOT/web/nginx.conf'"
+req map_root "$GW/"
+check "GET / -> still 404 GATEWAY_NOT_FOUND (catch-all)" jq_is map_root .result.errorCode GATEWAY_NOT_FOUND
+req map_prefix "$GW/mapx"
+check "GET /mapx -> 404 GATEWAY_NOT_FOUND (not routed to web)" jq_is map_prefix .result.errorCode GATEWAY_NOT_FOUND
+curl -s --path-as-is -o "$WORK/trav1.body" "$GW/map/../../etc/passwd"
+curl -s --path-as-is -o "$WORK/trav2.body" "$GW/map/%2e%2e/%2e%2e/etc/passwd"
+curl -s --path-as-is -o "$WORK/trav3.body" "$GW/map/..%2f..%2fetc/passwd"
+check "path traversal under /map/ never reads files outside web/" sh -c "! grep -qs 'root:' '$WORK/trav1.body' '$WORK/trav2.body' '$WORK/trav3.body'"
+req map_conf "$GW/map/nginx.conf"
+req map_entry "$GW/map/docker-entrypoint.d/40-config.sh"
+check "repo-only files (nginx.conf, entrypoint script) -> 404" sh -c "[ \"\$(cat '$WORK/map_conf.status')\" = 404 ] && [ \"\$(cat '$WORK/map_entry.status')\" = 404 ]"
+check "git ls-files web has no config.js" sh -c "! git -C '$ROOT' ls-files web | grep -q 'config\.js\$'"
+check ".env.example has empty NAVER_MAP_CLIENT_ID= and NAVER_MAP_CLIENT_SECRET=" sh -c \
+  "grep -qx 'NAVER_MAP_CLIENT_ID=' '$ROOT/.env.example' && grep -qx 'NAVER_MAP_CLIENT_SECRET=' '$ROOT/.env.example'"
+check "docker-compose.yml does not reference NAVER_MAP_CLIENT_SECRET" sh -c "! grep -q NAVER_MAP_CLIENT_SECRET '$ROOT/docker-compose.yml'"
+# NAVER_MAP_CLIENT_ID 는 .env.example(빈 값)·docker-compose.yml·web/·문서·이 스크립트에만, .env.dev 의 실제 값은 저장소 어디에도 없다
+naver_id_only_allowed() {
+  git -C "$ROOT" grep -l NAVER_MAP_CLIENT_ID | grep -vxE '\.env\.example|docker-compose\.yml|web/.*|.*\.md|gateway/smoke\.sh' | grep -q . && return 1
+  real=$(grep -E '^NAVER_MAP_CLIENT_(ID|SECRET)=' "$ROOT/.env.dev" 2>/dev/null | cut -d= -f2- | grep -v '^$')
+  for v in $real; do git -C "$ROOT" grep -qF "$v" && return 1; done
+  return 0
+}
+check "NAVER_MAP_CLIENT_ID only in allowed files, no real key committed" naver_id_only_allowed
+
+# 시험 키로 web 을 다시 만든다. gateway DNS TTL(5s) 동안 옛 IP 로 갈 수 있어 config.js 를 기다린다
+web_with() { # web_with <client id> <secret>
+  touch "$WORK.web"
+  NAVER_MAP_CLIENT_ID=$1 NAVER_MAP_CLIENT_SECRET=$2 compose --profile app up -d --force-recreate --wait web >/dev/null 2>&1
+}
+wait_config() { # wait_config <이름> <기대 문자열>
+  for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+    req "$1" "$GW/map/config.js"
+    grep -qF "$2" "$WORK/$1.body" 2>/dev/null && return 0
+    sleep 1
+  done
+  return 1
+}
+web_with test-key test-secret
+wait_config cfg_key 'naverClientId: "test-key"'
+check "NAVER_MAP_CLIENT_ID=test-key -> config.js has test-key" grep -qF 'test-key' "$WORK/cfg_key.body"
+check "NAVER_MAP_CLIENT_SECRET=test-secret -> not in config.js" sh -c "! grep -qF test-secret '$WORK/cfg_key.body'"
+check "NAVER_MAP_CLIENT_SECRET=test-secret -> not in compose config of web" sh -c \
+  "! NAVER_MAP_CLIENT_ID=test-key NAVER_MAP_CLIENT_SECRET=test-secret docker compose --project-directory '$ROOT' --env-file '$ROOT/.env.dev' --profile app config web | grep -qF test-secret"
+check "NAVER_MAP_CLIENT_SECRET=test-secret -> not in web container env" sh -c \
+  "! docker inspect --format '{{json .Config.Env}}' \$(docker compose --project-directory '$ROOT' --env-file '$ROOT/.env.dev' ps -q web) | grep -qF test-secret"
+web_with "" ""
+wait_config cfg_empty 'naverClientId: ""'
+check "no key -> config.js has naverClientId: \"\"" grep -qF 'naverClientId: ""' "$WORK/cfg_empty.body"
+restore_web
+rm -f "$WORK.web"
 
 echo "passed $pass, failed $fail"
 [ "$fail" -eq 0 ]
