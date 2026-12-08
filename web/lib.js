@@ -98,3 +98,23 @@ export function countCache(values) {
   }
   return counts;
 }
+
+const TILE_PX = 256;
+const yToLat = (y, z) => {
+  const n = Math.PI - (2 * Math.PI * y) / 2 ** z;
+  return (180 / Math.PI) * Math.atan(Math.sinh(n));
+};
+
+/** 지도 없이(키 없음) 쓸 화면 경계: 중심 {lat, lng}, 줌, 화면 크기(px) -> {west, south, east, north}. */
+export function boundsAround(center, zoom, width, height) {
+  const cx = lngToX(center.lng, zoom);
+  const cy = latToY(center.lat, zoom);
+  const dx = width / 2 / TILE_PX;
+  const dy = height / 2 / TILE_PX;
+  return {
+    west: ((cx - dx) / 2 ** zoom) * 360 - 180,
+    east: ((cx + dx) / 2 ** zoom) * 360 - 180,
+    north: yToLat(cy - dy, zoom),
+    south: yToLat(cy + dy, zoom),
+  };
+}

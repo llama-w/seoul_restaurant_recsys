@@ -2,7 +2,7 @@
 // 실행: docker run --rm -v ./web:/w node:22-alpine node --test /w/lib.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bboxString, tileRange, parseRecommend, classifyError, countCache, parseTile } from "./lib.js";
+import { bboxString, tileRange, parseRecommend, classifyError, countCache, parseTile, boundsAround } from "./lib.js";
 
 // 테스트용: 타일 (z, x, y)의 서쪽·북쪽 모서리 좌표 (웹 메르카토르 역변환)
 const tileLng = (x, z) => (x / 2 ** z) * 360 - 180;
@@ -140,4 +140,16 @@ test("타일 응답 파싱: result.items, 없으면 빈 목록", () => {
 test("줌 19 -> 타일 호출 없음 (13~18만)", () => {
   const p = { west: 126.978, south: 37.5665, east: 126.978, north: 37.5665 };
   assert.deepEqual(tileRange(p, 19).tiles, []);
+});
+
+test("지도 없이 기본 화면 경계: 중심·줌·픽셀 크기 -> 중심을 가운데 둔 경계", () => {
+  const b = boundsAround({ lat: 37.5665, lng: 126.978 }, 15, 400, 300);
+  // 줌 15에서 1px = 360 / (256 * 2^15) 경도
+  const halfLng = (200 * 360) / (256 * 2 ** 15);
+  assert.ok(Math.abs(b.west - (126.978 - halfLng)) < 1e-9);
+  assert.ok(Math.abs(b.east - (126.978 + halfLng)) < 1e-9);
+  assert.ok(b.south < 37.5665 && b.north > 37.5665);
+  // 같은 줌의 타일 범위(작은 화면이라 12타일 이하)가 서울시청 타일을 포함
+  const r = tileRange(b, 15);
+  assert.ok(r.tiles.some((t) => t.x === 27941 && t.y === 12689));
 });
