@@ -2,7 +2,7 @@
 // 실행: docker run --rm -v ./web:/w node:22-alpine node --test /w/lib.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bboxString, tileRange, parseRecommend, classifyError, countCache, parseTile, boundsAround } from "./lib.js";
+import { bboxString, tileRange, parseRecommend, classifyError, countCache, parseTile, boundsAround, isUsableBounds } from "./lib.js";
 
 // 테스트용: 타일 (z, x, y)의 서쪽·북쪽 모서리 좌표 (웹 메르카토르 역변환)
 const tileLng = (x, z) => (x / 2 ** z) * 360 - 180;
@@ -152,4 +152,21 @@ test("지도 없이 기본 화면 경계: 중심·줌·픽셀 크기 -> 중심�
   // 같은 줌의 타일 범위(작은 화면이라 12타일 이하)가 서울시청 타일을 포함
   const r = tileRange(b, 15);
   assert.ok(r.tiles.some((t) => t.x === 27941 && t.y === 12689));
+});
+
+test("빈 경계(지도 크기 0: 남==북 또는 서==동) -> 호출하지 않음", () => {
+  // 실제 재현값: #map 높이 0이라 남·북이 같았다 (bbox 400)
+  assert.equal(isUsableBounds({ west: 126.955255, south: 37.5665, east: 127.000745, north: 37.5665 }), false);
+  assert.equal(isUsableBounds({ west: 126.978, south: 37.56, east: 126.978, north: 37.57 }), false);
+  assert.equal(isUsableBounds({ west: 126.99, south: 37.56, east: 126.97, north: 37.57 }), false);
+});
+
+test("경계 값이 숫자가 아니거나 없으면 -> 호출하지 않음", () => {
+  assert.equal(isUsableBounds(null), false);
+  assert.equal(isUsableBounds({ west: NaN, south: 37.56, east: 126.99, north: 37.57 }), false);
+  assert.equal(isUsableBounds({ south: 37.56, east: 126.99, north: 37.57 }), false);
+});
+
+test("정상 경계 -> 호출함", () => {
+  assert.equal(isUsableBounds({ west: 126.97, south: 37.56, east: 126.99, north: 37.57 }), true);
 });

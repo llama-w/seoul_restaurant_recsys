@@ -59,6 +59,7 @@
 - [ ] Given 줌 12 When 타일 범위 Then 빈 목록 (호출 없음)
 - [ ] Given 줌 13에서 13타일을 덮는 화면 Then "too-many" 결과 (호출 없음)
 - [ ] Given 줌 15.6 Then 타일 계산은 줌 15 (내림)
+- [x] Given 지도 경계가 비어 있음(남==북 또는 서==동, 숫자가 아님) When 호출 전 검사 Then 추천·타일을 호출하지 않는다 (2026-12-08 D8-T1b 추가: 지도 크기 0일 때 bbox 400 재현)
 - [ ] Given `{code:200,result:{strategy:"als",items:[...]}}` When 파싱 Then 순위가 1부터 붙은 목록과 `als`
 - [ ] Given `401` + `GATEWAY_INVALID_TOKEN` When 오류 분류 Then `auth-expired` (토큰을 지우는 분기)
 - [ ] Given 502 Kong 기본 형식(`{"message": ...}`) When 오류 분류 Then `upstream` (래퍼가 아니어도 깨지지 않음)
@@ -76,10 +77,10 @@
 - [ ] Given `git ls-files web` Then `config.js`가 없다
 
 ### 브라우저 (수동, 캡처를 PR·README에)
-- [ ] Given 비로그인 When 서울시청 줌 15 Then 추천 마커 20개, 상태 줄 `popularity`
-- [ ] Given 합성 유저 개발 토큰 붙여넣기 When 같은 화면 Then 상태 줄 `als`, 순서가 비로그인과 다르다
-- [ ] Given 상태 줄의 `X-Request-Id` When 대시보드 `요청 id`에 입력 Then gateway·place·recommend 로그가 나온다
-- [ ] Given 줌 16에서 지도를 조금 옮겼다 되돌림 Then 두 번째 이동의 타일 `X-Cache`가 대부분 `HIT`
+- [x] Given 비로그인 When 서울시청 줌 15 Then 추천 마커 20개, 상태 줄 `popularity`
+- [x] Given 합성 유저 개발 토큰 붙여넣기 When 같은 화면 Then 상태 줄 `als`, 순서가 비로그인과 다르다
+- [x] Given 상태 줄의 `X-Request-Id` When 대시보드 `요청 id`에 입력 Then gateway·place·recommend 로그가 나온다
+- [x] Given 줌 16에서 지도를 조금 옮겼다 되돌림 Then 두 번째 이동의 타일 `X-Cache`가 대부분 `HIT`
 
 ## 비범위
 - 리뷰 작성 UI, 가입 UI, 음식점 상세 화면, 카테고리 필터
@@ -103,13 +104,20 @@
 - `gateway-kong.md`: 라우트 `/map` → `web` 추가. "CORS는 지도 페이지 출처가 정해질 때" → 같은 출처로 정해져 CORS를 넣지 않는다
 - 기획서 §3 아키텍처·§3.2 리포 구조: `web/` 폴더와 `web` 컨테이너 없음 (추가 필요, 팀장). README 아키텍처의 "지도 클라이언트(VWorld 타일)"는 네이버 지도로 고친다 (8일차 변경)
 
-## 남은 수동 확인 (D8-T1 판정, 2026-12-08)
-- 개발 환경에서 네이버 인증이 401이라 지도 화면 항목(마커 20개·강조, 네이버 줌 == XYZ 줌 대조, 대시보드 `요청 id`, 캡처 `docs/img/map-*.png`)은 사용자가 NCP 콘솔 설정을 고친 뒤 확인한다. 목록 모드·API 수준은 QA 재실행으로 통과
+## 수동 확인 결과 (D8-T1b, 2026-12-08)
+NCP 콘솔 수정 후 Chrome(Playwright로 조작, 지도 영역 1060×816px)에서 `http://localhost:9000/map/`을 열어 확인했다. 캡처: `docs/img/map-popularity.png`, `map-als.png`, `map-tiles-z16.png` (README "지도 페이지")
+- **지도가 보이지 않던 결함 (수정)**: 네이버 지도가 `#map`에 inline `position: relative`를 넣어 `inset: 0`이 무시되고 높이가 0이 됐다. 그 상태의 `getBounds()`는 남==북이라 추천이 `400 bbox의 최소값은 최대값보다 작아야 합니다`. `#map`에 `width/height: 100%`를 주고, 경계가 비어 있으면 호출하지 않는 `isUsableBounds`(순수 함수, 테스트 추가)를 넣었다
+- 비로그인 서울시청 줌 15: 마커 20개, 목록 20개, `popularity`. 마커 3을 누르면 목록 3번이, 목록 7번을 누르면 마커 7이 강조된다
+- 합성 유저 1000000 토큰: `als`, 마커 20개. 1위가 `종로 별빛 치킨 13`(인기순) → `종로 아침 한식당 4859`(als)로 순서·구성 모두 다르다
+- 대시보드 `요청 id`에 als 요청의 `X-Request-Id`를 넣으니 로그 패널에 gateway(`/api/v1/places/recommend` 200)·place(같은 경로, `userId 1000000`)·recommend(`/internal/v1/rank`) 3줄이 나왔다
+- 줌 16 (지도 500×704px, 아래 "타일 12개 상한" 참고): 첫 표시 12타일 MISS 12 → 옮김 HIT 12 → 되돌림 HIT 12. 타일 목록에 (55883, 25378) 포함
+- **네이버 줌 == 표준 XYZ 줌**: 같은 크기(1060×816)의 네이버 지도를 서울시청에 줌 15·16으로 만들어 `getBounds()`와 `boundsAround(center, zoom, w, h)`를 비교하니 네 경계 차가 최대 3.4e-8도(네이버가 소수 7자리로 반올림)였다. `getZoom()`은 정수 15·16 그대로. 서울시청 한 점의 줌 16 타일은 (55883, 25378). `lib.js` 변경 없음
 
 ## 근거가 약한 부분
 - 네이버 지도 스크립트 파라미터 이름: **`ncpKeyId`로 확인** (2026-12-08, [NAVER Maps API v3 튜토리얼](https://navermaps.github.io/maps.js.en/docs/tutorial-1-Getting-Client-ID.html): NCP 서비스 개편으로 `ncpClientId` → `ncpKeyId`. 실제로 `ncpClientId`로 인증을 부르면 400). 무료 사용량·상업적 이용 조건은 미확인
-- Web 서비스 URL: [NCP Maps 문제 해결](https://guide.ncloud-docs.com/docs/maps-troubleshoot)은 "포트 번호와 URI를 뺀 호스트 도메인만" 등록하라고 한다 (`http://localhost:9000`이 아니라 `http://localhost`일 수 있음)
+- Web 서비스 URL: [NCP Maps 문제 해결](https://guide.ncloud-docs.com/docs/maps-troubleshoot)은 "포트 번호와 URI를 뺀 호스트 도메인만" 등록하라고 하지만, **실측으로는 포트 포함 `http://localhost:9000` 등록이 동작한다** (2026-12-08: `oapi.map.naver.com/v3/auth?ncpKeyId=<키>&url=http://localhost:9000/map/` → 200, `url=http://localhost/map/` → 401)
 - 키 인증이 실패하면(`navermap_authFailure`) 지도를 버리고 키 없을 때처럼 서울시청 기본 화면으로 목록만 보여 준다 (2026-12-08 구현 중 추가: 실패한 지도의 경계가 비어 bbox 400이 났다)
-- 네이버 지도 줌 값이 표준 XYZ 줌과 같은지(타일 계산 `lib.js`에 그대로 넣어도 되는지): 구현 첫 단계에서 서울시청 줌 16 → (55883, 25378) 대조로 확인
-- `localhost:9000`이 Web 서비스 URL로 등록되는지(포트 포함 여부): 사용자가 콘솔에서 등록
+- 네이버 지도 줌 값이 표준 XYZ 줌과 같은지: **같음으로 확인** (위 "수동 확인 결과")
+- `localhost:9000`이 Web 서비스 URL로 등록되는지(포트 포함 여부): **등록·동작 확인** (위 Web 서비스 URL 실측)
+- **타일 12개 상한이 데스크톱 화면에 작다** (2026-12-08 D8-T1b 발견, 미결정): 256px 타일이라 덮는 타일 수는 줌과 무관하게 화면 픽셀로 정해진다 (약 (W/256+1)×(H/256+1)). 지도 영역 1060×816px에서는 모든 줌에서 12개를 넘어 "확대하세요"만 나온다. 이번 확인·캡처는 창을 줄여(지도 500×704px) 했다. 상한을 올릴지(예: 30)는 팀장 판단
 - 줌 15 화면에서 추천 후보 500개 상한에 걸리면 화면 가장자리 음식점이 빠질 수 있다 (추천 스펙의 기존 동작)
