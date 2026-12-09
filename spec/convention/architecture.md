@@ -18,8 +18,8 @@ adapter(out) ──▶ implements port out ◀── application
 | `application/port/in` | 유스케이스 인터페이스 | `SearchRestaurantsUseCase` |
 | `application/port/out` | 외부 의존 인터페이스 | `RestaurantQueryPort`, `RankingPort`, `EventPublishPort` |
 | `application/service` | 유스케이스 구현, 트랜잭션 경계 | `SearchRestaurantsService` |
-| `adapter/in` | REST 컨트롤러, Kafka 소비자 | `RestaurantController` |
-| `adapter/out` | JPA/PostGIS, Redis, HTTP 클라이언트, Kafka 발행 | `RestaurantPersistenceAdapter`, `RecommendHttpAdapter` |
+| `adapter/in` | REST 컨트롤러, 이벤트 소비자(Redis Streams) | `RestaurantController` |
+| `adapter/out` | JPA/PostGIS, Redis, HTTP 클라이언트, 이벤트 발행(Redis Streams) | `RestaurantPersistenceAdapter`, `RecommendHttpAdapter` |
 
 ## 디렉터리
 Kotlin (place), 기준 패키지 `com.example.seoul_restaurant_recsys_place`:
@@ -53,7 +53,7 @@ main.py          # 조립(의존성 주입)만 담당
 | domain | 순수 단위 테스트 (프레임워크 없음). 가장 먼저 쓴다 |
 | application service | port out을 fake/mock으로 대체한 단위 테스트 |
 | adapter/in | 웹 슬라이스 테스트 (MockMvc, FastAPI TestClient) |
-| adapter/out | 통합 테스트 (Testcontainers: PostGIS, Redis, Kafka) |
+| adapter/out | 통합 테스트 (Testcontainers: PostGIS, Redis) |
 | 서비스 간 계약 | `contracts/`의 스키마로 양쪽 검증 |
 
 흐름: 유스케이스 테스트 작성 → 실패 확인 → domain/service 구현 → adapter 구현 → 통합 테스트.

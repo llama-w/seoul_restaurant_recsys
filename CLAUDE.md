@@ -21,7 +21,7 @@
 7. 서비스 간 계약은 `contracts/`(OpenAPI yml)가 기준이다. 계약을 먼저 바꾸고 양쪽을 맞춘다.
 8. 영속성: 기본은 ORM, PostGIS/집계/대량 처리처럼 쿼리가 핵심인 곳은 SQL 직접 (`spec/convention/persistence.md`). 선택은 항상 port 뒤에 숨긴다.
 9. 비밀값은 커밋하지 않는다 (`.env.*`, `.env.example`만 추적).
-10. 요청받지 않은 기능, 추상화, 빈 계층 클래스를 만들지 않는다. 이벤트 전달은 Kafka로 결정됨(6일차, `spec/features/infra-kafka-events.md`). DB 마이그레이션 도구는 결정됨(place Flyway, auth/recommend Alembic). rc 테이블(`interaction`, `model_run`)의 정본은 rc Alembic이고, `data/`의 `schema.sql`은 평가용 `sim.*`만 만든다.
+10. 요청받지 않은 기능, 추상화, 빈 계층 클래스를 만들지 않는다. 이벤트 전달은 Redis Streams(2026-12-09, `spec/features/infra-redis-streams-events.md`, 6일차 Kafka에서 메모리 예산 때문에 전환). DB 마이그레이션 도구는 결정됨(place Flyway, auth/recommend Alembic). rc 테이블(`interaction`, `model_run`)의 정본은 rc Alembic이고, `data/`의 `schema.sql`은 평가용 `sim.*`만 만든다.
 
 ## 명령
 ```bash
