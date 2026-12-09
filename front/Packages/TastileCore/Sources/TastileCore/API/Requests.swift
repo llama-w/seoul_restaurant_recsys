@@ -1,0 +1,41 @@
+import Foundation
+
+/// 요청 만들기 (순수). 네트워크는 `APIClient`가 한다.
+public enum Requests {
+    public static func recommend(base: URL, bounds: Bounds, limit: Int = 20, token: String?) -> URLRequest {
+        // bbox의 쉼표는 그대로 둔다 (퍼센트 인코딩하지 않는다)
+        var r = URLRequest(url: URL(string: "\(base.absoluteString)/api/v1/places/recommend?bbox=\(bboxString(bounds))&limit=\(limit)")!)
+        r.httpMethod = "GET"
+        authorize(&r, token)
+        return r
+    }
+
+    public static func createReview(base: URL, placeId: Int, draft: ReviewDraft, token: String) -> URLRequest {
+        struct Body: Encodable { let rating: Int; let content: String? }
+        var r = post(base, "/api/v1/places/\(placeId)/reviews", Body(rating: draft.rating, content: draft.content))
+        authorize(&r, token)
+        return r
+    }
+
+    public static func login(base: URL, email: String, password: String) -> URLRequest {
+        post(base, "/api/v1/auth/login", Credentials(email: email, password: password))
+    }
+
+    public static func signup(base: URL, email: String, password: String) -> URLRequest {
+        post(base, "/api/v1/auth/signup", Credentials(email: email, password: password))
+    }
+
+    private struct Credentials: Encodable { let email: String; let password: String }
+
+    private static func post<B: Encodable>(_ base: URL, _ path: String, _ body: B) -> URLRequest {
+        var r = URLRequest(url: URL(string: base.absoluteString + path)!)
+        r.httpMethod = "POST"
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.httpBody = try? JSONEncoder().encode(body)
+        return r
+    }
+
+    private static func authorize(_ r: inout URLRequest, _ token: String?) {
+        if let token { r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+    }
+}
