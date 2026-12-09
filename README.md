@@ -226,7 +226,10 @@ docker compose --env-file .env.dev logs -f recommend-worker    # 컨슈머 그�
 - 한계(발행 유실): 발행은 리뷰 커밋 후 비동기라, 브로커 장애 중 발행에 실패한 이벤트는 잃습니다(리뷰는 201로 저장됨). 아웃박스·DLQ는 범위 밖이고, 그 리뷰는 `rc.interaction`에 들어가지 않으므로 다음 학습으로도 복구되지 않습니다
 - 한계(학습 전환 경합): 학습이 `interaction`을 읽은 뒤부터 `rc:model:current`가 바뀌기 전까지 들어온 이벤트는 이전 run에만 반영되고 새 run의 벡터에서는 빠집니다(그 유저의 다음 이벤트나 다음 학습에서 복구)
 
-- 포트(호스트): gateway 9000(외부 진입점). auth 8000, recommend 8001(내부 API 직접 확인용), place 8080, Kafka 9094는 `127.0.0.1`에만 열려 있어 같은 PC에서의 직접 디버깅만 가능합니다
+- 포트(호스트): gateway 9000(외부 진입점). auth 8000, recommend 8001(내부 API 직접 확인용), place 8080, Kafka 9094, postgres 5432, redis 6379는 `127.0.0.1`에만 열려 있어 같은 PC에서의 직접 디버깅만 가능합니다(다른 PC에서 DB 클라이언트로 붙을 수 없음. 같은 PC의 `data/` 도구·`uv run pytest`·DB 클라이언트는 `localhost`로 그대로 동작)
+- Redis 영속: 이름 있는 볼륨 `redisdata` + AOF(`appendfsync everysec`)라 `down`/`up`, 컨테이너 재생성, 재부팅 뒤에도 학습 모델(`rc:model:*`)과 fold-in 벡터가 남습니다(잃는 범위 최대 약 1초). 모델 초기화가 필요하면 `docker compose down -v`(모든 볼륨 삭제) 또는 재학습(4)
+- 로그 로테이션: 모든 서비스가 `json-file` 드라이버에 `max-size 10m`, `max-file 3`(컨테이너당 최대 약 30MB). `docker compose logs`와 Alloy 수집은 그대로입니다
+- compose 정적 검사: `sh infra/compose_check.sh` (Docker 데몬 불필요, compose CLI와 jq만. gateway를 뺀 포트의 `127.0.0.1` 바인딩, Redis 볼륨·AOF, 로그 로테이션을 확인하고 어기면 종료 코드 1). 다른 파일 검사는 `sh infra/compose_check.sh -f <파일>`. CI(`ci-python.yml`의 `compose-check` job)에서도 돈다
 - 학습 전에 5를 호출해도 `strategy=popularity`로 200입니다. 학습을 다시 해도 recommend를 재시작할 필요가 없습니다(요청마다 `rc:model:current`를 읽음)
 - 학습 결과 확인: `curl -s -X POST localhost:8001/internal/v1/rank -H 'X-User-Id: 1000000' -H 'Content-Type: application/json' -d '{"candidateIds":[13,17,19]}'` 의 `modelRunId`
 - 합성 유저에게 이벤트가 없으면 `als`가 나오지 않습니다. 그때는 rc DB에서 `SELECT user_id FROM interaction LIMIT 1`로 고르세요.
