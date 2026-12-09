@@ -126,6 +126,7 @@ seoul_restaurant_recsys/
 │   ├── e2e/                           # 서비스 횡단 종단 스크립트 (6일차)
 │   └── observability/                 # Alloy, Loki, Prometheus, Grafana (7일차, `obs` profile)
 ├── web/                               # 지도 페이지 (8일차, Kong `/map` 뒤 nginx, 네이버 지도 JS API v3)
+├── front/                             # iOS 앱 (SwiftUI, XcodeGen `project.yml`, `Packages/TastileCore` 순수 로직, 테스트는 로컬 `scripts/test.sh`)
 ├── seoul_restaurant_recsys_auth/      # auth: FastAPI (app/)
 ├── seoul_restaurant_recsys_place/     # place: Kotlin + Spring Boot (Gradle)
 ├── seoul_restaurant_recsys_rc/        # recommend: FastAPI (app/, api·worker·batch)
