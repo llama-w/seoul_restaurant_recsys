@@ -214,7 +214,7 @@ curl -s -X POST localhost:9000/internal/v1/rank                                 
 - `.keys/public.pem`이 없으면 gateway가 기동하지 않습니다(compose `bind source path does not exist` 오류. `generate_dev_keys` 먼저). 키를 다시 만들면 auth와 gateway를 재시작하세요
 
 ### 리뷰 등록 → 추천 변화 (6일차, Redis Streams)
-`--profile app`이면 recommend-worker도 함께 뜹니다. place가 리뷰를 커밋한 뒤 Redis 스트림 `place.review-created`에 이벤트를 넣고(`XADD`, 필드 `payload` = 계약 JSON), recommend-worker가 소비자 그룹 `recommend-worker`로 읽어 recommend-worker가 소비해 `rc.interaction`에 저장한 다음 그 유저의 벡터를 아이템 벡터는 고정한 채 다시 계산(fold-in)해 서빙 중인 모델의 Redis에 씁니다. 다음 추천부터 반영되고, 이력 없는 신규 유저는 첫 리뷰로 `popularity`에서 `als`로 바뀝니다.
+`--profile app`이면 recommend-worker도 함께 뜹니다. place가 리뷰를 커밋한 뒤 Redis 스트림 `place.review-created`에 이벤트를 넣고(`XADD`, 필드 `payload` = 계약 JSON), recommend-worker가 소비자 그룹 `recommend-worker`로 읽어 `rc.interaction`에 저장한 다음 그 유저의 벡터를 아이템 벡터는 고정한 채 다시 계산(fold-in)해 서빙 중인 모델의 Redis에 씁니다. 다음 추천부터 반영되고, 이력 없는 신규 유저는 첫 리뷰로 `popularity`에서 `als`로 바뀝니다.
 
 ```bash
 # 위 1~4(적재·학습)를 마친 뒤. 가입 → 리뷰 3건 → als 전환·순서 변화 → 409·401 → interaction 3행 → worker 재시작 후에도 3행
