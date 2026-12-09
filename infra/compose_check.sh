@@ -33,8 +33,10 @@ violations=$(printf '%s' "$config" | jq -r --arg long "$LONG_RUNNING" '
         else
           ( if any(($s.redis.volumes // [])[]; .type == "volume" and .source == "redisdata" and .target == "/data")
             then [] else ["redis: /data가 이름 있는 볼륨 redisdata가 아니다"] end )
-          + ( ($s.redis.command // []) | if type == "array" then join(" ") else . end ) as $cmd
-            | ( if ($cmd | test("--appendonly yes")) then [] else ["redis: 명령에 --appendonly yes가 없다"] end )
+          # `X + Y as $v | Z`는 jq 1.7은 X + (Y as $v | Z), 1.8은 (X + Y) as $v | Z로 읽는다 (CI ubuntu-latest가 1.8).
+          # 버전과 상관없이 같게 읽히도록 바인딩 전체를 괄호로 감싼다. command는 배열(compose 정규화)·문자열 모두 받는다
+          + ( ( ($s.redis.command // []) | if type == "array" then join(" ") else . end ) as $cmd
+              | if ($cmd | test("--appendonly yes")) then [] else ["redis: 명령에 --appendonly yes가 없다"] end )
         end )
     + # (c) 로그 로테이션
       [ $long | split(" ")[] as $name
