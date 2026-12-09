@@ -30,4 +30,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - run: jq --version && docker compose version
       - run: sh infra/compose_check.sh
+      # 검사 자체의 회귀 테스트 (redis command 배열/문자열, 변이 사본은 FAIL). jq 버전 차이로 깨진 적이 있다
+      - run: sh infra/compose_check_test.sh
