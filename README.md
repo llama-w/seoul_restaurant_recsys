@@ -1,9 +1,12 @@
 # Tastile — 서울 음식점 개인화 추천
 
-지도 화면(bbox) 안의 서울 음식점을 유저 취향 순으로 추천하는 폴리글랏 MSA 백엔드.
-취향(taste) 기반 추천과 지도 타일(tile) 단위 캐싱에서 이름을 땄습니다. 1주일 MVP로 만들고 포트폴리오로 정리합니다.
+지도 화면(bbox) 안의 서울 음식점을 유저 취향 순으로 추천하는 폴리글랏 MSA. 백엔드 3개 서비스 + iOS 앱 + 웹 지도 페이지.
+취향(taste) 기반 추천과 지도 타일(tile) 단위 캐싱에서 이름을 땄습니다. 1주일 MVP로 시작해 포트폴리오로 정리하고 있습니다.
 
-> **상태: 7일차 MVP 완료.** auth·place·recommend·gateway(Kong)·Redis Streams 이벤트·관측(Grafana)·부하 테스트(k6)까지 docker compose로 돌아갑니다. 수치는 아래 [수치](#수치) 절.
+> **상태**
+> - 백엔드: auth·place·recommend·gateway(Kong)·Redis Streams 이벤트·관측(Grafana)·부하 테스트(k6)까지 docker compose로 돌아갑니다. 수치는 [수치](#수치) 절
+> - **프론트엔드 (신규)**: iOS 앱(SwiftUI, 네이버 지도) 1단계 중 지도 홈까지 완성, 웹 지도 페이지(네이버 지도 JS) 완성. 화면은 [화면](#화면) 절
+> - 다음: iOS 로그인·식당 상세·리뷰 쓰기 화면, 추천 고도화, AWS 배포(Terraform)
 
 ## 서비스
 | 서비스 | 폴더 | 스택 | 역할 |
@@ -11,18 +14,52 @@
 | auth | `seoul_restaurant_recsys_auth` | Python, FastAPI | 가입, 로그인, JWT 발급 |
 | place | `seoul_restaurant_recsys_place` | Kotlin, Spring Boot 4.1, PostGIS | 음식점 조회, 화면 기준 공간 검색, 리뷰 |
 | recommend | `seoul_restaurant_recsys_rc` | Python, FastAPI, implicit(ALS), Redis | 후보 재정렬, 벡터 학습/갱신 |
+| recommend-worker | `seoul_restaurant_recsys_rc` | Python, Redis Streams | 리뷰 이벤트 소비, 유저 벡터 즉시 갱신(fold-in) |
 | gateway | `gateway/` | Kong | 라우팅, JWT 검증 |
+| **iOS 앱** | `front/` | Swift, SwiftUI, 네이버 지도 iOS SDK, XcodeGen | 지도 홈(화면 안 추천 20개), 로그인·리뷰(진행 중) |
+| **웹 지도** | `web/` | 정적 HTML/JS, 네이버 지도 JS v3, nginx | 지도 위 추천·타일 시연 (`/map`) |
 
 추천은 2단계입니다. place가 bbox로 후보를 검색하고(PostGIS), recommend가 유저 벡터와의 내적으로 재정렬합니다.
 신규 유저와 recommend 장애 시에는 인기순으로 폴백합니다.
 
-## 아키텍처 (목표 설계)
+## 화면
 
-> 아래 구조는 설계이며, 구현은 [일정](spec/plan/seoul-restaurant-recsys-plan.md#9-1주일-일정)에 따라 진행합니다. 이벤트 전달은 6일차에 Kafka로 시작했고, 2026-12에 메모리 예산 때문에 Redis Streams로 바꿨습니다.
+### iOS 앱 (`front/`, SwiftUI)
+네이버 지도 iOS SDK 위에 화면 안 추천 20개를 번호 핀과 하단 시트 목록으로 보여 줍니다. 지도를 움직이면 0.3초 뒤 새 화면 기준으로 다시 추천하고(이전 요청은 취소). 핀을 누르면 목록이, 목록을 누르면 핀이 강조됩니다. 스펙: [front-ios-mvp](spec/features/front-ios-mvp.md), 실행: [front/README.md](front/README.md)
+
+<p>
+  <img src="docs/img/ios-map-home.png" width="280" alt="iOS 지도 홈: 서울시청 주변 추천 핀 20개와 인기 서울 맛집 목록">
+  <img src="docs/img/ios-map-popularity.png" width="280" alt="네이버 지도 인증 실패 시 대체 화면: 지도 없이 서울시청 기준 목록">
+</p>
+
+*왼쪽: 지도 홈 (비로그인이라 `인기순`). 오른쪽: 지도 키가 없거나 인증에 실패해도 앱이 죽지 않고 서울시청 기준 목록을 보여 주는 대체 화면*
+
+- 구조: 순수 로직(좌표·bbox 계산, 응답 디코딩, 오류 분류, 상태 모델)은 UI·SDK를 import하지 않는 로컬 패키지 `TastileCore`로 분리해 시뮬레이터 없이 `swift test`로 검증합니다(52개). 앱 쪽은 지도 어댑터와 화면만 가집니다 — 백엔드와 같은 헥사고날 원칙
+- 토큰은 키체인에 저장, 요청마다 `X-Request-Id`를 남겨 백엔드 로그(Grafana)와 이어 봅니다. 401이면 인기순으로 폴백합니다
+- 지도 키는 gitignore된 `Secrets.xcconfig`로만 넣고, Client Secret은 앱에 넣지 않습니다
+- 디자인 시안: [docs/design/stitch](docs/design/stitch) (Google Stitch로 5개 화면 시안 → SwiftUI로 구현)
+- 진행: 지도 홈 ✅ / 로그인·가입 ⬜ / 식당 상세 ⬜ / 리뷰 쓰기 ⬜ / 내 정보 ⬜
+
+### 웹 지도 페이지 (`http://localhost:9000/map/`)
+지도를 움직이면 화면(bbox) 안 추천 20개가 마커와 목록으로 바뀝니다. 같은 서울시청 줌 15 화면이라도 비로그인은 인기순(`popularity`), 합성 유저 토큰을 붙이면 개인화(`als`)로 순서가 달라집니다. 스펙: [web-map-page](spec/features/web-map-page.md)
+
+![비로그인: 서울시청 줌 15, 인기순 추천 20개](docs/img/map-popularity.png)
+*비로그인 (`popularity`). 상태 줄의 `X-Request-Id`를 대시보드 `요청 id`에 넣으면 이 요청의 gateway·place·recommend 로그가 나온다*
+
+![합성 유저 1000000 토큰: 같은 화면, ALS 개인화 추천](docs/img/map-als.png)
+*합성 유저 1000000의 개발 토큰 (`als`): 같은 화면에서 추천 목록이 바뀐다*
+
+![줌 16: 지도 영역 1060×816을 덮는 타일 20개, X-Cache 전부 HIT](docs/img/map-tiles-z16.png)
+*줌 16 타일 (주황 점 = 타일 API의 영역 안 음식점, 번호 마커 = 추천): 화면을 덮는 타일 20개를 불러 그린다. 한 번 불린 타일이라 모두 `HIT`*
+
+## 아키텍처
+
+> 이벤트 전달은 6일차에 Kafka로 시작했고, 2026-12에 메모리 예산 때문에 Redis Streams로 바꿨습니다.
 
 ```mermaid
 flowchart LR
-  C[지도 페이지<br/>네이버 지도 JS v3] --> GW[gateway: Kong]
+  IOS[iOS 앱<br/>SwiftUI + 네이버 지도 SDK] --> GW[gateway: Kong]
+  C[웹 지도 페이지<br/>네이버 지도 JS v3] --> GW
   GW -->|/map| WEB[web<br/>nginx 정적]
   GW --> AUTH[auth<br/>FastAPI]
   GW --> PLACE[place<br/>Kotlin / Spring]
@@ -71,18 +108,6 @@ flowchart LR
   POUT -.구현.-> CACHE
 ```
 
-### 지도 페이지 (`http://localhost:9000/map/`)
-지도를 움직이면 화면(bbox) 안 추천 20개가 마커와 목록으로 바뀝니다. 같은 서울시청 줌 15 화면이라도 비로그인은 인기순(`popularity`), 합성 유저 토큰을 붙이면 개인화(`als`)로 순서가 달라집니다. 스펙: [web-map-page](spec/features/web-map-page.md)
-
-![비로그인: 서울시청 줌 15, 인기순 추천 20개](docs/img/map-popularity.png)
-*비로그인 (`popularity`). 상태 줄의 `X-Request-Id`를 대시보드 `요청 id`에 넣으면 이 요청의 gateway·place·recommend 로그가 나온다*
-
-![합성 유저 1000000 토큰: 같은 화면, ALS 개인화 추천](docs/img/map-als.png)
-*합성 유저 1000000의 개발 토큰 (`als`): 같은 화면에서 추천 목록이 바뀐다*
-
-![줌 16: 지도 영역 1060×816을 덮는 타일 20개, X-Cache 전부 HIT](docs/img/map-tiles-z16.png)
-*줌 16 타일 (주황 점 = 타일 API의 영역 안 음식점, 번호 마커 = 추천): 화면을 덮는 타일 20개를 불러 그린다. 한 번 불린 타일이라 모두 `HIT`*
-
 ## 개발 방식
 
 스펙 주도(SDD) + 테스트 주도(TDD)로 진행하고, AI(Claude Code)는 이 규칙 안에서 구현을 돕는 페어로 씁니다. "프롬프트로 한 번에 생성"이 아니라, **사람이 스펙과 설계를 결정하고 AI가 규칙에 맞춰 구현하는 방식**입니다.
@@ -105,6 +130,7 @@ flowchart LR
 | 품질 게이트 | PR마다 GitHub Actions가 테스트와 린트 실행 (`ci-place`, `ci-python`). Testcontainers로 실제 PostGIS에서 테스트 |
 | 협업 규약 | Git Flow(`main`/`develop`/`feature/*`), Conventional Commits, 모든 변경은 PR로 병합 |
 | 계약 우선 | 서비스 간 API는 OpenAPI yml(`contracts/`)을 기준으로 양쪽을 맞춤 |
+| AI 에이전트 팀 | 팀장(사람과의 창구, 판정·병합) → 기획자(스펙 초안) → 개발자(Claude, TDD 구현) ⇄ QA(Codex, 인수 조건 재실행·변이 확인). **구현과 검증을 다른 회사 모델로 나눠** 같은 사각지대를 줄이고, 스펙·설계 승인은 사람이 함. 운영 기록: [team/](team/README.md) |
 
 ### 이 저장소에서 실제로 한 결정 예시
 - DB를 스키마가 아니라 **서비스별 데이터베이스로 분리**: 스키마 분리는 조인이 기술적으로 가능해서 규칙으로만 막히기 때문
@@ -243,6 +269,16 @@ docker compose --env-file .env.dev exec redis redis-cli XINFO GROUPS place.revie
 - 합성 유저에게 이벤트가 없으면 `als`가 나오지 않습니다. 그때는 rc DB에서 `SELECT user_id FROM interaction LIMIT 1`로 고르세요.
 - API를 GUI로 확인하려면 [Bruno](https://www.usebruno.com/)에서 `bruno/` 폴더를 컬렉션으로 열고 환경 `local`을 고르세요 (auth 가입→로그인→갱신, place 조회/추천, recommend 내부 API, 헬스체크, gateway 경유). CLI: `cd bruno && npx @usebruno/cli run --env local -r --env-var devToken=$DEV` (`gateway/4`가 개발 토큰을 쓴다. gateway 폴더만: `npx @usebruno/cli run gateway --env local --env-var devToken=$DEV`)
 
+### iOS 앱
+Xcode, `brew install xcodegen`이 필요합니다. 백엔드는 위처럼 로컬 gateway(`localhost:9000`)를 띄워 두고 씁니다.
+
+```bash
+cd front
+cp Config/Secrets.example.xcconfig Config/Secrets.xcconfig   # NAVER_MAP_CLIENT_ID 입력 (없어도 빌드·테스트는 됨)
+sh scripts/test.sh                                           # XcodeGen 생성 + Core swift test + 앱 xcodebuild test
+```
+NCP 콘솔 Maps 애플리케이션에 iOS Bundle ID `com.llamaw.tastile`을 등록해야 지도가 뜹니다. iOS는 CI 없이 로컬 테스트 결과를 PR에 붙입니다. 자세한 내용은 [front/README.md](front/README.md)
+
 ### 관측 (7일차, Grafana)
 로그(Loki)와 k6 지표(Prometheus)를 Grafana 대시보드 하나로 본다. 앱과 별도 `obs` profile이라 필요할 때만 켠다.
 
@@ -258,11 +294,19 @@ open http://127.0.0.1:3000/d/tastile        # 익명 Admin (127.0.0.1에만 열�
 
 ## 리포 구조
 ```
+seoul_restaurant_recsys_auth/       auth (FastAPI)
+seoul_restaurant_recsys_place/      place (Kotlin, Spring Boot)
+seoul_restaurant_recsys_rc/         recommend API + worker + ALS 학습 배치 (FastAPI)
+front/                              iOS 앱 (SwiftUI, XcodeGen, TastileCore 패키지)
+web/                                웹 지도 페이지 (nginx 정적)
+gateway/                            Kong 선언형 설정, smoke 테스트
 spec/{plan, convention, features}   기획서, 규약, 기능 스펙
 contracts/                          OpenAPI, 이벤트 스키마
 infra/postgres/init.sql             서비스별 DB(auth, place, rc) 생성, PostGIS 확장
 data/                               음식점 적재, 합성 데이터 생성기
 infra/observability/                Loki, Alloy, Prometheus, Grafana 설정과 대시보드 생성기 (obs profile)
-loadtest/                           k6
+loadtest/                           k6 시나리오와 결과
+bruno/                              API 컬렉션 (GUI 확인용)
+docs/                               README 이미지, 디자인 시안
 docker-compose.yml
 ```
