@@ -74,7 +74,7 @@ flowchart LR
     GW --> WEB[web] & AUTH[auth] & PLACE[place]
     PLACE --> REC[recommend] & K[(kafka)]
     K --> WK[recommend-worker]
-    PG[(postgres 127.0.0.1)] 
+    PG[(postgres 127.0.0.1)]
     RD[(redis 127.0.0.1, AOF)]
     OBS[obs: loki/alloy/prometheus/grafana 127.0.0.1]
   end
