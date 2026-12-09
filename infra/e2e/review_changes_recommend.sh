@@ -1,5 +1,6 @@
 #!/bin/sh
-# 6일차 완료 기준: 리뷰 등록 후 추천이 바뀐다 (spec/features/infra-kafka-events.md "종단 확인").
+# 6일차 완료 기준: 리뷰 등록 후 추천이 바뀐다 (spec/features/infra-kafka-events.md "종단 확인",
+# 전달 수단은 Redis Streams: spec/features/infra-redis-streams-events.md, 10·11단계).
 # 항목별 ok/FAIL, 하나라도 실패하면 종료 코드 1. 매 실행 새 이메일로 가입한다.
 # 전제: docker compose --env-file .env.dev --profile app up -d --build --wait, 음식점·합성 이벤트 적재, 학습 완료
 # 필요: curl, jq, docker. 실행: sh infra/e2e/review_changes_recommend.sh
@@ -16,6 +17,12 @@ WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 compose() { docker compose --project-directory "$ROOT" --env-file "$ROOT/.env.dev" "$@"; }
 rc_sql() { compose exec -T postgres psql -U postgres -d rc -Atc "$1"; }
+STREAM=place.review-created
+GROUP=recommend-worker
+redis_cli() { compose exec -T redis redis-cli "$@"; }
+xlen() { redis_cli XLEN "$STREAM"; }
+# XPENDING 요약의 첫 줄 = 그룹의 미확인 엔트리 수
+xpending() { redis_cli XPENDING "$STREAM" "$GROUP" | head -1; }
 
 pass=0
 fail=0
@@ -125,5 +132,34 @@ compose restart recommend-worker >/dev/null 2>&1
 sleep 5
 ROWS_AFTER=$(rc_sql "SELECT count(*) FROM interaction WHERE user_id = $USER_ID AND event_type = 'REVIEW'")
 check "9. after recommend-worker restart still 3 rows" [ "$ROWS_AFTER" = "3" ]
+
+# 10. 이벤트 버퍼: worker 를 멈춘 동안의 리뷰는 스트림에 남았다가 worker 재기동 후 반영된다
+FOURTH=$(jq -r '.result.rankedIds[3] // empty' "$WORK/rank.body" 2>/dev/null)
+compose stop recommend-worker >/dev/null 2>&1
+LEN0=$(xlen)
+PENDING0=$(xpending)
+req review4 -X POST "$GW/api/v1/places/$FOURTH/reviews" -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -H "X-Request-Id: e2e-review-$$-4" -d '{"rating":5}'
+check "10. review restaurant $FOURTH while worker stopped -> 201" status_is review4 201
+LEN1=$(xlen)
+PENDING1=$(xpending)
+echo "     XLEN $LEN0 -> $LEN1, XPENDING $PENDING0 -> $PENDING1"
+check "10. XLEN grew by 1 while worker stopped" [ "$LEN1" -eq $((LEN0 + 1)) ]
+check "10. XPENDING unchanged while worker stopped" [ "$PENDING1" = "$PENDING0" ]
+compose start recommend-worker >/dev/null 2>&1
+waited=0
+while :; do
+  ROWS4=$(rc_sql "SELECT count(*) FROM interaction WHERE user_id = $USER_ID AND event_type = 'REVIEW'")
+  if [ "$ROWS4" = "4" ] || [ "$waited" -ge "$WAIT_SECONDS" ]; then
+    break
+  fi
+  sleep 1
+  waited=$((waited + 1))
+done
+echo "     waited ${waited}s"
+check "10. after worker start 4 REVIEW rows (within ${WAIT_SECONDS}s)" [ "$ROWS4" = "4" ]
+
+# 11. 처리가 끝난 뒤 소비자 그룹의 미확인 엔트리 0
+check "11. XPENDING $STREAM $GROUP -> 0" [ "$(xpending)" = "0" ]
 
 finish

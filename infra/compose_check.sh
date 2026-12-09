@@ -12,7 +12,7 @@ set -u
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 # 로그 로테이션 필수 대상 (일회성 k6는 제외)
-LONG_RUNNING="postgres redis auth recommend recommend-worker place gateway web kafka loki alloy prometheus grafana"
+LONG_RUNNING="postgres redis auth recommend recommend-worker place gateway web loki alloy prometheus grafana"
 
 config=$(docker compose --project-directory "$ROOT" --env-file "$ROOT/.env.example" \
   --profile app --profile obs "$@" config --format json) || {

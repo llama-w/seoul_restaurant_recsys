@@ -1,6 +1,7 @@
 # 공통 JSON 로그와 요청 완료 로그
 - 서비스: auth, place, recommend(api, worker), gateway / 관련 일차: 7 (D7-T1)
 - 상태: 승인됨 (2026-11-28)
+- **전달 수단 변경 (2026-12-09)**: Kafka → Redis Streams ([infra-redis-streams-events.md](infra-redis-streams-events.md)). 이 문서의 Kafka 관련 절(어댑터, 설정, 테스트, 로그 필드)은 그 문서의 "문서 이탈" 표와 인수 조건이 우선한다. 처리 정책·스키마는 그대로
 - 승인 질문: [infra-observability](infra-observability.md)의 "7일차 승인 질문" 2번
 
 ## 목적

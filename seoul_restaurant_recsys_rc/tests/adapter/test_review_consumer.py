@@ -23,8 +23,12 @@ class TransientError(Exception):
     pass
 
 
-def valid(offset: int, user_id: int = 42) -> Message:
-    return Message(0, offset, json.dumps({**EXAMPLE, "userId": user_id}).encode())
+def sid(n: int) -> str:
+    return f"1765250000000-{n}"
+
+
+def valid(n: int, user_id: int = 42) -> Message:
+    return Message(sid(n), json.dumps({**EXAMPLE, "userId": user_id}).encode())
 
 
 class FakeSource:
@@ -35,8 +39,8 @@ class FakeSource:
     async def next(self):
         return self._messages.pop(0) if self._messages else None
 
-    async def commit(self, message):
-        self.calls.append(("commit", message.offset))
+    async def ack(self, message):
+        self.calls.append(("ack", message.stream_id))
 
 
 class FakeUseCase:
@@ -80,29 +84,35 @@ def run(messages, failures=(), stop_after_sleeps=None, results=()):
     return calls, sleeps
 
 
-def test_each_message_is_processed_then_committed():
+def test_each_message_is_processed_then_acked():
     calls, _ = run([valid(0, 1), valid(1, 2), valid(2, 3)])
 
     assert calls == [
         ("apply", 1),
-        ("commit", 0),
+        ("ack", sid(0)),
         ("apply", 2),
-        ("commit", 1),
+        ("ack", sid(1)),
         ("apply", 3),
-        ("commit", 2),
+        ("ack", sid(2)),
     ]
 
 
-def test_unparsable_message_is_committed_without_calling_service():
-    calls, _ = run([Message(0, 0, b"not json"), valid(1)])
+def test_unparsable_message_is_acked_without_calling_service():
+    calls, _ = run([Message(sid(0), b"not json"), valid(1)])
 
-    assert calls == [("commit", 0), ("apply", 42), ("commit", 1)]
+    assert calls == [("ack", sid(0)), ("apply", 42), ("ack", sid(1))]
 
 
-def test_transient_errors_retry_same_message_with_backoff_and_no_commit():
+def test_trimmed_message_without_value_is_acked_without_calling_service():
+    calls, _ = run([Message(sid(0), None), valid(1)])
+
+    assert calls == [("ack", sid(0)), ("apply", 42), ("ack", sid(1))]
+
+
+def test_transient_errors_retry_same_message_with_backoff_and_no_ack():
     calls, sleeps = run([valid(0)], failures=[TransientError(), TransientError(), None])
 
-    assert calls == [("apply", 42), ("apply", 42), ("apply", 42), ("commit", 0)]
+    assert calls == [("apply", 42), ("apply", 42), ("apply", 42), ("ack", sid(0))]
     assert sleeps == [1, 2]
 
 
@@ -113,7 +123,7 @@ def test_transient_backoff_is_capped_at_30_seconds():
     assert sleeps == [1, 2, 4, 8, 16, 30, 30]
 
 
-def test_unexpected_errors_give_up_after_three_attempts_and_commit():
+def test_unexpected_errors_give_up_after_three_attempts_and_ack():
     calls, sleeps = run(
         [valid(0), valid(1, 7)],
         failures=[ValueError("bug"), ValueError("bug"), ValueError("bug"), None],
@@ -123,14 +133,14 @@ def test_unexpected_errors_give_up_after_three_attempts_and_commit():
         ("apply", 42),
         ("apply", 42),
         ("apply", 42),
-        ("commit", 0),
+        ("ack", sid(0)),
         ("apply", 7),
-        ("commit", 1),
+        ("ack", sid(1)),
     ]
     assert sleeps == []
 
 
-def test_stop_during_infrastructure_retry_exits_without_commit():
+def test_stop_during_infrastructure_retry_exits_without_ack():
     calls, sleeps = run(
         [valid(0), valid(1)], failures=[TransientError()] * 10, stop_after_sleeps=2
     )
@@ -161,7 +171,7 @@ def event_message(offset, request_id=..., occurred_at=None):
         body.pop("requestId", None)
     else:
         body["requestId"] = request_id
-    return Message(0, offset, json.dumps(body).encode())
+    return Message(sid(offset), json.dumps(body).encode())
 
 
 def test_applied_log_has_fixed_message_and_fields(worker_logs):
@@ -188,15 +198,39 @@ def test_request_id_does_not_leak_to_next_event(worker_logs):
     assert "requestId" not in second
 
 
-def test_poison_message_logs_skipped_with_reason_partition_offset(worker_logs):
-    run([Message(2, 41, b"not json")])
+def test_poison_message_logs_skipped_with_reason_and_stream_id(worker_logs):
+    run([Message("1765250000000-41", b"not json")])
 
     [line] = worker_logs("review event skipped")
     assert line["level"] == "WARN"
     assert line["reason"] == "poison"
-    assert line["partition"] == 2
-    assert line["offset"] == 41
+    assert line["streamId"] == "1765250000000-41"
+    assert "partition" not in line
+    assert "offset" not in line
     assert "eventId" not in line
+
+
+def test_trimmed_message_logs_skipped_reason_trimmed(worker_logs):
+    run([Message("1765250000000-7", None)])
+
+    [line] = worker_logs("review event skipped")
+    assert line["level"] == "WARN"
+    assert line["reason"] == "trimmed"
+    assert line["streamId"] == "1765250000000-7"
+    assert "partition" not in line
+
+
+def test_retry_and_error_logs_carry_stream_id(worker_logs):
+    run(
+        [event_message(3, "r-8")],
+        failures=[TransientError(), ValueError("bug")] + [ValueError("bug")] * 2,
+    )
+
+    [retry] = worker_logs("review event retry")
+    [skipped] = worker_logs("review event skipped")
+    assert retry["streamId"] == sid(3)
+    assert skipped["streamId"] == sid(3)
+    assert "offset" not in retry and "offset" not in skipped
 
 
 def test_unexpected_errors_log_skipped_reason_error_with_stack(worker_logs):
@@ -225,7 +259,11 @@ def _all_values_scalar(line: dict) -> bool:
 
 def test_worker_log_values_are_scalars_and_run_id_is_last_run(worker_logs):
     run(
-        [event_message(0, "r-5"), Message(0, 1, b"not json"), event_message(2, "r-6")],
+        [
+            event_message(0, "r-5"),
+            Message(sid(1), b"not json"),
+            event_message(2, "r-6"),
+        ],
         results=[ApplyResult(True, [7, 8], 1), ApplyResult(True, [], 0, model=False)],
     )
 

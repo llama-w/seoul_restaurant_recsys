@@ -3,6 +3,7 @@
 - 서비스: place
 - 관련 일차: 6일차 (2/4). 이벤트 계약·Kafka는 [infra-kafka-events.md](infra-kafka-events.md), 소비는 [recommend-worker-review-events.md](recommend-worker-review-events.md)
 - 상태: 승인됨 (2026-11-16)
+- **전달 수단 변경 (2026-12-09)**: Kafka → Redis Streams ([infra-redis-streams-events.md](infra-redis-streams-events.md)). 이 문서의 Kafka 관련 절(어댑터, 설정, 테스트, 로그 필드)은 그 문서의 "문서 이탈" 표와 인수 조건이 우선한다. 처리 정책·스키마는 그대로
 - 승인 질문 번호는 [infra-kafka-events.md](infra-kafka-events.md#승인-질문-6일차-스펙-4개-공통-번호)의 공통 목록
 
 ## 목적

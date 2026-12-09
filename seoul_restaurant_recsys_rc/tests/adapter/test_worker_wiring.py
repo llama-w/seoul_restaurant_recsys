@@ -1,10 +1,12 @@
+import tomllib
+from pathlib import Path
+
 import psycopg
 import pytest
 from redis.exceptions import ConnectionError as RedisConnectionError
 from redis.exceptions import TimeoutError as RedisTimeoutError
 
 from app.adapter.inbound.messaging.wiring import (
-    consumer_options,
     is_transient,
     worker_settings,
 )
@@ -32,29 +34,30 @@ def test_other_errors_are_not_transient(error):
 
 
 def test_worker_settings_defaults_and_env():
-    assert worker_settings({}).bootstrap == "localhost:9094"
+    defaults = worker_settings({})
+    assert defaults.stream == "place.review-created"
+    assert defaults.group == "recommend-worker"
+    assert defaults.consumer == "worker-1"
+    assert defaults.claim_min_idle_ms == 60_000
     s = worker_settings(
         {
-            "RC_KAFKA_BOOTSTRAP": "kafka:9092",
+            "RC_WORKER_CONSUMER": "worker-2",
             "RC_DB_URL": "postgresql://u:p@postgres:5432/rc",
             "REDIS_URL": "redis://redis:6379/0",
         }
     )
-    assert (s.bootstrap, s.db_url, s.redis_url) == (
-        "kafka:9092",
+    assert (s.consumer, s.db_url, s.redis_url) == (
+        "worker-2",
         "postgresql://u:p@postgres:5432/rc",
         "redis://redis:6379/0",
     )
-    assert s.group_id == "recommend-worker"
-    assert s.topic == "place.review-created"
 
 
-def test_consumer_options_refresh_metadata_quickly_and_commit_manually():
-    options = consumer_options(worker_settings({"RC_KAFKA_BOOTSTRAP": "kafka:9092"}))
-
-    # 빈 볼륨에서 place 가 토픽을 만들기 전에 구독해도 10초 안에 할당받는다 (기본 5분)
-    assert options["metadata_max_age_ms"] == 10_000
-    assert options["group_id"] == "recommend-worker"
-    assert options["enable_auto_commit"] is False
-    assert options["auto_offset_reset"] == "earliest"
-    assert options["bootstrap_servers"] == "kafka:9092"
+def test_worker_has_no_kafka_client():
+    root = Path(__file__).resolve().parents[2]
+    pyproject = tomllib.loads((root / "pyproject.toml").read_text())
+    assert not any(
+        d.startswith("aiokafka") for d in pyproject["project"]["dependencies"]
+    )
+    for py in (root / "app").rglob("*.py"):
+        assert "aiokafka" not in py.read_text(), py

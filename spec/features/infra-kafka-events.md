@@ -2,7 +2,7 @@
 
 - 서비스: infra, contracts (place 발행 / recommend-worker 소비)
 - 관련 일차: 6일차 (1/4). 발행은 [place-review-create.md](place-review-create.md), 소비는 [recommend-worker-review-events.md](recommend-worker-review-events.md), 타일은 [place-tile-cache.md](place-tile-cache.md)
-- 상태: 승인됨 (2026-11-16)
+- 상태: 승인됨 (2026-11-16) → **대체됨 (2026-12-09, [infra-redis-streams-events.md](infra-redis-streams-events.md))**: 전달 수단·토픽·compose·kafka profile. 이벤트 스키마와 종단 확인 절은 그대로 유효. 본문은 이력으로 둔다
 
 ## 목적
 기획서가 6일차로 미뤄 둔 "Kafka 도입 여부"를 정하고, place → recommend-worker 리뷰 이벤트의 계약과 compose 구성을 정한다. 6일차 완료 기준 "리뷰 등록 후 추천 결과가 바뀜"을 compose에서 재현하는 종단 절차도 여기 둔다.

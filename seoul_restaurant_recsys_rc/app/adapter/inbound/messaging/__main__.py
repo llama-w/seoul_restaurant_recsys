@@ -1,7 +1,6 @@
 """recommend-worker: `python -m app.adapter.inbound.messaging`."""
 
 import asyncio
-import logging
 import os
 import signal
 
@@ -12,7 +11,7 @@ from app.core.logging import configure_logging
 async def _main() -> None:
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
-    # SIGTERM/SIGINT: 처리 중인 메시지를 마치고 커밋한 뒤 종료한다
+    # SIGTERM/SIGINT: 처리 중인 메시지를 마치고 확인(XACK)한 뒤 종료한다
     for sig in (signal.SIGTERM, signal.SIGINT):
         loop.add_signal_handler(sig, stop.set)
     await run_worker(worker_settings(os.environ), stop)
@@ -20,7 +19,6 @@ async def _main() -> None:
 
 def main() -> None:
     configure_logging("recommend-worker")
-    logging.getLogger("aiokafka").setLevel(logging.WARNING)
     asyncio.run(_main())
 
 

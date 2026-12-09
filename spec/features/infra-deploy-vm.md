@@ -2,6 +2,7 @@
 
 - 서비스: infra (compose, CI/CD, 서버 스크립트), gateway·web 설정 일부 / 관련 단계: 출시 트랙 R2 ([app-store-release-roadmap.md](../plan/app-store-release-roadmap.md)) (2~3일)
 - 상태: **보류 초안** (2026-12-08 사용자: 방향 동의 — 결정 1, 3~6, 8~12 추천안. 단 서버 작업은 로컬에서 앱·백엔드를 다 만든 뒤 시작한다. 그때 Terraform으로 진행하며 도메인(2)·알림 수신처(7)와 본문 승인을 받는다). 배포 트리거: `main` 병합 시 운영 배포, `develop`은 CI(테스트·빌드)만, release 브랜치는 1인 프로젝트라 만들지 않고 `develop` → `main` PR로 출시
+- **2026-12-09 반영 필요**: 이벤트 전달을 Redis Streams로 전환([infra-redis-streams-events.md](infra-redis-streams-events.md))해 kafka 컨테이너가 없어진다. 배포 작업 때 메모리 예산의 kafka 행·그림·포트·백업 문구를 지우고, Redis `maxmemory`를 둔다면 `volatile-lru`만(스트림·모델 키 TTL 금지, 결정 7)으로 다시 정한다
 - 작성: 2026-12-08 (기획자)
 - 사용자 결정(2026-12-08, 이 문서의 전제): k8s 없이 **VM 1대 + Docker Compose**, 메모리 8GB급. 클라우드는 NCP와 AWS Lightsail(서울) 중 고른다 (결정 D1)
 - **팀장 수정 (2026-12-08, 사용자 방향)**: 아래 "2단계 구성"이 이 문서의 상위 전제다. Terraform 필수, 클라우드는 **AWS Lightsail 서울 2GB(US$12) + 메모리 다이어트, 안 되면 4GB**(같은 날 사용자: 오라클 제외, "최대한 무료에 가깝게"). Lightsail은 IPv4 리눅스 $5·$7·$12 번들에 첫 인스턴스부터 3개월 무료(한시 제공, [Lightsail 요금](https://aws.amazon.com/lightsail/pricing), 2026-12-08 확인) → $12 번들이 무료 대상, $24(4GB)는 아님. 본문의 8GB 전제는 아래 "메모리 예산"으로 대체한다
