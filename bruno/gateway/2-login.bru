@@ -1,0 +1,29 @@
+meta {
+  name: 2. 로그인 (토큰 저장)
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{gatewayUrl}}/api/v1/auth/login
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "email": "{{gwEmail}}",
+    "password": "{{password}}"
+  }
+}
+
+vars:post-response {
+  gwAccessToken: res.body.result.accessToken
+}
+
+tests {
+  test("200 with token", () => {
+    expect(res.status).to.equal(200);
+    expect(res.body.result.accessToken).to.be.a("string");
+  });
+}

@@ -1,0 +1,51 @@
+{
+  "testid": "tiles-1203-2204",
+  "scenario": "tiles",
+  "conditions": {
+    "vus": 30,
+    "measureSeconds": 120,
+    "gitSha": "f052baf",
+    "kongWorkers": 2,
+    "restaurants": 11371,
+    "modelRunId": 6,
+    "dockerCpus": 15,
+    "dockerMemGiB": 11.7,
+    "placeVirtualThreads": false,
+    "hikariMaxPool": 10,
+    "sameVmAsServices": true
+  },
+  "measure": {
+    "reqs": 909870,
+    "rps": 7582.25,
+    "p50": 3.2,
+    "p95": 8.76,
+    "p99": 15.77,
+    "max": 64.11,
+    "failedRate": 0
+  },
+  "byEndpoint": {
+    "bbox": {
+      "reqs": 943260,
+      "rps": 7860.5,
+      "p50": 3.03,
+      "p95": 8.69,
+      "p99": 14.89,
+      "max": 94.74,
+      "failedRate": 0
+    },
+    "tile": {
+      "reqs": 909870,
+      "rps": 7582.25,
+      "p50": 3.2,
+      "p95": 8.76,
+      "p99": 15.77,
+      "max": 64.11,
+      "failedRate": 0
+    }
+  },
+  "tile": {
+    "hitRate": 0.99989,
+    "hitP95": 8.76,
+    "missP95": 10.69
+  }
+}

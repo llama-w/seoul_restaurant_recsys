@@ -1,0 +1,26 @@
+meta {
+  name: 7. 타일 조회 (서울시청 z16, X-Cache)
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{placeUrl}}/api/v1/places/tiles/16/55883/25378
+  body: none
+  auth: none
+}
+
+docs {
+  지도 타일(z/x/y, 웹 메르카토르 XYZ) 안 영업 중 음식점 인기순 상위 100. z는 13~18.
+  첫 요청은 `X-Cache: MISS`, 10분 안의 같은 타일은 `HIT`. Redis 장애면 `BYPASS`로 DB 결과를 준다.
+  이 타일 안 음식점에 리뷰가 등록되면 캐시가 지워져 다시 `MISS`.
+}
+
+tests {
+  test("200 with tile and X-Cache", () => {
+    expect(res.status).to.equal(200);
+    expect(res.body.result.z).to.equal(16);
+    expect(res.body.result.items).to.be.an("array");
+    expect(["HIT", "MISS", "BYPASS"]).to.include(res.headers["x-cache"]);
+  });
+}

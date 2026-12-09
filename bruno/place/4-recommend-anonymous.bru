@@ -1,0 +1,15 @@
+meta {
+  name: 4. 개인화 추천 (비로그인 → popularity)
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{placeUrl}}/api/v1/places/recommend?bbox={{bbox}}&limit=10
+  body: none
+  auth: none
+}
+
+tests {
+  test("strategy popularity", () => expect(res.body.result.strategy).to.equal("popularity"));
+}

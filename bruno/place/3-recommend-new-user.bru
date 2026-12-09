@@ -1,0 +1,23 @@
+meta {
+  name: 3. 개인화 추천 (신규 유저 → popularity)
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{placeUrl}}/api/v1/places/recommend?bbox={{bbox}}&limit=10
+  body: none
+  auth: none
+}
+
+headers {
+  X-User-Id: 8999999999
+}
+
+docs {
+  리뷰·이벤트가 한 번도 없는 유저 id. 다른 요청이 이 id로 리뷰를 남기면 als가 되므로 전용으로 둔다.
+}
+
+tests {
+  test("strategy popularity", () => expect(res.body.result.strategy).to.equal("popularity"));
+}

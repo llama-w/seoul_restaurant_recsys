@@ -8,3 +8,6 @@ wheels/
 
 # Virtual environments
 .venv
+
+# 개발용 JWT 키
+.keys/

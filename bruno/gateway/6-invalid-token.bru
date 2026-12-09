@@ -1,0 +1,24 @@
+meta {
+  name: 6. 잘못된 토큰 → 401
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{gatewayUrl}}/api/v1/places/recommend?bbox={{bbox}}&limit=10
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer abc
+}
+
+tests {
+  test("401 GATEWAY_INVALID_TOKEN", () => {
+    expect(res.status).to.equal(401);
+    expect(res.body.code).to.equal(401);
+    expect(res.body.result.errorCode).to.equal("GATEWAY_INVALID_TOKEN");
+    expect(res.headers["www-authenticate"]).to.equal("Bearer");
+  });
+}

@@ -18,8 +18,8 @@ adapter(out) ──▶ implements port out ◀── application
 | `application/port/in` | 유스케이스 인터페이스 | `SearchRestaurantsUseCase` |
 | `application/port/out` | 외부 의존 인터페이스 | `RestaurantQueryPort`, `RankingPort`, `EventPublishPort` |
 | `application/service` | 유스케이스 구현, 트랜잭션 경계 | `SearchRestaurantsService` |
-| `adapter/in` | REST 컨트롤러, Kafka 소비자 | `RestaurantController` |
-| `adapter/out` | JPA/PostGIS, Redis, HTTP 클라이언트, Kafka 발행 | `RestaurantPersistenceAdapter`, `RecommendHttpAdapter` |
+| `adapter/in` | REST 컨트롤러, 이벤트 소비자(Redis Streams) | `RestaurantController` |
+| `adapter/out` | JPA/PostGIS, Redis, HTTP 클라이언트, 이벤트 발행(Redis Streams) | `RestaurantPersistenceAdapter`, `RecommendHttpAdapter` |
 
 ## 디렉터리
 Kotlin (place), 기준 패키지 `com.example.seoul_restaurant_recsys_place`:
@@ -43,6 +43,7 @@ main.py          # 조립(의존성 주입)만 담당
 ## 규칙
 - 웹 DTO, JPA 엔티티/ORM 모델은 adapter 전용. domain 모델과 서로 변환(매퍼)한다.
 - 트랜잭션은 application service에서 시작한다. 컨트롤러와 domain에서는 열지 않는다.
+  - 예외: place의 application 계층은 프레임워크를 모르는 순수 클래스라 `@Transactional`을 붙이지 않는다. 함께 원자적이어야 하는 쓰기는 port 메서드 하나로 묶고 adapter가 한 트랜잭션으로 처리한다 ([place-review-create](../features/place-review-create.md))
 - 서비스 간 호출(place → recommend)과 이벤트 발행은 port out으로 추상화한다. 서킷 브레이커/타임아웃/폴백은 그 adapter 안에서 처리한다.
 - 서비스가 작으므로 계층을 위한 빈 클래스는 만들지 않는다. 필요한 유스케이스가 생길 때 port를 추가한다.
 
@@ -52,7 +53,7 @@ main.py          # 조립(의존성 주입)만 담당
 | domain | 순수 단위 테스트 (프레임워크 없음). 가장 먼저 쓴다 |
 | application service | port out을 fake/mock으로 대체한 단위 테스트 |
 | adapter/in | 웹 슬라이스 테스트 (MockMvc, FastAPI TestClient) |
-| adapter/out | 통합 테스트 (Testcontainers: PostGIS, Redis, Kafka) |
+| adapter/out | 통합 테스트 (Testcontainers: PostGIS, Redis) |
 | 서비스 간 계약 | `contracts/`의 스키마로 양쪽 검증 |
 
 흐름: 유스케이스 테스트 작성 → 실패 확인 → domain/service 구현 → adapter 구현 → 통합 테스트.

@@ -7,6 +7,7 @@
 | auth | `seoul_restaurant_recsys_auth` | Python 3.12, FastAPI |
 | place | `seoul_restaurant_recsys_place` | Kotlin 2.3, Spring Boot 4.1, Java 25, PostGIS |
 | recommend | `seoul_restaurant_recsys_rc` | Python 3.12, FastAPI, implicit(ALS), Redis |
+| iOS 앱 | `front` | Swift, SwiftUI, 네이버 지도 iOS SDK, XcodeGen (테스트는 로컬 `front/scripts/test.sh`만) |
 
 문서에서는 짧은 서비스명(auth, place, recommend)을 쓰고, 경로를 다룰 때는 위 폴더명을 쓴다.
 
@@ -18,25 +19,17 @@
 5. **헥사고날** (`spec/convention/architecture.md`): domain은 프레임워크를 import하지 않고, adapter끼리 직접 호출하지 않는다.
 6. **Git Flow + Conventional Commits** (`spec/convention/git.md`): `main`, `develop`에 직접 커밋하지 않는다. 브랜치는 `feature/<서비스>-<내용>`.
 7. 서비스 간 계약은 `contracts/`(OpenAPI yml)가 기준이다. 계약을 먼저 바꾸고 양쪽을 맞춘다.
-8. 비밀값은 커밋하지 않는다 (`.env.*`, `.env.example`만 추적).
-9. 요청받지 않은 기능, 추상화, 빈 계층 클래스를 만들지 않는다. 아직 미정인 것(Kafka, DB 마이그레이션 도구)은 기획서의 결정 시점까지 구현하지 않는다.
+8. 영속성: 기본은 ORM, PostGIS/집계/대량 처리처럼 쿼리가 핵심인 곳은 SQL 직접 (`spec/convention/persistence.md`). 선택은 항상 port 뒤에 숨긴다.
+9. 비밀값은 커밋하지 않는다 (`.env.*`, `.env.example`만 추적).
+10. 요청받지 않은 기능, 추상화, 빈 계층 클래스를 만들지 않는다. 이벤트 전달은 Redis Streams(2026-12-09, `spec/features/infra-redis-streams-events.md`, 6일차 Kafka에서 메모리 예산 때문에 전환). DB 마이그레이션 도구는 결정됨(place Flyway, auth/recommend Alembic). rc 테이블(`interaction`, `model_run`)의 정본은 rc Alembic이고, `data/`의 `schema.sql`은 평가용 `sim.*`만 만든다.
 
 ## 명령
 ```bash
 # 인프라 (PostgreSQL+PostGIS, Redis)
-docker compose -f docker-compose.dev.yml --env-file .env.dev up -d
+docker compose --env-file .env.dev up -d
 
-# Python 서비스 (서비스 폴더에서)
-uv sync
-uv run pytest
-uv run ruff check . && uv run ruff format .
-
-# place (서비스 폴더에서, 테스트는 Docker 필요: Testcontainers)
-./gradlew test
-./gradlew bootRun
 ```
+- Python 서비스는 uv(`uv run pytest`, ruff), place는 Gradle. place와 DB 통합 테스트는 Docker 필요 (Testcontainers)
 
 ## 구조 메모
-- Python: `app/` 레이아웃(빌드 없음). `app/{domain, application, adapter/{inbound,outbound}, core}`, 테스트는 `tests/`
-- place: 기준 패키지 `com.example.seoul_restaurant_recsys_place` 아래 `domain`, `application`, `adapter`, `config`
-- DB는 서비스별 스키마(`auth`, `place`, `recommend`)로 분리. 다른 서비스 스키마를 조인하지 않는다.
+- DB는 서비스별 데이터베이스(`auth`, `place`, `rc`)로 분리 (Postgres 인스턴스 1개, 개발용 계정 `postgres/postgres` 공통). 다른 서비스 DB를 직접 조회하지 않는다. 예외: `data/` 오프라인 도구는 시드/평가 데이터 생성을 위해 `place` DB를 읽기 전용으로 조회할 수 있다 (`spec/features/data-sim-load.md`).

@@ -1,0 +1,46 @@
+package com.example.seoul_restaurant_recsys_place.config
+
+import com.example.seoul_restaurant_recsys_place.application.port.`in`.CreateReviewUseCase
+import com.example.seoul_restaurant_recsys_place.application.port.`in`.GetTileUseCase
+import com.example.seoul_restaurant_recsys_place.application.port.`in`.RecommendPlacesUseCase
+import com.example.seoul_restaurant_recsys_place.application.port.`in`.SearchPlacesUseCase
+import com.example.seoul_restaurant_recsys_place.application.port.out.PlaceQueryPort
+import com.example.seoul_restaurant_recsys_place.application.port.out.RankingPort
+import com.example.seoul_restaurant_recsys_place.application.port.out.ReviewEventPublisher
+import com.example.seoul_restaurant_recsys_place.application.port.out.ReviewWritePort
+import com.example.seoul_restaurant_recsys_place.application.port.out.TileCachePort
+import com.example.seoul_restaurant_recsys_place.application.service.CreateReviewService
+import com.example.seoul_restaurant_recsys_place.application.service.GetTileService
+import com.example.seoul_restaurant_recsys_place.application.service.RecommendPlacesService
+import com.example.seoul_restaurant_recsys_place.application.service.SearchPlacesService
+import org.springframework.boot.context.properties.EnableConfigurationProperties
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Configuration
+
+/** application 계층은 프레임워크를 모르므로 빈 조립은 config에서 한다. */
+@Configuration
+@EnableConfigurationProperties(RecommendClientProperties::class)
+class UseCaseConfig {
+
+    @Bean
+    fun searchPlacesUseCase(placeQueryPort: PlaceQueryPort): SearchPlacesUseCase =
+        SearchPlacesService(placeQueryPort)
+
+    @Bean
+    fun recommendPlacesUseCase(
+        placeQueryPort: PlaceQueryPort,
+        rankingPort: RankingPort,
+        properties: RecommendClientProperties,
+    ): RecommendPlacesUseCase = RecommendPlacesService(placeQueryPort, rankingPort, properties.candidateLimit)
+
+    @Bean
+    fun createReviewUseCase(
+        reviewWritePort: ReviewWritePort,
+        reviewEventPublisher: ReviewEventPublisher,
+        tileCachePort: TileCachePort,
+    ): CreateReviewUseCase = CreateReviewService(reviewWritePort, reviewEventPublisher, tileCachePort)
+
+    @Bean
+    fun getTileUseCase(placeQueryPort: PlaceQueryPort, tileCachePort: TileCachePort): GetTileUseCase =
+        GetTileService(placeQueryPort, tileCachePort)
+}

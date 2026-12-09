@@ -1,0 +1,19 @@
+meta {
+  name: 2. 개인화 추천 (합성 유저 → als)
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{placeUrl}}/api/v1/places/recommend?bbox={{bbox}}&limit=10
+  body: none
+  auth: none
+}
+
+headers {
+  X-User-Id: {{userId}}
+}
+
+tests {
+  test("strategy als", () => expect(res.body.result.strategy).to.equal("als"));
+}

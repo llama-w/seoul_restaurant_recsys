@@ -1,0 +1,29 @@
+meta {
+  name: 8. 내부 API /internal/v1/rank → 404
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{gatewayUrl}}/internal/v1/rank
+  body: json
+  auth: none
+}
+
+headers {
+  X-User-Id: {{userId}}
+}
+
+body:json {
+  {
+    "candidateIds": [13, 17, 19]
+  }
+}
+
+tests {
+  test("404 GATEWAY_NOT_FOUND", () => {
+    expect(res.status).to.equal(404);
+    expect(res.body.code).to.equal(404);
+    expect(res.body.result.errorCode).to.equal("GATEWAY_NOT_FOUND");
+  });
+}

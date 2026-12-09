@@ -1,0 +1,27 @@
+from dataclasses import dataclass
+from typing import Protocol
+
+
+@dataclass(frozen=True)
+class SignupResult:
+    id: int
+    email: str
+
+
+@dataclass(frozen=True)
+class TokenPair:
+    access_token: str
+    refresh_token: str
+    expires_in: int
+
+
+class SignupUseCase(Protocol):
+    async def execute(self, email: str, password: str) -> SignupResult: ...
+
+
+class LoginUseCase(Protocol):
+    async def execute(self, email: str, password: str) -> TokenPair: ...
+
+
+class RefreshUseCase(Protocol):
+    async def execute(self, refresh_token: str) -> TokenPair: ...

@@ -1,0 +1,11 @@
+package com.example.seoul_restaurant_recsys_place.application.port.out
+
+import com.example.seoul_restaurant_recsys_place.domain.BoundingBox
+import com.example.seoul_restaurant_recsys_place.domain.PlaceSummary
+
+interface PlaceQueryPort {
+    fun categoryExists(code: String): Boolean
+
+    /** bbox 안의 영업 중 음식점을 reviewCount 내림차순, 동률이면 id 오름차순으로 최대 limit개 반환한다. */
+    fun findActiveInBbox(bbox: BoundingBox, categoryCode: String?, limit: Int): List<PlaceSummary>
+}

@@ -1,0 +1,53 @@
+import Testing
+import Foundation
+@testable import TastileCore
+
+struct RequestTests {
+    let base = URL(string: "http://localhost:9000")!
+    func jsonBody(_ r: URLRequest) throws -> [String: Any] {
+        let data = try #require(r.httpBody)
+        return try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    }
+
+    let bounds = Bounds(west: 126.97, south: 37.56, east: 126.99, north: 37.57)
+
+    @Test func recommendWithoutTokenHasNoAuthorization() {
+        let r = Requests.recommend(base: base, bounds: bounds, token: nil)
+        #expect(r.httpMethod == "GET")
+        #expect(r.url?.absoluteString == "http://localhost:9000/api/v1/places/recommend?bbox=126.97,37.56,126.99,37.57&limit=20")
+        #expect(r.value(forHTTPHeaderField: "Authorization") == nil)
+    }
+
+    @Test func recommendWithTokenSendsBearer() {
+        let r = Requests.recommend(base: base, bounds: bounds, token: "t")
+        #expect(r.value(forHTTPHeaderField: "Authorization") == "Bearer t")
+    }
+
+    @Test func reviewRequestBody() throws {
+        let draft = try ReviewDraft.validate(rating: 5, content: nil)
+        let r = Requests.createReview(base: base, placeId: 913, draft: draft, token: "t")
+        #expect(r.httpMethod == "POST")
+        #expect(r.url?.absoluteString == "http://localhost:9000/api/v1/places/913/reviews")
+        #expect(r.value(forHTTPHeaderField: "Content-Type") == "application/json")
+        #expect(r.value(forHTTPHeaderField: "Authorization") == "Bearer t")
+        let json = try jsonBody(r)
+        #expect(json["rating"] as? Int == 5)
+        #expect(json["content"] == nil || json["content"] is NSNull)
+    }
+
+    @Test func reviewRequestBodyWithContent() throws {
+        let draft = try ReviewDraft.validate(rating: 4, content: " 맛있어요 ")
+        let r = Requests.createReview(base: base, placeId: 1, draft: draft, token: "t")
+        let json = try jsonBody(r)
+        #expect(json["content"] as? String == "맛있어요")
+    }
+
+    @Test func loginAndSignupBodies() throws {
+        let login = Requests.login(base: base, email: "a@b.com", password: "pw123456")
+        #expect(login.url?.path == "/api/v1/auth/login")
+        #expect(login.httpMethod == "POST")
+        let json = try jsonBody(login)
+        #expect(json as? [String: String] == ["email": "a@b.com", "password": "pw123456"])
+        #expect(Requests.signup(base: base, email: "a@b.com", password: "pw123456").url?.path == "/api/v1/auth/signup")
+    }
+}

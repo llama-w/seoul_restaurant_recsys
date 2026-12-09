@@ -1,0 +1,24 @@
+* { box-sizing: border-box; }
+body { margin: 0; font: 14px/1.4 system-ui, sans-serif; height: 100vh; display: flex; flex-direction: column; }
+header { display: flex; gap: 12px; align-items: center; padding: 8px 12px; border-bottom: 1px solid #ddd; flex-wrap: wrap; }
+header form { display: flex; gap: 4px; }
+header input { padding: 4px 6px; }
+#token { width: 280px; }
+main { flex: 1; display: flex; min-height: 0; }
+#map-wrap { flex: 1; position: relative; background: #f2f2f2; }
+/* 네이버 지도가 #map 에 inline position: relative 를 넣어 inset 이 무시되므로 크기를 직접 준다 */
+#map { position: absolute; inset: 0; width: 100%; height: 100%; }
+#map-note { position: absolute; inset: 40% 0 auto; text-align: center; color: #555; }
+aside { width: 340px; display: flex; flex-direction: column; border-left: 1px solid #ddd; }
+#status { padding: 8px 12px; border-bottom: 1px solid #ddd; font-size: 13px; }
+#status code { font-size: 12px; }
+.error { color: #c0392b; }
+#list { margin: 0; padding: 0; list-style: none; overflow-y: auto; flex: 1; }
+#list li { padding: 6px 12px; border-bottom: 1px solid #f0f0f0; cursor: pointer; display: flex; gap: 8px; }
+#list li.active { background: #fff3cd; }
+#list .rank { font-weight: bold; width: 22px; text-align: right; }
+#list .meta { color: #777; font-size: 12px; }
+.pin { width: 24px; height: 24px; border-radius: 50%; background: #e8590c; color: #fff; font: bold 12px/24px system-ui;
+  text-align: center; border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .4); }
+.pin.active { background: #1c7ed6; transform: scale(1.3); }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: #d9480f; border: 1px solid #fff; opacity: .9; }

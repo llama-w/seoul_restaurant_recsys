@@ -1,0 +1,155 @@
+package com.example.seoul_restaurant_recsys_place.adapter.out.persistence
+
+import com.example.seoul_restaurant_recsys_place.TestcontainersConfig
+import com.example.seoul_restaurant_recsys_place.domain.BoundingBox
+import org.junit.jupiter.api.BeforeEach
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.context.annotation.Import
+import org.springframework.jdbc.core.simple.JdbcClient
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+@SpringBootTest
+@Import(TestcontainersConfig::class)
+class PlacePersistenceAdapterTest {
+
+    @Autowired
+    lateinit var adapter: PlacePersistenceAdapter
+
+    @Autowired
+    lateinit var jdbc: JdbcClient
+
+    // 서울 시청 부근을 포함하는 화면
+    private val bbox = BoundingBox(126.9, 37.5, 127.1, 37.6)
+
+    @BeforeEach
+    fun cleanUp() {
+        jdbc.sql("TRUNCATE restaurant_stat, restaurant RESTART IDENTITY CASCADE").update()
+    }
+
+    private fun insertRestaurant(
+        name: String,
+        lng: Double,
+        lat: Double,
+        category: String = "KOREAN",
+        active: Boolean = true,
+        reviewCount: Int? = null,
+        ratingAvg: Double? = null,
+    ): Long {
+        val id = jdbc.sql(
+            """
+            INSERT INTO restaurant (source, source_id, name, category_code, geom, is_active)
+            VALUES ('test', :sourceId, :name, :category, ST_SetSRID(ST_MakePoint(:lng, :lat), 4326), :active)
+            RETURNING id
+            """.trimIndent()
+        )
+            .param("sourceId", name)
+            .param("name", name)
+            .param("category", category)
+            .param("lng", lng)
+            .param("lat", lat)
+            .param("active", active)
+            .query(Long::class.java)
+            .single()
+        if (reviewCount != null) {
+            jdbc.sql("INSERT INTO restaurant_stat (restaurant_id, review_count, rating_avg) VALUES (:id, :count, :avg)")
+                .param("id", id)
+                .param("count", reviewCount)
+                .param("avg", ratingAvg)
+                .update()
+        }
+        return id
+    }
+
+    @Test
+    fun `bbox 안의 음식점만 반환하고 경계선 위도 포함한다`() {
+        insertRestaurant("안", 127.0, 37.55)
+        insertRestaurant("경계", 126.9, 37.5)
+        insertRestaurant("밖", 128.0, 35.0)
+
+        val names = adapter.findActiveInBbox(bbox, null, 50).map { it.name }
+
+        assertEquals(setOf("안", "경계"), names.toSet())
+    }
+
+    @Test
+    fun `폐업한 음식점은 반환하지 않는다`() {
+        insertRestaurant("영업", 127.0, 37.55)
+        insertRestaurant("폐업", 127.0, 37.56, active = false)
+
+        assertEquals(listOf("영업"), adapter.findActiveInBbox(bbox, null, 50).map { it.name })
+    }
+
+    @Test
+    fun `reviewCount 내림차순 동률이면 id 오름차순으로 정렬한다`() {
+        insertRestaurant("적음", 127.0, 37.51, reviewCount = 1)
+        insertRestaurant("많음", 127.0, 37.52, reviewCount = 9)
+        insertRestaurant("동률A", 127.0, 37.53, reviewCount = 5)
+        insertRestaurant("동률B", 127.0, 37.54, reviewCount = 5)
+
+        val names = adapter.findActiveInBbox(bbox, null, 50).map { it.name }
+
+        assertEquals(listOf("많음", "동률A", "동률B", "적음"), names)
+    }
+
+    @Test
+    fun `category로 필터링한다`() {
+        insertRestaurant("한식당", 127.0, 37.51, category = "KOREAN")
+        insertRestaurant("카페", 127.0, 37.52, category = "CAFE")
+
+        val result = adapter.findActiveInBbox(bbox, "CAFE", 50)
+
+        assertEquals(listOf("카페"), result.map { it.name })
+        assertEquals("CAFE", result.single().category)
+    }
+
+    @Test
+    fun `limit만큼만 반환한다`() {
+        repeat(5) { insertRestaurant("식당$it", 127.0, 37.5 + it * 0.01, reviewCount = it) }
+
+        assertEquals(3, adapter.findActiveInBbox(bbox, null, 3).size)
+    }
+
+    @Test
+    fun `통계가 없는 음식점은 reviewCount 0 ratingAvg null로 반환한다`() {
+        insertRestaurant("통계없음", 127.0, 37.55)
+
+        val place = adapter.findActiveInBbox(bbox, null, 50).single()
+
+        assertEquals(0, place.reviewCount)
+        assertNull(place.ratingAvg)
+    }
+
+    @Test
+    fun `좌표와 통계를 매핑한다`() {
+        val id = insertRestaurant("매핑", 127.01, 37.55, reviewCount = 12, ratingAvg = 4.35)
+
+        val place = adapter.findActiveInBbox(bbox, null, 50).single()
+
+        assertEquals(id, place.id)
+        assertEquals(127.01, place.lng, 1e-9)
+        assertEquals(37.55, place.lat, 1e-9)
+        assertEquals(12, place.reviewCount)
+        assertEquals(4.35, place.ratingAvg!!, 1e-9)
+    }
+
+    @Test
+    fun `bbox 안에 음식점이 없으면 빈 목록을 반환한다`() {
+        assertTrue(adapter.findActiveInBbox(bbox, null, 50).isEmpty())
+    }
+
+    @Test
+    fun `category 존재 여부를 확인한다`() {
+        assertTrue(adapter.categoryExists("KOREAN"))
+        assertFalse(adapter.categoryExists("NOPE"))
+    }
+
+    @Test
+    fun `ASIAN 카테고리가 존재한다`() {
+        assertTrue(adapter.categoryExists("ASIAN"))
+    }
+}

@@ -1,0 +1,2 @@
+// 공통 설정. Secrets.xcconfig가 없어도 빌드된다 (키 없음 → 지도 대신 안내 화면).
+#include? "Secrets.xcconfig"

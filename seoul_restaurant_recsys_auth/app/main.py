@@ -1,0 +1,40 @@
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+
+from app.adapter.inbound.web import auth_router, health_router
+from app.adapter.inbound.web.errors import register_error_handlers
+from app.adapter.inbound.web.request_id import request_id_middleware
+from app.adapter.outbound.persistence.session import (
+    create_engine,
+    create_session_factory,
+)
+from app.adapter.outbound.security.argon2_hasher import Argon2PasswordHasher
+from app.core.config import Settings
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    """의존성 조립만 담당한다. 엔진은 지연 연결이라 만들어도 DB가 없어도 된다."""
+    settings = settings or Settings()
+    engine = create_engine(settings.database_url)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        yield
+        await engine.dispose()
+
+    app = FastAPI(title="Tastile auth", lifespan=lifespan)
+    app.state.settings = settings
+    app.state.engine = engine
+    app.state.session_factory = create_session_factory(engine)
+    app.state.hasher = Argon2PasswordHasher()
+    app.state.token_issuer = None
+
+    app.middleware("http")(request_id_middleware)
+    register_error_handlers(app)
+    app.include_router(auth_router.router)
+    app.include_router(health_router.router)
+    return app
+
+
+app = create_app()

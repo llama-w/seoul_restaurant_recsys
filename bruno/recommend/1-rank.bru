@@ -1,0 +1,33 @@
+meta {
+  name: 1. 후보 재정렬 (내부 API 직접 호출)
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{recommendUrl}}/internal/v1/rank
+  body: json
+  auth: none
+}
+
+headers {
+  X-User-Id: {{userId}}
+}
+
+body:json {
+  {
+    "candidateIds": [13, 17, 19, 913, 3436]
+  }
+}
+
+docs {
+  내부 API라 5일차 gateway에는 노출되지 않는다. 개발 중 확인용 (호스트 포트 8001).
+  `modelRunId`로 현재 서빙 중인 학습 버전을 확인할 수 있다.
+}
+
+tests {
+  test("200 permutation", () => {
+    expect(res.status).to.equal(200);
+    expect(res.body.result.rankedIds).to.have.lengthOf(5);
+  });
+}

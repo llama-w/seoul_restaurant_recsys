@@ -1,0 +1,36 @@
+name: ci-python
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [seoul_restaurant_recsys_auth, seoul_restaurant_recsys_rc, data]
+    defaults:
+      run:
+        working-directory: ${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      # 첫 테스트가 생길 때까지는 "테스트 없음"(종료 코드 5)을 통과로 본다. 테스트가 생기면 이 예외를 제거한다
+      - run: uv run pytest || [ $? -eq 5 ]
+
+  # compose 정적 검사 (spec/features/infra-runtime-hardening.md 결정 4). 러너에 docker compose·jq가 기본 설치돼 있고 컨테이너는 띄우지 않는다
+  compose-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: jq --version && docker compose version
+      - run: sh infra/compose_check.sh
+      # 검사 자체의 회귀 테스트 (redis command 배열/문자열, 변이 사본은 FAIL). jq 버전 차이로 깨진 적이 있다
+      - run: sh infra/compose_check_test.sh

@@ -1,0 +1,287 @@
+#!/bin/sh
+# gateway 종단 확인 (spec/features/gateway-kong.md "gateway 종단"). 실패가 하나라도 있으면 종료 코드 1.
+# 전제: docker compose --env-file .env.dev --profile app up -d --build --wait, 학습 완료
+# 필요: curl, jq, uv, docker. 실행: sh gateway/smoke.sh
+# 주의: place는 recommend 폴백 때만 requestId를 로그에 남기므로, 마지막 검사에서 recommend를 잠깐
+#       pause 했다가 unpause 한다 (중단돼도 trap이 unpause).
+#       지도 페이지 검사는 web 컨테이너를 시험 키로 두 번 다시 만들고, 끝나면 .env.dev 값으로 되돌린다 (trap 포함).
+set -u
+
+GW=${GATEWAY_URL:-http://localhost:9000}
+AUTH=${AUTH_URL:-http://localhost:8000}
+PLACE=${PLACE_URL:-http://localhost:8080}
+ALS_USER=${ALS_USER:-1000000}
+BBOX=${BBOX:-126.97,37.55,127.00,37.58}
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+AUTH_DIR="$ROOT/seoul_restaurant_recsys_auth"
+WORK=$(mktemp -d)
+compose() { docker compose --project-directory "$ROOT" --env-file "$ROOT/.env.dev" "$@"; }
+# web 을 .env.dev 값으로 다시 만든다 (시험 키 환경변수를 지우고)
+restore_web() { env -u NAVER_MAP_CLIENT_ID -u NAVER_MAP_CLIENT_SECRET docker compose --project-directory "$ROOT" \
+  --env-file "$ROOT/.env.dev" --profile app up -d --force-recreate --wait web >/dev/null 2>&1; }
+trap 'rm -rf "$WORK"; [ -f "$WORK.paused" ] && compose unpause recommend >/dev/null 2>&1; rm -f "$WORK.paused";
+  [ -f "$WORK.web" ] && restore_web; rm -f "$WORK.web"' EXIT
+
+pass=0
+fail=0
+check() { # check <이름> <명령...>
+  name=$1
+  shift
+  if "$@"; then
+    pass=$((pass + 1))
+    echo "ok   - $name"
+  else
+    fail=$((fail + 1))
+    echo "FAIL - $name"
+  fi
+}
+
+# req <이름> <curl 인자...>: 상태는 $WORK/<이름>.status, 헤더 .headers, 본문 .body
+req() {
+  n=$1
+  shift
+  curl -s -o "$WORK/$n.body" -D "$WORK/$n.headers" -w '%{http_code}' "$@" > "$WORK/$n.status"
+}
+status_is() { [ "$(cat "$WORK/$1.status")" = "$2" ]; }
+jq_is() { [ "$(jq -r "$2" "$WORK/$1.body" 2>/dev/null)" = "$3" ]; }
+header_is() { tr -d '\r' < "$WORK/$1.headers" | grep -qi "^$2: $3\$"; }
+header_matches() { tr -d '\r' < "$WORK/$1.headers" | grep -qiE "^$2: $3\$"; }
+
+dev_token() { (cd "$AUTH_DIR" && uv run --quiet python -m scripts.issue_dev_token "$@"); }
+# 위조 토큰 (클레임은 유효):
+#   hs256          임의 비밀로 서명한 HS256
+#   hs256-pubkey   공개키 PEM을 HMAC 비밀로 쓴 HS256 (알고리즘 혼동 공격). PyJWT는 이 서명을 거부하므로 직접 만든다
+#   other-iss      개발 개인키로 서명했지만 iss가 다르다
+forged_token() {
+  (cd "$AUTH_DIR" && uv run --quiet python - "$@" <<'EOF'
+import base64
+import hashlib
+import hmac
+import json
+import sys
+import time
+from pathlib import Path
+
+import jwt
+
+def b64url(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+
+kind = sys.argv[1]
+now = int(time.time())
+claims = {"sub": "1000000", "iat": now, "exp": now + 900, "iss": "tastile-auth"}
+if kind == "hs256":
+    print(jwt.encode(claims, "hs256-secret-that-kong-does-not-know", algorithm="HS256"))
+elif kind == "hs256-pubkey":
+    header = b64url(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
+    payload = b64url(json.dumps(claims).encode())
+    signing_input = f"{header}.{payload}".encode()
+    secret = Path(".keys/public.pem").read_bytes()
+    signature = b64url(hmac.new(secret, signing_input, hashlib.sha256).digest())
+    print(f"{header}.{payload}.{signature}")
+elif kind == "other-iss":
+    claims["iss"] = "someone-else"
+    print(jwt.encode(claims, Path(".keys/private.pem").read_text(), algorithm="RS256"))
+EOF
+  )
+}
+
+RECOMMEND="$GW/api/v1/places/recommend?bbox=$BBOX&limit=10"
+
+# --- 가입/로그인/갱신: gateway 경유와 auth 직접이 같은 상태/본문 구조 ---
+EMAIL="smoke-$(date +%s)-$$@example.com"
+PASSWORD=pass1234word
+body() { printf '{"email":"%s","password":"%s"}' "$1" "$PASSWORD"; }
+req gw_signup -X POST "$GW/api/v1/auth/signup" -H 'Content-Type: application/json' -d "$(body "$EMAIL")"
+req direct_signup -X POST "$AUTH/api/v1/auth/signup" -H 'Content-Type: application/json' -d "$(body "direct-$EMAIL")"
+same_shape() { [ "$(cat "$WORK/$1.status")" = "$(cat "$WORK/$2.status")" ] \
+  && [ "$(jq -c '[paths]' "$WORK/$1.body")" = "$(jq -c '[paths]' "$WORK/$2.body")" ]; }
+same_body() { [ "$(cat "$WORK/$1.status")" = "$(cat "$WORK/$2.status")" ] \
+  && [ "$(jq -cS . "$WORK/$1.body")" = "$(jq -cS . "$WORK/$2.body")" ]; }
+check "signup via gateway: 201" status_is gw_signup 201
+check "signup via gateway: same body shape as direct" same_shape gw_signup direct_signup
+req gw_dup -X POST "$GW/api/v1/auth/signup" -H 'Content-Type: application/json' -d "$(body "$EMAIL")"
+req direct_dup -X POST "$AUTH/api/v1/auth/signup" -H 'Content-Type: application/json' -d "$(body "$EMAIL")"
+check "duplicate signup: identical status/body via gateway and direct" same_body gw_dup direct_dup
+
+req gw_login -X POST "$GW/api/v1/auth/login" -H 'Content-Type: application/json' -d "$(body "$EMAIL")"
+req direct_login -X POST "$AUTH/api/v1/auth/login" -H 'Content-Type: application/json' -d "$(body "direct-$EMAIL")"
+check "login via gateway: 200" status_is gw_login 200
+check "login via gateway: same body shape as direct" same_shape gw_login direct_login
+TOKEN=$(jq -r .result.accessToken "$WORK/gw_login.body")
+REFRESH=$(jq -r .result.refreshToken "$WORK/gw_login.body")
+DIRECT_REFRESH=$(jq -r .result.refreshToken "$WORK/direct_login.body")
+
+req gw_refresh -X POST "$GW/api/v1/auth/refresh" -H 'Content-Type: application/json' -d "{\"refreshToken\":\"$REFRESH\"}"
+req direct_refresh -X POST "$AUTH/api/v1/auth/refresh" -H 'Content-Type: application/json' -d "{\"refreshToken\":\"$DIRECT_REFRESH\"}"
+check "refresh via gateway: 200" status_is gw_refresh 200
+check "refresh via gateway: same body shape as direct" same_shape gw_refresh direct_refresh
+req gw_bad_login -X POST "$GW/api/v1/auth/login" -H 'Content-Type: application/json' -d "$(body "nobody-$EMAIL")"
+req direct_bad_login -X POST "$AUTH/api/v1/auth/login" -H 'Content-Type: application/json' -d "$(body "nobody-$EMAIL")"
+check "failed login: identical status/body via gateway and direct" same_body gw_bad_login direct_bad_login
+
+# --- 추천: 인증 정책 ---
+req login_rec "$RECOMMEND" -H "Authorization: Bearer $TOKEN"
+check "login token -> 200 popularity" sh -c "[ \"\$(cat '$WORK/login_rec.status')\" = 200 ] && [ \"\$(jq -r .result.strategy '$WORK/login_rec.body')\" = popularity ]"
+
+DEV=$(dev_token --sub "$ALS_USER")
+req dev_rec "$RECOMMEND" -H "Authorization: Bearer $DEV"
+check "dev token (user $ALS_USER) -> 200 als" sh -c "[ \"\$(cat '$WORK/dev_rec.status')\" = 200 ] && [ \"\$(jq -r .result.strategy '$WORK/dev_rec.body')\" = als ]"
+
+req anon_rec "$RECOMMEND"
+check "no token -> 200 popularity" sh -c "[ \"\$(cat '$WORK/anon_rec.status')\" = 200 ] && [ \"\$(jq -r .result.strategy '$WORK/anon_rec.body')\" = popularity ]"
+
+req spoof_rec "$RECOMMEND" -H "X-User-Id: $ALS_USER"
+check "no token + spoofed X-User-Id -> popularity" jq_is spoof_rec .result.strategy popularity
+
+req spoof_login_rec "$RECOMMEND" -H "Authorization: Bearer $TOKEN" -H "X-User-Id: $ALS_USER"
+check "login token + spoofed X-User-Id -> token user (popularity)" jq_is spoof_login_rec .result.strategy popularity
+
+# 토큰은 Authorization 헤더로만 받는다 (Kong 기본값 ?jwt= 비활성)
+req query_token_rec "$RECOMMEND&jwt=$DEV"
+check "valid dev token in ?jwt= without Authorization -> popularity (ignored)" jq_is query_token_rec .result.strategy popularity
+
+i=0
+for t in "$(dev_token --sub "$ALS_USER" --wrong-key)" "$(dev_token --sub "$ALS_USER" --expired)" "abc" \
+  "$(forged_token hs256)" "$(forged_token hs256-pubkey)" "$(forged_token other-iss)"; do
+  i=$((i + 1))
+  case $i in 1) label=wrong-key ;; 2) label=expired ;; 3) label="Bearer abc" ;; 4) label=HS256 ;; 5) label="HS256 with public key as secret" ;; 6) label=other-iss ;; esac
+  req "bad$i" "$RECOMMEND" -H "Authorization: Bearer $t"
+  check "$label -> 401 GATEWAY_INVALID_TOKEN envelope" sh -c "[ \"\$(cat '$WORK/bad$i.status')\" = 401 ] && [ \"\$(jq -r .code '$WORK/bad$i.body')\" = 401 ] && [ \"\$(jq -r .result.errorCode '$WORK/bad$i.body')\" = GATEWAY_INVALID_TOKEN ]"
+  check "$label -> WWW-Authenticate: Bearer" header_is "bad$i" WWW-Authenticate Bearer
+done
+
+# --- bbox 조회는 비로그인 허용, place 오류는 그대로 전달 ---
+req bbox "$GW/api/v1/places?bbox=$BBOX&limit=10"
+check "bbox search without token -> 200" status_is bbox 200
+req gw_bad_bbox "$GW/api/v1/places?bbox=abc"
+req direct_bad_bbox "$PLACE/api/v1/places?bbox=abc"
+check "bbox=abc -> 400 PLACE_INVALID_BBOX" sh -c "[ \"\$(cat '$WORK/gw_bad_bbox.status')\" = 400 ] && [ \"\$(jq -r .result.errorCode '$WORK/gw_bad_bbox.body')\" = PLACE_INVALID_BBOX ]"
+check "bbox=abc: identical to direct place response" same_body gw_bad_bbox direct_bad_bbox
+
+# --- 내부/미정의 경로는 404 봉투 ---
+req nf1 -X POST "$GW/internal/v1/rank" -H 'Content-Type: application/json' -d '{"candidateIds":[1]}'
+req nf2 "$GW/health/ready"
+req nf3 "$GW/nope"
+for n in nf1 nf2 nf3; do
+  case $n in nf1) label="POST /internal/v1/rank" ;; nf2) label="GET /health/ready" ;; nf3) label="GET /nope" ;; esac
+  check "$label -> 404 GATEWAY_NOT_FOUND envelope" sh -c "[ \"\$(cat '$WORK/$n.status')\" = 404 ] && [ \"\$(jq -r .code '$WORK/$n.body')\" = 404 ] && [ \"\$(jq -r .result.errorCode '$WORK/$n.body')\" = GATEWAY_NOT_FOUND ]"
+done
+
+# --- X-Request-Id ---
+RID="gw-smoke-$(date +%s)-$$"
+req rid "$RECOMMEND" -H "X-Request-Id: $RID"
+check "X-Request-Id echoed" header_is rid X-Request-Id "$RID"
+UUID='[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
+check "no X-Request-Id -> UUID in response" header_matches anon_rec X-Request-Id "$UUID"
+check "401 response has X-Request-Id" header_matches bad3 X-Request-Id "$UUID"
+check "404 response has X-Request-Id" header_matches nf3 X-Request-Id "$UUID"
+
+# --- JSON 로그 (spec/features/infra-json-logging.md): gateway 요청 완료 로그, 민감정보 없음, 서비스 간 requestId ---
+svc_log_has() { compose logs --no-log-prefix "$1" 2>/dev/null | grep -qF "\"requestId\":\"$2\""; }
+gw_log_has_no_secrets() {
+  ! compose logs --no-log-prefix gateway 2>/dev/null | grep -qi 'authorization' \
+    && ! compose logs --no-log-prefix gateway 2>/dev/null | grep -qF "$DEV"
+}
+LOG_RID="gw-smoke-log-$(date +%s)-$$"
+req logreq "$RECOMMEND" -H "Authorization: Bearer $DEV" -H "X-Request-Id: $LOG_RID"
+sleep 1
+compose logs --no-log-prefix gateway 2>/dev/null | grep -F "\"requestId\":\"$LOG_RID\"" | tail -1 > "$WORK/gwlog.json"
+check "gateway log: JSON request completed with method/path/status/durationMs/userId" \
+  jq -e --arg rid "$LOG_RID" --arg uid "$ALS_USER" \
+  '.service == "gateway" and .message == "request completed" and .requestId == $rid and .method == "GET"
+   and .path == "/api/v1/places/recommend" and .status == 200 and (.durationMs | type) == "number" and .userId == $uid' \
+  "$WORK/gwlog.json"
+check "gateway log requestId == response X-Request-Id" header_is logreq X-Request-Id "$LOG_RID"
+check "gateway logs contain no authorization header or token" gw_log_has_no_secrets
+for svc in gateway place recommend; do
+  check "requestId $LOG_RID appears in $svc logs" svc_log_has "$svc" "$LOG_RID"
+done
+
+# gateway 로그 userId 는 post-function 이 주입한 값만: 조기 종료(404)에서 클라이언트 X-User-Id(두 번 보내도)는 기록 안 됨
+SPOOF_RID="gw-smoke-spoof-$(date +%s)-$$"
+curl -s -o /dev/null "$GW/nope" -H "X-Request-Id: $SPOOF_RID" -H 'X-User-Id: 777' -H 'X-User-Id: 888'
+sleep 1
+compose logs --no-log-prefix gateway 2>/dev/null | grep -F "\"requestId\":\"$SPOOF_RID\"" | tail -1 > "$WORK/gwspoof.json"
+check "gateway log: client X-User-Id on 404 is not logged as userId" \
+  jq -e '.status == 404 and (has("userId") | not)' "$WORK/gwspoof.json"
+check "gateway log values are scalars (no arrays/objects)" \
+  jq -e -s 'length == 2 and all(.[]; [.[] | type] | all(. != "array" and . != "object"))' "$WORK/gwspoof.json" "$WORK/gwlog.json"
+
+# place 로그의 requestId: recommend를 pause하면 place가 read timeout으로 폴백하며 requestId를 WARN으로 남긴다
+FB_RID="gw-smoke-fb-$(date +%s)-$$"
+touch "$WORK.paused"
+compose pause recommend >/dev/null 2>&1
+req fallback "$RECOMMEND" -H "Authorization: Bearer $DEV" -H "X-Request-Id: $FB_RID"
+compose unpause recommend >/dev/null 2>&1
+rm -f "$WORK.paused"
+check "recommend paused -> 200 popularity fallback" jq_is fallback .result.strategy popularity
+sleep 1
+place_fallback_logged() {
+  compose logs --no-log-prefix --since 2m place 2>/dev/null | grep -F "\"requestId\":\"$FB_RID\"" | grep -qF '"message":"recommend rank failed"'
+}
+check "place log has 'recommend rank failed' with X-Request-Id from gateway" place_fallback_logged
+
+# --- 지도 페이지 (spec/features/web-map-page.md "서빙") ---
+req map_index "$GW/map/"
+check "GET /map/ -> 200 text/html" sh -c "[ \"\$(cat '$WORK/map_index.status')\" = 200 ] && tr -d '\r' < '$WORK/map_index.headers' | grep -qi '^content-type: text/html'"
+check "GET /map/ body loads config.js and app.js" sh -c "grep -q 'src=\"config.js\"' '$WORK/map_index.body' && grep -q 'src=\"app.js\"' '$WORK/map_index.body'"
+req map_app "$GW/map/app.js"
+check "app.js has the Naver Maps script URL (browser loads it directly)" grep -qF 'https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=' "$WORK/map_app.body"
+check "no Kong/nginx route proxies oapi.map.naver.com" sh -c "! grep -qi 'naver' '$ROOT/gateway/kong.yml.tmpl' '$ROOT/web/nginx.conf'"
+req map_root "$GW/"
+check "GET / -> still 404 GATEWAY_NOT_FOUND (catch-all)" jq_is map_root .result.errorCode GATEWAY_NOT_FOUND
+req map_prefix "$GW/mapx"
+check "GET /mapx -> 404 GATEWAY_NOT_FOUND (not routed to web)" jq_is map_prefix .result.errorCode GATEWAY_NOT_FOUND
+curl -s --path-as-is -o "$WORK/trav1.body" "$GW/map/../../etc/passwd"
+curl -s --path-as-is -o "$WORK/trav2.body" "$GW/map/%2e%2e/%2e%2e/etc/passwd"
+curl -s --path-as-is -o "$WORK/trav3.body" "$GW/map/..%2f..%2fetc/passwd"
+check "path traversal under /map/ never reads files outside web/" sh -c "! grep -qs 'root:' '$WORK/trav1.body' '$WORK/trav2.body' '$WORK/trav3.body'"
+req map_conf "$GW/map/nginx.conf"
+req map_entry "$GW/map/docker-entrypoint.d/40-config.sh"
+check "repo-only files (nginx.conf, entrypoint script) -> 404" sh -c "[ \"\$(cat '$WORK/map_conf.status')\" = 404 ] && [ \"\$(cat '$WORK/map_entry.status')\" = 404 ]"
+check "git ls-files web has no config.js" sh -c "! git -C '$ROOT' ls-files web | grep -q 'config\.js\$'"
+check ".env.example has empty NAVER_MAP_CLIENT_ID= and NAVER_MAP_CLIENT_SECRET=" sh -c \
+  "grep -qx 'NAVER_MAP_CLIENT_ID=' '$ROOT/.env.example' && grep -qx 'NAVER_MAP_CLIENT_SECRET=' '$ROOT/.env.example'"
+check "docker-compose.yml does not reference NAVER_MAP_CLIENT_SECRET" sh -c "! grep -q NAVER_MAP_CLIENT_SECRET '$ROOT/docker-compose.yml'"
+# NAVER_MAP_CLIENT_ID 는 .env.example(빈 값)·docker-compose.yml·web/·iOS 빌드 변수 참조(front, 빈 예시 xcconfig와 Info plist의 $(...))·문서·이 스크립트에만,
+# .env.dev 의 실제 값은 저장소 어디에도 없다
+naver_id_only_allowed() {
+  git -C "$ROOT" grep -l NAVER_MAP_CLIENT_ID \
+    | grep -vxE '\.env\.example|docker-compose\.yml|web/.*|front/Config/Secrets\.example\.xcconfig|front/Tastile/Info(-Debug)?\.plist|.*\.md|gateway/smoke\.sh' \
+    | grep -q . && return 1
+  real=$(grep -E '^NAVER_MAP_CLIENT_(ID|SECRET)=' "$ROOT/.env.dev" 2>/dev/null | cut -d= -f2- | grep -v '^$')
+  for v in $real; do git -C "$ROOT" grep -qF "$v" && return 1; done
+  return 0
+}
+check "NAVER_MAP_CLIENT_ID only in allowed files, no real key committed" naver_id_only_allowed
+
+# 시험 키로 web 을 다시 만든다. gateway DNS TTL(5s) 동안 옛 IP 로 갈 수 있어 config.js 를 기다린다
+web_with() { # web_with <client id> <secret>
+  touch "$WORK.web"
+  NAVER_MAP_CLIENT_ID=$1 NAVER_MAP_CLIENT_SECRET=$2 compose --profile app up -d --force-recreate --wait web >/dev/null 2>&1
+}
+wait_config() { # wait_config <이름> <기대 문자열>
+  for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+    req "$1" "$GW/map/config.js"
+    grep -qF "$2" "$WORK/$1.body" 2>/dev/null && return 0
+    sleep 1
+  done
+  return 1
+}
+web_with test-key test-secret
+wait_config cfg_key 'naverClientId: "test-key"'
+check "NAVER_MAP_CLIENT_ID=test-key -> config.js has test-key" grep -qF 'test-key' "$WORK/cfg_key.body"
+check "NAVER_MAP_CLIENT_SECRET=test-secret -> not in config.js" sh -c "! grep -qF test-secret '$WORK/cfg_key.body'"
+check "NAVER_MAP_CLIENT_SECRET=test-secret -> not in compose config of web" sh -c \
+  "! NAVER_MAP_CLIENT_ID=test-key NAVER_MAP_CLIENT_SECRET=test-secret docker compose --project-directory '$ROOT' --env-file '$ROOT/.env.dev' --profile app config web | grep -qF test-secret"
+check "NAVER_MAP_CLIENT_SECRET=test-secret -> not in web container env" sh -c \
+  "! docker inspect --format '{{json .Config.Env}}' \$(docker compose --project-directory '$ROOT' --env-file '$ROOT/.env.dev' ps -q web) | grep -qF test-secret"
+web_with "" ""
+wait_config cfg_empty 'naverClientId: ""'
+check "no key -> config.js has naverClientId: \"\"" grep -qF 'naverClientId: ""' "$WORK/cfg_empty.body"
+restore_web
+rm -f "$WORK.web"
+
+echo "passed $pass, failed $fail"
+[ "$fail" -eq 0 ]

@@ -31,7 +31,8 @@
 
 ```mermaid
 flowchart LR
-  C[지도 클라이언트] --> GW[gateway: Kong]
+  C[지도 페이지<br/>네이버 지도 JS v3] --> GW[gateway: Kong]
+  GW -->|/map| WEB[web: nginx 정적]
   GW --> AUTH[auth: FastAPI]
   GW --> PLACE[place: Kotlin/Spring]
   PLACE -->|후보 정렬 요청| REC[recommend-api: FastAPI]
@@ -49,13 +50,14 @@ flowchart LR
 | 서비스 | 역할 | 스택 | 분리 이유 |
 |---|---|---|---|
 | gateway | 라우팅, JWT 검증, 호출 제한 | Kong | 인증 검사를 한 곳에서 처리 |
+| web (인프라) | 지도 페이지 정적 서빙 (`/map` 뒤, 네이버 지도 Client ID를 기동 시 `config.js`로 주입). 서비스 4개 상한에 넣지 않는다 | nginx | API와 같은 출처라 CORS 불필요 ([web-map-page](../features/web-map-page.md)) |
 | auth | 가입, 로그인, 토큰 발급/갱신 | Python + FastAPI | 전 서비스 공통 의존 |
 | place | 음식점 조회, 화면 기준 공간 검색, 리뷰 등록 | Kotlin 2.3 + Spring Boot 4.1 (Java 25), PostGIS | 서비스 본체 |
 | recommend | 후보 정렬(api), 이벤트 소비와 벡터 갱신(worker), 학습 배치 | Python + FastAPI | 언어와 부하 특성이 다름 |
 
 원칙:
 
-- DB는 서비스별로 분리 (최소 스키마 분리). 다른 서비스 테이블 직접 조인 금지
+- DB는 서비스별로 분리: Postgres 인스턴스 1개 안에 서비스별 데이터베이스(`auth`, `place`, `rc`). 다른 서비스 DB 직접 조회/조인 금지. 인스턴스 분리는 접속 URL 변경만으로 가능하게 유지
 - JWT는 게이트웨이에서 검증, 내부 서비스는 헤더(`X-User-Id`)로 유저 식별
 - 쿠버네티스 배포 기준이라 Eureka, Config Server는 쓰지 않음
 - 서비스는 4개가 상한. 더 쪼개지 않음 (recommend의 api/worker는 같은 코드베이스의 실행 단위 2개)
@@ -106,7 +108,7 @@ rm -rf <프로젝트 폴더> && uv cache clean && uv python uninstall --all && b
 | 이벤트 | Kafka 메시지는 JSON, 스키마 파일을 `contracts/`에 두고 양쪽이 참조 |
 | 유저 식별 | `X-User-Id` 헤더 |
 | 요청 추적 | `X-Request-Id` 헤더를 모든 서비스가 로그에 포함하고 다음 호출로 전달 |
-| 오류 응답 | `{code, message, requestId}` 형식 통일 |
+| 응답 형식 | 공통 래퍼 `{code, result}` (`code`는 HTTP 상태코드), 오류는 `result`에 `{errorCode, message}`. 상세는 `spec/convention/api.md` |
 | 상태 확인 | `/health/live`, `/health/ready` |
 | 로그 | JSON 한 줄 형식 |
 
@@ -120,13 +122,17 @@ seoul_restaurant_recsys/
 ├── contracts/                         # OpenAPI, 이벤트 스키마
 ├── gateway/                           # Kong 선언형 설정
 ├── infra/
-│   └── postgres/init.sql              # PostGIS 확장, 서비스별 스키마/롤
+│   ├── postgres/init.sql              # 서비스별 DB 생성(auth, place, rc), PostGIS 확장
+│   ├── e2e/                           # 서비스 횡단 종단 스크립트 (6일차)
+│   └── observability/                 # Alloy, Loki, Prometheus, Grafana (7일차, `obs` profile)
+├── web/                               # 지도 페이지 (8일차, Kong `/map` 뒤 nginx, 네이버 지도 JS API v3)
+├── front/                             # iOS 앱 (SwiftUI, XcodeGen `project.yml`, `Packages/TastileCore` 순수 로직, 테스트는 로컬 `scripts/test.sh`)
 ├── seoul_restaurant_recsys_auth/      # auth: FastAPI (app/)
 ├── seoul_restaurant_recsys_place/     # place: Kotlin + Spring Boot (Gradle)
 ├── seoul_restaurant_recsys_rc/        # recommend: FastAPI (app/, api·worker·batch)
 ├── data/                              # 음식점 적재, 합성 데이터 생성기
-├── loadtest/                          # k6
-├── docker-compose.dev.yml             # PostgreSQL(PostGIS), Redis, (profile) Kafka
+├── loadtest/                          # k6 (7일차, `loadtest` profile, 결과 요약 `results/`)
+├── docker-compose.yml             # PostgreSQL(PostGIS), Redis, (profile) Kafka
 ├── .env.dev                           # 로컬 개발용 환경변수 (git 제외)
 └── README.md
 ```
@@ -139,7 +145,9 @@ seoul_restaurant_recsys/
 
 ### 음식점 (실데이터)
 
-- 공공데이터: 소상공인 상가(상권)정보의 서울 음식점 업종
+- **확정**: 소상공인 상가(상권)정보 CSV(공공데이터포털)의 서울 음식점 업종. 경도/위도(WGS84)가 포함되어 좌표 변환이 필요 없음
+- 배경 지도는 네이버 지도 JS API v3 (8일차 변경, 원안 VWorld 타일). 음식점 데이터 소스로는 쓰지 않음
+- 적재: raw 적재 → SQL로 `restaurant`에 변환(upsert). 테이블 설계는 [db-design.md](db-design.md) 참고
 - 대안: 서울시 음식점 인허가 데이터 (폐업 필터링, TM 좌표 변환 필요)
 - 저장: `geometry(Point, 4326)` + GiST 인덱스, 거리 계산은 미터 단위 좌표계로 변환
 
@@ -188,36 +196,41 @@ seoul_restaurant_recsys/
 
 ## 8. API 초안
 
+공개 API는 `/api/v1` 접두사, 내부 API는 `/internal/v1`, 헬스체크는 버전 없이 `/health/*`. 줌은 프론트(지도 라이브러리)가 다루고, 서버는 bbox로 시작해 6일차에 타일 경로(`/tiles/{z}/{x}/{y}`)를 추가한다.
+
 | 메서드 | 경로 | 서비스 | 설명 |
 |---|---|---|---|
-| POST | /auth/signup | auth | 회원가입 |
-| POST | /auth/login | auth | 로그인, 토큰 발급 |
-| POST | /auth/refresh | auth | 토큰 갱신 |
-| GET | /places?bbox=...&zoom=... | place | 화면 내 음식점 (비로그인: 인기순) |
-| GET | /places/recommend?bbox=...&zoom=... | place | 화면 내 개인화 추천 |
-| GET | /places/{id} | place | 음식점 상세 |
-| POST | /places/{id}/reviews | place | 리뷰 등록 → 이벤트 발행 |
-| POST | /internal/rank | recommend | 후보 ID 목록 + 유저 ID → 정렬 결과 (내부용) |
+| POST | /api/v1/auth/signup | auth | 회원가입 |
+| POST | /api/v1/auth/login | auth | 로그인, 토큰 발급 |
+| POST | /api/v1/auth/refresh | auth | 토큰 갱신 |
+| GET | /api/v1/places?bbox=...&category=&limit= | place | 화면 내 음식점 (비로그인: 인기순) |
+| GET | /api/v1/places/tiles/{z}/{x}/{y} | place | 줌/타일 기반 조회, 타일 캐시 (6일차 추가) |
+| GET | /api/v1/places/recommend?bbox=... | place | 화면 내 개인화 추천 |
+| GET | /api/v1/places/{id} | place | 음식점 상세 |
+| POST | /api/v1/places/{id}/reviews | place | 리뷰 등록 → 이벤트 발행 |
+| POST | /internal/v1/rank | recommend | 후보 ID 목록 + 유저 ID → 정렬 결과 (내부용) |
 
 ## 9. 1주일 일정
 
 | 일차 | 작업 | 완료 기준 |
 |---|---|---|
-| 0 (init) | 리포 구조, 기획서/규약/README 작성, 서비스 스캐폴딩(auth, place, rc), docker-compose 뼈대, `main`/`develop` 브랜치와 첫 커밋 | `uv sync`, Gradle 빌드, `docker compose up` 통과 |
-| 1 | docker-compose 기동(PostgreSQL+PostGIS, Redis), 음식점 데이터 적재, bbox 조회 API (Kotlin) | bbox로 음식점이 조회됨 |
-| 2 | 합성 유저/이벤트 생성기(파이썬), 적재 | 1만 유저의 방문/리뷰 데이터 생성 |
-| 3 | ALS 학습 배치, 벡터 저장, 평가 스크립트 | 인기순/거리순 대비 지표 수치 확보 |
-| 4 | recommend API(FastAPI), place 연동, 콜드 스타트, 폴백 | 화면 기준 개인화 추천 동작 |
-| 5 | auth(FastAPI) + gateway(Kong, JWT) | 로그인 후 토큰으로 추천 호출 |
-| 6 | Kafka 이벤트 → recommend-worker에서 유저 벡터 갱신, 타일 캐시 | 리뷰 등록 후 추천 결과가 바뀜 |
-| 7 | 부하 테스트(k6), 간단한 지도 페이지, README와 수치 정리 | 처리량/응답시간 수치 확보 |
+| ✅ ~~0 (init)~~ | ~~리포 구조, 기획서/규약/README 작성, 서비스 스캐폴딩(auth, place, rc), docker-compose 뼈대, `main`/`develop` 브랜치와 첫 커밋~~ | ~~`uv sync`, Gradle 빌드, `docker compose up` 통과~~ |
+| ✅ ~~1~~ | ~~docker-compose 기동(PostgreSQL+PostGIS, Redis), 음식점 데이터 적재, bbox 조회 API (Kotlin), **auth(FastAPI): 가입/로그인/토큰 갱신**~~ | ~~bbox로 음식점이 조회됨, 가입 후 로그인해 토큰 발급~~ |
+| ✅ ~~2~~ | ~~합성 유저/이벤트 생성기(파이썬), 적재~~ | ~~1만 유저의 방문/리뷰 데이터 생성~~ |
+| ✅ ~~3~~ | ~~ALS 학습 배치, 벡터 저장, 평가 스크립트~~ | ~~인기순/거리순 대비 지표 수치 확보~~ |
+| ✅ ~~4~~ | ~~recommend API(FastAPI), place 연동, 콜드 스타트, 폴백~~ | ~~화면 기준 개인화 추천 동작~~ |
+| ✅ ~~5~~ | ~~gateway(Kong, auth의 JWT 검증 연동)~~ | ~~로그인 후 토큰으로 추천 호출~~ |
+| ✅ ~~6~~ | ~~Kafka 이벤트 → recommend-worker에서 유저 벡터 갱신, 타일 캐시~~ | ~~리뷰 등록 후 추천 결과가 바뀜~~ |
+| ✅ ~~7~~ | ~~부하 테스트(k6), 관측(Grafana 대시보드 하나에 Loki 로그 수집 + Prometheus 지표), README와 수치 정리~~ (지도 페이지 `web-map-page`와 선택 T6는 8일차로 이월, 2026-12-08) | ~~처리량/응답시간 수치 확보, `requestId`로 서비스 간 로그 검색, k6 부하 중 p95/처리량/에러율/캐시 적중률을 대시보드에서 확인~~ |
 
 ### 우선순위
 
 - **절대 빼지 않는 것**: 공간 검색, 추천, 평가 수치 (1~4일차)
-- **Kafka는 도입 여부 미정**: 6일차에 결정. 도입하지 않으면 HTTP 이벤트 전달로 대체 (port 추상화로 교체 비용 최소화)
+- **Kafka 도입 (2026-11-16 결정)**: KRaft 단일 노드, 토픽 `place.review-created`. 발행 실패는 유실 허용(아웃박스·DLQ 비범위). 근거는 [infra-kafka-events](../features/infra-kafka-events.md)
+- **Redis Streams로 전환 (2026-12-09 결정)**: 배포 메모리 예산(Lightsail 2GB)에서 Kafka(약 350MiB)가 과해 이미 쓰는 Redis의 스트림으로 바꾼다. port 뒤라 어댑터만 교체. 근거는 [infra-redis-streams-events](../features/infra-redis-streams-events.md)
 - **밀리면 빼는 순서**: 쿠버네티스 배포 → Kafka → gateway
-- **1주일 이후로 미루는 것**: 쿠버네티스 배포, 줌 레벨 전략 고도화, 실데이터셋 검증, 100만 유저 부하 테스트
+- **관측 범위 (2026-11-15 결정)**: 7일차에 로그(Loki)와 지표(Prometheus)를 Grafana로 묶는다. 분산 추적(OpenTelemetry/Tempo)은 `X-Request-Id` 로그 검색으로 대신하고 1주일 이후로 미룬다
+- **1주일 이후로 미루는 것**: 쿠버네티스 배포, 분산 추적, 줌 레벨 전략 고도화, 실데이터셋 검증, 100만 유저 부하 테스트
 
 코틀린은 place 한 곳에만 사용. 1일차에 코틀린에서 크게 막히면 place를 자바로 전환하고 진행 (구조는 동일).
 

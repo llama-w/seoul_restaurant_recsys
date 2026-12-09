@@ -1,0 +1,22 @@
+meta {
+  name: 3. 로그인 토큰으로 추천 → popularity (이력 없는 신규 유저)
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{gatewayUrl}}/api/v1/places/recommend?bbox={{bbox}}&limit=10
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{gwAccessToken}}
+}
+
+tests {
+  test("200 popularity", () => {
+    expect(res.status).to.equal(200);
+    expect(res.body.result.strategy).to.equal("popularity");
+  });
+}
