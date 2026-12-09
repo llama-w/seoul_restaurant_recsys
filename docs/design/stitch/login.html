@@ -1,0 +1,189 @@
+<!DOCTYPE html><html lang="ko"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>로그인 / 회원가입 — Tastile</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'warm-orange': '#D9480F',
+        'on-warm-orange': '#0D0D0D',
+        'star-amber': '#E67700',
+        'status-open': '#15803D',
+        'light-primary': '#A93200',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#D14307',
+        'light-on-primary-container': '#FFFBFF',
+        'light-secondary': '#98462A',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FD9573',
+        'light-on-secondary-container': '#752C12',
+        'light-tertiary': '#005AB4',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#0073E1',
+        'light-on-tertiary-container': '#FEFCFF',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FFF8F6',
+        'light-on-background': '#261814',
+        'light-surface': '#FFF8F6',
+        'light-surface-dim': '#EFD4CC',
+        'light-surface-bright': '#FFF8F6',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#FFF1ED',
+        'light-surface-container': '#FFE9E3',
+        'light-surface-container-high': '#FEE2DA',
+        'light-surface-container-highest': '#F8DDD5',
+        'light-on-surface': '#261814',
+        'light-surface-variant': '#FFDBD0',
+        'light-on-surface-variant': '#5A4139',
+        'light-outline': '#8E7067',
+        'light-outline-variant': '#E3BFB4',
+        'light-inverse-surface': '#3D2D28',
+        'light-inverse-on-surface': '#FFEDE8',
+        'light-inverse-primary': '#FFB59E',
+        'light-shadow': '#000000',
+        'light-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-12': '12px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '40px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Noto Sans KR"', 'sans-serif'],
+        'headline': ['"Noto Sans KR"', 'sans-serif'],
+        'title': ['"Noto Sans KR"', 'sans-serif'],
+        'body': ['"Noto Sans KR"', 'sans-serif'],
+        'label': ['"Noto Sans KR"', 'sans-serif'],
+        'mono': ['"Red Hat Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.15px', fontWeight: '700' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '260ms',
+        'surface-exit': '180ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&amp;family=Red+Hat+Mono:wght@500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-[884px] max-w-[390px] mx-auto bg-light-surface flex flex-col" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Contextual Close/Back Bar -->
+    <header class="px-page-margin h-14 flex items-center justify-between">
+      <a href="../restaurant-detail/RestaurantDetail.html" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="돌아가기" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-surface-container-lowest text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change">
+        <span class="material-symbols-outlined text-[22px]">arrow_back</span>
+      </a>
+      <span class="w-9 h-9" aria-hidden="true"></span>
+    </header>
+
+    <main class="flex-1 w-full px-page-margin py-gutter-lg flex flex-col justify-center gap-gutter-xl">
+
+      <!-- App Logo on Top -->
+      <div class="flex flex-col items-center text-center gap-gutter-12">
+        <div class="inline-flex items-center justify-center w-14 h-14 rounded-lg bg-light-surface-container-low border border-light-outline-variant shadow-sm">
+          <svg viewBox="0 0 36 36" class="w-9 h-9" aria-hidden="true">
+            <path d="M18 3C11.925 3 7 7.925 7 14c0 7.5 11 19 11 19s11-11.5 11-19c0-6.075-4.925-11-11-11z" fill="#D9480F"></path>
+            <circle cx="18" cy="14" r="4.5" fill="#FFFFFF"></circle>
+          </svg>
+        </div>
+        <div class="flex flex-col gap-1">
+          <h1 data-design-text-token="display-lg-mobile" class="font-display text-display-lg-mobile text-light-on-surface tracking-tight">Tastile</h1>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">로그인하고 내 리뷰와 취향을 관리해보세요</p>
+        </div>
+      </div>
+
+      <!-- OAuth 2.0 Social Login Buttons (Kakao, Apple, Google) -->
+      <div class="flex flex-col gap-gutter-12">
+        <a href="../write-review/WriteReview.html" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-12 rounded-md bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant font-label text-label-lg hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change">
+          <svg viewBox="0 0 24 24" class="w-5 h-5 shrink-0" aria-hidden="true">
+            <path d="M12 3C6.477 3 2 6.477 2 10.765c0 2.752 1.842 5.166 4.614 6.53l-.985 3.612a.45.45 0 0 0 .684.492l4.267-2.816c.466.052.942.08 1.42.08 5.523 0 10-3.477 10-7.898C22 6.477 17.523 3 12 3z" fill="#FEE500" stroke="#261814" stroke-width="1.2"></path>
+          </svg>
+          <span data-design-text-token="label-lg">카카오로 계속하기</span>
+        </a>
+
+        <a href="../write-review/WriteReview.html" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-12 rounded-md bg-light-on-surface text-light-surface font-label text-label-lg hover:opacity-90 transition-opacity duration-state-change ease-state-change">
+          <svg viewBox="0 0 24 24" class="w-5 h-5 shrink-0" aria-hidden="true">
+            <path d="M16.365 12.64c-.022-2.226 1.818-3.302 1.901-3.352-1.039-1.518-2.652-1.726-3.22-1.749-1.356-.14-2.668.812-3.359.812-.703 0-1.766-.796-2.912-.774-1.482.022-2.861.878-3.621 2.208-1.563 2.707-.398 6.697 1.106 8.885.747 1.073 1.622 2.273 2.768 2.23 1.119-.045 1.54-.716 2.893-.716 1.341 0 1.729.716 2.9.691 1.201-.019 1.958-1.084 2.683-2.164.864-1.253 1.212-2.482 1.227-2.545-.027-.012-2.341-.898-2.366-3.526zM14.17 6.08c.604-.747 1.018-1.768.904-2.801-.876.037-1.964.597-2.592 1.331-.551.644-1.045 1.693-.916 2.688.983.074 1.992-.482 2.604-1.218z" fill="currentColor"></path>
+          </svg>
+          <span data-design-text-token="label-lg">Apple로 계속하기</span>
+        </a>
+
+        <a href="../write-review/WriteReview.html" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-12 rounded-md bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant font-label text-label-lg hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change">
+          <svg viewBox="0 0 24 24" class="w-5 h-5 shrink-0" aria-hidden="true">
+            <path d="M21.805 10.023h-9.765v3.977h5.617c-.242 1.275-.97 2.356-2.063 3.079v2.56h3.337c1.952-1.797 3.079-4.445 3.079-7.59 0-.69-.062-1.36-.205-2.026z" fill="#4285F4"></path>
+            <path d="M12.04 22c2.789 0 5.13-.922 6.84-2.496l-3.337-2.56c-.922.62-2.104.992-3.503.992-2.695 0-4.979-1.82-5.795-4.268H2.805v2.64A10.296 10.296 0 0 0 12.04 22z" fill="#34A853"></path>
+            <path d="M6.245 13.668A6.197 6.197 0 0 1 5.918 11.7c0-.684.118-1.348.327-1.968V7.092H2.805A10.296 10.296 0 0 0 1.74 11.7c0 1.662.398 3.235 1.065 4.608l3.44-2.64z" fill="#FBBC05"></path>
+            <path d="M12.04 5.464c1.518 0 2.88.522 3.953 1.547l2.965-2.965C17.166 2.373 14.825 1.4 12.04 1.4A10.296 10.296 0 0 0 2.805 7.092l3.44 2.64c.816-2.448 3.1-4.268 5.795-4.268z" fill="#EA4335"></path>
+          </svg>
+          <span data-design-text-token="label-lg">Google로 계속하기</span>
+        </a>
+      </div>
+
+      <!-- Privacy & Guest Browse Footer -->
+      <footer class="flex flex-col items-center text-center gap-gutter-12">
+        <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant text-pretty">
+          OAuth 2.0 인증을 통해 별도의 비밀번호 없이 안전하게 로그인합니다.
+        </p>
+        <a href="../map-home/MapHome.html" data-design-text-token="label-md" class="font-label text-label-md text-light-primary hover:underline">
+          로그인 없이 지도 둘러보기
+        </a>
+      </footer>
+
+    </main>
+  </div>
+
+
+</body></html>
