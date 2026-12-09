@@ -88,3 +88,9 @@ def test_bad_formats_fail(validator, example, field, value):
     example[field] = value
 
     assert not validator.is_valid(example)
+
+
+def test_description_names_redis_stream_not_kafka(schema):
+    assert "Kafka" not in schema["description"]
+    assert "Redis 스트림 place.review-created" in schema["description"]
+    assert "payload" in schema["description"]

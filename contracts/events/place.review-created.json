@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://tastile.local/contracts/events/place.review-created.json",
   "title": "place.review-created",
-  "description": "place가 리뷰 등록 후 발행하고 recommend-worker가 소비하는 이벤트. Kafka 토픽 place.review-created, 키 = userId 십진 문자열, 값 = 이 스키마의 JSON(UTF-8). 하위 호환 규칙: 필드 추가만 (소비자는 모르는 필드를 무시한다). 리뷰 본문(content)은 싣지 않는다.",
+  "description": "place가 리뷰 등록 후 발행하고 recommend-worker가 소비하는 이벤트. Redis 스트림 place.review-created, 엔트리 필드 payload = 이 스키마의 JSON(UTF-8). 하위 호환 규칙: 필드 추가만 (소비자는 모르는 필드를 무시한다). 리뷰 본문(content)은 싣지 않는다.",
   "type": "object",
   "required": ["eventId", "occurredAt", "reviewId", "userId", "restaurantId", "rating"],
   "properties": {
