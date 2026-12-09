@@ -1,0 +1,421 @@
+<!DOCTYPE html><html lang="ko"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>지도 홈 — Tastile</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'warm-orange': '#D9480F',
+        'on-warm-orange': '#0D0D0D',
+        'star-amber': '#E67700',
+        'status-open': '#15803D',
+        'light-primary': '#A93200',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#D14307',
+        'light-on-primary-container': '#FFFBFF',
+        'light-secondary': '#98462A',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FD9573',
+        'light-on-secondary-container': '#752C12',
+        'light-tertiary': '#005AB4',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#0073E1',
+        'light-on-tertiary-container': '#FEFCFF',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FFF8F6',
+        'light-on-background': '#261814',
+        'light-surface': '#FFF8F6',
+        'light-surface-dim': '#EFD4CC',
+        'light-surface-bright': '#FFF8F6',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#FFF1ED',
+        'light-surface-container': '#FFE9E3',
+        'light-surface-container-high': '#FEE2DA',
+        'light-surface-container-highest': '#F8DDD5',
+        'light-on-surface': '#261814',
+        'light-surface-variant': '#FFDBD0',
+        'light-on-surface-variant': '#5A4139',
+        'light-outline': '#8E7067',
+        'light-outline-variant': '#E3BFB4',
+        'light-inverse-surface': '#3D2D28',
+        'light-inverse-on-surface': '#FFEDE8',
+        'light-inverse-primary': '#FFB59E',
+        'light-shadow': '#000000',
+        'light-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-12': '12px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '40px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Noto Sans KR"', 'sans-serif'],
+        'headline': ['"Noto Sans KR"', 'sans-serif'],
+        'title': ['"Noto Sans KR"', 'sans-serif'],
+        'body': ['"Noto Sans KR"', 'sans-serif'],
+        'label': ['"Noto Sans KR"', 'sans-serif'],
+        'mono': ['"Red Hat Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.15px', fontWeight: '700' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '260ms',
+        'surface-exit': '180ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&amp;family=Red+Hat+Mono:wght@500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="relative min-h-[884px] max-w-[390px] mx-auto bg-light-surface-container-low overflow-hidden flex flex-col" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Full-screen Naver-style Seoul Map Canvas -->
+    <main class="relative flex-1 min-h-[884px] pb-16" data-stitch-vh="min-h-[884px]===min-h-screen">
+      <div id="map-canvas" class="absolute inset-0 bottom-16 overflow-hidden select-none">
+        <!-- Naver-style Seoul Vector Map (Jongno / Euljiro / Myeongdong) -->
+        <svg viewBox="0 0 390 760" class="w-full h-full object-cover" aria-label="서울 중구·종로구 맛집 지도">
+          <!-- Urban Ground -->
+          <rect width="390" height="760" fill="#F2F4F7"></rect>
+
+          <!-- Parks (Topgol Park, Jongmyo, Namsan foothills) -->
+          <path d="M210,40 L310,40 L320,130 L215,130 Z" fill="#D5EDD8"></path>
+          <path d="M120,165 L175,165 L175,215 L120,215 Z" fill="#D5EDD8"></path>
+          <path d="M260,540 Q330,520 390,560 L390,760 L220,760 Q235,640 260,540 Z" fill="#D5EDD8"></path>
+
+          <!-- City Building Blocks -->
+          <rect x="16" y="30" width="85" height="65" rx="4" fill="#E6E9EE"></rect>
+          <rect x="115" y="30" width="80" height="65" rx="4" fill="#E6E9EE"></rect>
+          <rect x="16" y="110" width="88" height="90" rx="4" fill="#E6E9EE"></rect>
+          <rect x="190" y="150" width="90" height="65" rx="4" fill="#E6E9EE"></rect>
+          <rect x="295" y="150" width="80" height="65" rx="4" fill="#E6E9EE"></rect>
+          <rect x="16" y="255" width="95" height="80" rx="4" fill="#E6E9EE"></rect>
+          <rect x="128" y="255" width="110" height="80" rx="4" fill="#E6E9EE"></rect>
+          <rect x="255" y="255" width="120" height="80" rx="4" fill="#E6E9EE"></rect>
+          <rect x="16" y="355" width="95" height="90" rx="4" fill="#E6E9EE"></rect>
+          <rect x="128" y="355" width="110" height="90" rx="4" fill="#E6E9EE"></rect>
+          <rect x="255" y="355" width="120" height="90" rx="4" fill="#E6E9EE"></rect>
+          <rect x="16" y="465" width="115" height="75" rx="4" fill="#E6E9EE"></rect>
+          <rect x="148" y="465" width="95" height="75" rx="4" fill="#E6E9EE"></rect>
+
+          <!-- Cheonggyecheon Stream -->
+          <path d="M0,232 Q120,226 240,236 T390,230" fill="none" stroke="#B6DAFA" stroke-width="14"></path>
+          <path d="M0,232 Q120,226 240,236 T390,230" fill="none" stroke="#92C5F7" stroke-width="2" stroke-dasharray="6 4"></path>
+
+          <!-- Major Arterial Roads (Naver Map white + subtle border) -->
+          <!-- Jongno -->
+          <path d="M0,140 L390,140" stroke="#D5DAE2" stroke-width="14"></path>
+          <path d="M0,140 L390,140" stroke="#FFFFFF" stroke-width="11"></path>
+          <!-- Euljiro -->
+          <path d="M0,342 L390,342" stroke="#D5DAE2" stroke-width="15"></path>
+          <path d="M0,342 L390,342" stroke="#FFFFFF" stroke-width="12"></path>
+          <!-- Toegye-ro -->
+          <path d="M0,455 L390,455" stroke="#D5DAE2" stroke-width="12"></path>
+          <path d="M0,455 L390,455" stroke="#FFFFFF" stroke-width="9"></path>
+          <!-- Sejong-daero -->
+          <path d="M55,0 L55,760" stroke="#D5DAE2" stroke-width="16"></path>
+          <path d="M55,0 L55,760" stroke="#FFFFFF" stroke-width="13"></path>
+          <!-- Samil-daero -->
+          <path d="M180,0 L180,760" stroke="#D5DAE2" stroke-width="13"></path>
+          <path d="M180,0 L180,760" stroke="#FFFFFF" stroke-width="10"></path>
+          <!-- Changgyeonggung-ro / Euljiro 4-ga -->
+          <path d="M290,0 L290,760" stroke="#D5DAE2" stroke-width="12"></path>
+          <path d="M290,0 L290,760" stroke="#FFFFFF" stroke-width="9"></path>
+
+          <!-- Secondary Streets -->
+          <path d="M115,0 L115,550" stroke="#FFFFFF" stroke-width="6"></path>
+          <path d="M245,140 L245,550" stroke="#FFFFFF" stroke-width="6"></path>
+          <path d="M0,295 L390,295" stroke="#FFFFFF" stroke-width="5"></path>
+          <path d="M0,400 L390,400" stroke="#FFFFFF" stroke-width="5"></path>
+
+          <!-- District & Landmark Labels -->
+          <text x="268" y="88" font-size="11" font-weight="600" fill="#4B6B50" text-anchor="middle">종묘</text>
+          <text x="148" y="194" font-size="10" font-weight="500" fill="#4B6B50" text-anchor="middle">탑골공원</text>
+          <text x="140" y="236" font-size="10" font-weight="600" fill="#2B6CB0" text-anchor="middle">청계천</text>
+          <text x="330" y="610" font-size="11" font-weight="600" fill="#4B6B50" text-anchor="middle">남산공원</text>
+
+          <!-- Road Name Pills -->
+          <rect x="82" y="133" width="38" height="14" rx="4" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="0.8"></rect>
+          <text x="101" y="143" font-size="9" font-weight="600" fill="#475569" text-anchor="middle">종로</text>
+          <rect x="196" y="335" width="44" height="14" rx="4" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="0.8"></rect>
+          <text x="218" y="345" font-size="9" font-weight="600" fill="#475569" text-anchor="middle">을지로</text>
+          <rect x="80" y="448" width="44" height="14" rx="4" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="0.8"></rect>
+          <text x="102" y="458" font-size="9" font-weight="600" fill="#475569" text-anchor="middle">퇴계로</text>
+
+          <!-- Subway Station Badges -->
+          <!-- 광화문역 (5호선) -->
+          <g transform="translate(55, 118)">
+            <circle cx="-26" cy="0" r="7" fill="#8B5CF6"></circle>
+            <text x="-26" y="3.5" font-size="8.5" font-weight="700" fill="#FFFFFF" text-anchor="middle">5</text>
+            <rect x="-16" y="-8" width="44" height="16" rx="4" fill="#FFFFFF" stroke="#94A3B8" stroke-width="0.8"></rect>
+            <text x="6" y="3" font-size="9.5" font-weight="700" fill="#1E293B" text-anchor="middle">광화문</text>
+          </g>
+          <!-- 종각역 (1호선) -->
+          <g transform="translate(132, 140)">
+            <circle cx="-22" cy="0" r="7" fill="#1D4ED8"></circle>
+            <text x="-22" y="3.5" font-size="8.5" font-weight="700" fill="#FFFFFF" text-anchor="middle">1</text>
+            <rect x="-12" y="-8" width="36" height="16" rx="4" fill="#FFFFFF" stroke="#94A3B8" stroke-width="0.8"></rect>
+            <text x="6" y="3" font-size="9.5" font-weight="700" fill="#1E293B" text-anchor="middle">종각</text>
+          </g>
+          <!-- 을지로3가역 (2,3호선) -->
+          <g transform="translate(185, 342)">
+            <circle cx="-28" cy="0" r="7" fill="#16A34A"></circle>
+            <text x="-28" y="3.5" font-size="8.5" font-weight="700" fill="#FFFFFF" text-anchor="middle">2</text>
+            <rect x="-18" y="-8" width="52" height="16" rx="4" fill="#FFFFFF" stroke="#94A3B8" stroke-width="0.8"></rect>
+            <text x="8" y="3" font-size="9.5" font-weight="700" fill="#1E293B" text-anchor="middle">을지로3가</text>
+          </g>
+          <!-- 명동역 (4호선) -->
+          <g transform="translate(115, 455)">
+            <circle cx="-22" cy="0" r="7" fill="#0284C7"></circle>
+            <text x="-22" y="3.5" font-size="8.5" font-weight="700" fill="#FFFFFF" text-anchor="middle">4</text>
+            <rect x="-12" y="-8" width="36" height="16" rx="4" fill="#FFFFFF" stroke="#94A3B8" stroke-width="0.8"></rect>
+            <text x="6" y="3" font-size="9.5" font-weight="700" fill="#1E293B" text-anchor="middle">명동</text>
+          </g>
+          <!-- 충무로역 (3,4호선) -->
+          <g transform="translate(278, 455)">
+            <circle cx="-26" cy="0" r="7" fill="#EA580C"></circle>
+            <text x="-26" y="3.5" font-size="8.5" font-weight="700" fill="#FFFFFF" text-anchor="middle">3</text>
+            <rect x="-16" y="-8" width="44" height="16" rx="4" fill="#FFFFFF" stroke="#94A3B8" stroke-width="0.8"></rect>
+            <text x="6" y="3" font-size="9.5" font-weight="700" fill="#1E293B" text-anchor="middle">충무로</text>
+          </g>
+        </svg>
+
+        <!-- 20 Numbered Orange Pins (#D9480F) -->
+        <div id="map-pins" class="absolute inset-0 pointer-events-none"></div>
+      </div>
+
+      <!-- Top Floating Filter Chip Row -->
+      <header class="relative z-20 pt-gutter-md px-page-margin flex items-center justify-between gap-gutter-sm pointer-events-none">
+        <div class="inline-flex items-center gap-gutter-xs p-1 rounded-full bg-light-surface-container-lowest/95 border border-light-outline-variant shadow-md pointer-events-auto">
+          <!-- COMPONENT: chip-filter-selected -->
+          <button id="chip-personalized" data-component-id="chip-filter-selected" data-component-type="chip" data-component-variant="filter" type="button" aria-pressed="true" class="inline-flex items-center gap-gutter-xs px-gutter-12 py-1.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-md transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[15px]" aria-hidden="true">auto_awesome</span>
+            <span data-design-text-token="label-md">내 취향 추천</span>
+          </button>
+
+          <!-- COMPONENT: chip-action -->
+          <button id="chip-popular" data-component-id="chip-action" data-component-type="chip" data-component-variant="action" type="button" aria-pressed="false" class="inline-flex items-center gap-gutter-xs px-gutter-12 py-1.5 rounded-full bg-light-surface-container-lowest text-light-on-surface font-label text-label-md hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="label-md">인기순</span>
+          </button>
+        </div>
+
+        <!-- My Location Map Button -->
+        <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="현재 위치로 이동" class="pointer-events-auto inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant shadow-md hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-[20px]">my_location</span>
+        </button>
+      </header>
+
+      <!-- Draggable Bottom Sheet -->
+      <section id="bottom-sheet" aria-label="추천 맛집 목록" class="fixed left-1/2 -translate-x-1/2 bottom-16 w-full max-w-[390px] z-30 bg-light-surface-container-lowest rounded-t-xl border-t border-light-outline-variant shadow-[0_-8px_28px_rgba(38,24,20,0.12)] flex flex-col transition-[height] duration-surface-enter ease-surface-enter" style="height: 360px;">
+        <!-- Drag Handle & Sheet Header -->
+        <button id="sheet-toggle" type="button" aria-label="맛집 목록 높이 조절" class="w-full pt-gutter-12 pb-gutter-sm px-page-margin flex flex-col items-center gap-gutter-sm border-b border-light-outline-variant shrink-0 cursor-grab active:cursor-grabbing">
+          <span class="w-10 h-1 rounded-full bg-light-outline-variant"></span>
+          <div class="w-full flex items-center justify-between">
+            <h1 class="font-title text-title-md text-light-on-surface">
+              <span id="sheet-mode-title" data-design-text-token="title-md">내 취향 서울 맛집 20</span>
+            </h1>
+            <span class="font-body text-body-sm text-light-on-surface-variant">을지로 · 종로 일대</span>
+          </div>
+        </button>
+
+        <!-- Scrollable 20 Restaurants List -->
+        <div id="restaurant-list" class="flex-1 overflow-y-auto no-scrollbar px-page-margin py-gutter-12 flex flex-col gap-gutter-sm">
+          <!-- Populated dynamically with all 20 restaurants -->
+        </div>
+      </section>
+    </main>
+
+    <!-- Fixed Bottom Navigation (지도, 내 리뷰, 내 정보) -->
+    <nav aria-label="하단 내비게이션" class="fixed left-1/2 -translate-x-1/2 bottom-0 w-full max-w-[390px] h-16 z-40 bg-light-surface-container-lowest border-t border-light-outline-variant grid grid-cols-3">
+      <a href="../map-home/MapHome.html" aria-current="page" class="flex flex-col items-center justify-center gap-1 text-light-primary">
+        <span class="material-symbols-outlined text-[22px]" style="font-variation-settings: &#39;FILL&#39; 1;">map</span>
+        <span data-design-text-token="label-md" class="font-label text-label-md">지도</span>
+      </a>
+      <a href="../my-info/MyInfo.html#my-reviews" class="flex flex-col items-center justify-center gap-1 text-light-on-surface-variant hover:text-light-on-surface">
+        <span class="material-symbols-outlined text-[22px]">rate_review</span>
+        <span data-design-text-token="label-md" class="font-label text-label-md">내 리뷰</span>
+      </a>
+      <a href="../my-info/MyInfo.html" class="flex flex-col items-center justify-center gap-1 text-light-on-surface-variant hover:text-light-on-surface">
+        <span class="material-symbols-outlined text-[22px]">person</span>
+        <span data-design-text-token="label-md" class="font-label text-label-md">내 정보</span>
+      </a>
+    </nav>
+  </div>
+
+  <script>
+    (function () {
+      const restaurants = [
+        { rank: 1, name: "을지다락", category: "양식", rating: "4.8", reviews: 342, x: 52, y: 42 },
+        { rank: 2, name: "미진", category: "메밀국수", rating: "4.7", reviews: 1284, x: 24, y: 17 },
+        { rank: 3, name: "우래옥", category: "평양냉면", rating: "4.8", reviews: 2140, x: 76, y: 46 },
+        { rank: 4, name: "을지로 보석", category: "한식주점", rating: "4.9", reviews: 218, x: 41, y: 47 },
+        { rank: 5, name: "청진옥", category: "해장국", rating: "4.6", reviews: 895, x: 32, y: 14 },
+        { rank: 6, name: "만선호프", category: "치킨·호프", rating: "4.5", reviews: 1620, x: 59, y: 38 },
+        { rank: 7, name: "안성집", category: "대구탕", rating: "4.7", reviews: 412, x: 64, y: 43 },
+        { rank: 8, name: "은주정", category: "김치찌개", rating: "4.6", reviews: 970, x: 79, y: 53 },
+        { rank: 9, name: "산수갑산", category: "순대국", rating: "4.7", reviews: 764, x: 85, y: 41 },
+        { rank: 10, name: "명동교자", category: "칼국수", rating: "4.6", reviews: 3410, x: 30, y: 54 },
+        { rank: 11, name: "하동관", category: "곰탕", rating: "4.7", reviews: 1105, x: 22, y: 49 },
+        { rank: 12, name: "통인스윗", category: "디저트", rating: "4.8", reviews: 289, x: 14, y: 12 },
+        { rank: 13, name: "광화문국밥", category: "돼지국밥", rating: "4.8", reviews: 653, x: 16, y: 23 },
+        { rank: 14, name: "충무로 쭈꾸미", category: "해산물", rating: "4.6", reviews: 530, x: 68, y: 58 },
+        { rank: 15, name: "원대구탕", category: "대구탕", rating: "4.5", reviews: 448, x: 47, y: 51 },
+        { rank: 16, name: "을지OB베어", category: "맥주·안주", rating: "4.6", reviews: 391, x: 54, y: 33 },
+        { rank: 17, name: "남대문 갈치조림", category: "한식", rating: "4.7", reviews: 820, x: 13, y: 59 },
+        { rank: 18, name: "익선동 살라댕", category: "태국음식", rating: "4.7", reviews: 512, x: 52, y: 11 },
+        { rank: 19, name: "종로 할매칼국수", category: "칼국수", rating: "4.5", reviews: 319, x: 43, y: 22 },
+        { rank: 20, name: "덕수정", category: "부대찌개", rating: "4.6", reviews: 476, x: 11, y: 34 }
+      ];
+
+      let activeRank = 1;
+      const pinsContainer = document.getElementById("map-pins");
+      const listContainer = document.getElementById("restaurant-list");
+      const sheet = document.getElementById("bottom-sheet");
+      const sheetToggle = document.getElementById("sheet-toggle");
+      const chipPersonalized = document.getElementById("chip-personalized");
+      const chipPopular = document.getElementById("chip-popular");
+      const sheetModeTitle = document.getElementById("sheet-mode-title");
+
+      function renderPins() {
+        pinsContainer.innerHTML = "";
+        restaurants.forEach((item) => {
+          const isSelected = item.rank === activeRank;
+          const pin = document.createElement("button");
+          pin.type = "button";
+          pin.setAttribute("aria-label", `${item.rank}번 ${item.name}`);
+          pin.style.left = `${item.x}%`;
+          pin.style.top = `${item.y}%`;
+          pin.className = `pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 inline-flex items-center justify-center rounded-full bg-warm-orange text-on-warm-orange font-mono text-mono-sm tabular-nums border-2 border-light-surface-container-lowest shadow-md transition-transform duration-state-change ease-state-change ${
+            isSelected ? "w-8 h-8 scale-110 z-20 ring-2 ring-light-primary" : "w-7 h-7 z-10 hover:scale-105"
+          }`;
+          pin.textContent = item.rank;
+          pin.addEventListener("click", () => {
+            activeRank = item.rank;
+            renderPins();
+            renderList();
+            const card = document.getElementById(`restaurant-row-${item.rank}`);
+            if (card) card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          });
+          pinsContainer.appendChild(pin);
+        });
+      }
+
+      function renderList() {
+        listContainer.innerHTML = "";
+        restaurants.forEach((item) => {
+          const isSelected = item.rank === activeRank;
+          const row = document.createElement("a");
+          row.id = `restaurant-row-${item.rank}`;
+          row.href = "../restaurant-detail/RestaurantDetail.html";
+          row.setAttribute("data-component-id", "card-interactive");
+          row.setAttribute("data-component-type", "card");
+          row.setAttribute("data-component-variant", "interactive");
+          row.className = `rounded-lg p-gutter-12 border transition-colors duration-state-change ease-state-change flex items-center gap-gutter-12 bg-light-surface-container-lowest ${
+            isSelected
+              ? "border-warm-orange ring-1 ring-warm-orange"
+              : "border-light-outline-variant hover:bg-light-surface-container-low"
+          }`;
+          row.innerHTML = `
+            <span class="inline-flex items-center justify-center w-7 h-7 rounded-full bg-warm-orange text-on-warm-orange font-mono text-mono-sm tabular-nums shrink-0">${item.rank}</span>
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-gutter-sm">
+                <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">${item.name}</h2>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">${item.category}</span>
+              </div>
+              <div class="flex items-center gap-1 mt-0.5">
+                <span class="material-symbols-outlined text-[14px] text-star-amber" style="font-variation-settings: 'FILL' 1;" aria-hidden="true">star</span>
+                <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface tabular-nums">${item.rating}</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant tabular-nums">(${item.reviews.toLocaleString()})</span>
+              </div>
+            </div>
+            <span class="material-symbols-outlined text-light-on-surface-variant text-[20px]">chevron_right</span>
+          `;
+          listContainer.appendChild(row);
+        });
+      }
+
+      let expanded = false;
+      sheetToggle.addEventListener("click", () => {
+        expanded = !expanded;
+        sheet.style.height = expanded ? "640px" : "360px";
+      });
+
+      function setMode(mode) {
+        if (mode === "personalized") {
+          chipPersonalized.setAttribute("aria-pressed", "true");
+          chipPersonalized.className = "inline-flex items-center gap-gutter-xs px-gutter-12 py-1.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-md transition-colors duration-state-change ease-state-change";
+          chipPopular.setAttribute("aria-pressed", "false");
+          chipPopular.className = "inline-flex items-center gap-gutter-xs px-gutter-12 py-1.5 rounded-full bg-light-surface-container-lowest text-light-on-surface font-label text-label-md hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change";
+          sheetModeTitle.textContent = "내 취향 서울 맛집 20";
+        } else {
+          chipPopular.setAttribute("aria-pressed", "true");
+          chipPopular.className = "inline-flex items-center gap-gutter-xs px-gutter-12 py-1.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-md transition-colors duration-state-change ease-state-change";
+          chipPersonalized.setAttribute("aria-pressed", "false");
+          chipPersonalized.className = "inline-flex items-center gap-gutter-xs px-gutter-12 py-1.5 rounded-full bg-light-surface-container-lowest text-light-on-surface font-label text-label-md hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change";
+          sheetModeTitle.textContent = "서울 인기순 맛집 20";
+        }
+      }
+
+      chipPersonalized.addEventListener("click", () => setMode("personalized"));
+      chipPopular.addEventListener("click", () => setMode("popular"));
+
+      renderPins();
+      renderList();
+    })();
+  </script>
+
+
+</body></html>

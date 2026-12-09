@@ -1,0 +1,14 @@
+# 비밀값 (예시 파일 Secrets.example.xcconfig만 커밋)
+Config/Secrets.xcconfig
+
+# XcodeGen 생성물 (project.yml이 정본)
+*.xcodeproj
+*.xcworkspace
+
+# 빌드 산출물
+.build/
+DerivedData/
+build/
+xcuserdata/
+.swiftpm/
+*.xcresult

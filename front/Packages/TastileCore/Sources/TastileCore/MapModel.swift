@@ -1,0 +1,95 @@
+import Foundation
+import Observation
+
+/// 지도 홈 상태. 카메라가 멈추면 300ms 디바운스 후 추천을 부르고, 새 이동이 오면 이전 요청을 취소한다.
+@MainActor @Observable
+public final class MapModel {
+    public enum Chip: Equatable, Sendable { case personalized, popular }
+
+    public private(set) var items: [PlaceSummary] = []
+    public private(set) var strategy: Strategy?
+    /// 5xx·연결 실패 배너 ("추천을 불러오지 못했어요"). 직전 결과는 지우지 않는다.
+    public private(set) var loadFailed = false
+    public private(set) var selectedPlaceId: Int?
+
+    private let api: TastileAPI
+    private let session: SessionModel
+    private let clock: Clock
+    private let debounce: Duration
+    private var task: Task<Void, Never>?
+    private var lastBounds: Bounds?
+
+    public init(api: TastileAPI, session: SessionModel, clock: Clock = SystemClock(),
+                debounce: Duration = .milliseconds(300)) {
+        self.api = api
+        self.session = session
+        self.clock = clock
+        self.debounce = debounce
+    }
+
+    public var activeChip: Chip? {
+        switch strategy {
+        case .als?: .personalized
+        case .popularity?: .popular
+        default: nil
+        }
+    }
+
+    public var sheetTitle: String {
+        switch strategy {
+        case .als?: "내 취향 서울 맛집 20"
+        case .popularity?: "인기 서울 맛집 20"
+        default: "서울 맛집"
+        }
+    }
+
+    /// 카메라 이동이 끝났을 때. 쓸 수 없는 경계면 아무것도 하지 않는다.
+    public func cameraIdle(bounds: Bounds) {
+        guard isUsableBounds(bounds) else { return }
+        lastBounds = bounds
+        task?.cancel()
+        task = Task { [clock, debounce] in
+            do { try await clock.sleep(for: debounce) } catch { return }
+            await self.load(bounds)
+        }
+    }
+
+    /// 디바운스 없이 바로 부른다 (리뷰 등록 뒤, 로그아웃 뒤, 처음 진입).
+    public func reload(bounds: Bounds? = nil) {
+        guard let target = bounds ?? lastBounds, isUsableBounds(target) else { return }
+        lastBounds = target
+        task?.cancel()
+        task = Task { await self.load(target) }
+    }
+
+    public func retry() { reload() }
+
+    public func select(placeId: Int?) { selectedPlaceId = placeId }
+
+    private func load(_ bounds: Bounds) async {
+        do {
+            let result = try await fetch(bounds)
+            guard !Task.isCancelled else { return }
+            items = result.items
+            strategy = result.strategy
+            loadFailed = false
+            if let id = selectedPlaceId, !result.items.contains(where: { $0.id == id }) { selectedPlaceId = nil }
+        } catch is CancellationError {
+            return
+        } catch {
+            guard !Task.isCancelled else { return }
+            loadFailed = true
+        }
+    }
+
+    /// 401 GATEWAY_INVALID_TOKEN이면 로그아웃하고 토큰 없이 한 번 다시 부른다 (화면이 비지 않게).
+    private func fetch(_ bounds: Bounds) async throws -> RecommendResult {
+        do {
+            return try await api.recommend(bounds: bounds, token: session.accessToken)
+        } catch APIError.authExpired {
+            guard !Task.isCancelled else { throw CancellationError() }
+            session.expire()
+            return try await api.recommend(bounds: bounds, token: nil)
+        }
+    }
+}

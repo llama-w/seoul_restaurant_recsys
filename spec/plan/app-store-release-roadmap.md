@@ -1,5 +1,6 @@
 # iOS App Store 출시 트랙 로드맵
 - 상태: 초안 (승인 필요)
+- **2026-12-09 갱신 (사용자 결정)**: 앱은 Expo가 아니라 **Swift 네이티브(SwiftUI)**, 위치 `front/`, 지도는 네이버 지도 iOS SDK, 테스트는 로컬 `front/scripts/test.sh`만(CI 없음). R3의 Expo·`seoul_restaurant_recsys_app/`·`react-native-maps`·`expo-secure-store`·Jest·`ci-app` 문구와 결정 14는 [front-ios-mvp.md](../features/front-ios-mvp.md)로 대체된다. 서버 배포(R2)는 로컬에서 다 만든 뒤 Terraform으로 ([infra-deploy-vm.md](../features/infra-deploy-vm.md), 보류 초안)
 - 작성: 2026-11-28 (기획자), 범위: 7일차 이후
 - 성격: 로드맵만. 단계별 상세 스펙(`spec/features/*.md`)은 승인 뒤 단계마다 따로 쓴다
 
@@ -82,7 +83,7 @@ flowchart LR
 
 - 의존: R0(서버·도메인), R1(호출 제한·메타가 운영 설정에 들어감). 상세 스펙 후보: `infra-prod-deploy.md`, `infra-backup.md`
 
-### R3 앱 MVP (Expo)
+### R3 앱 MVP (~~Expo~~ → SwiftUI, 2026-12-09 갱신: [front-ios-mvp.md](../features/front-ios-mvp.md))
 | 항목 | 내용 |
 |---|---|
 | 위치 | 모노리포 `seoul_restaurant_recsys_app/` (Expo, TypeScript). CI `ci-app`(타입 검사 + 단위 테스트) |
