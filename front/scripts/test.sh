@@ -16,6 +16,10 @@ xcodegen generate
 echo "== Core swift test"
 (cd Packages/TastileCore && swift test)
 
+echo "== 시뮬레이터 부팅 (부팅 직후 앱 실행이 Busy로 거절되는 것을 피한다)"
+xcrun simctl boot "${SIM_NAME:-iPhone 17 Pro}" 2>/dev/null || true
+xcrun simctl bootstatus "${SIM_NAME:-iPhone 17 Pro}" >/dev/null 2>&1 || true
+
 echo "== 앱 xcodebuild test"
 xcodebuild test -project Tastile.xcodeproj -scheme Tastile \
   -destination "platform=iOS Simulator,name=${SIM_NAME:-iPhone 17 Pro},OS=${SIM_OS:-26.4}"
