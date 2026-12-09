@@ -5,28 +5,31 @@ import com.example.seoul_restaurant_recsys_place.config.REQUEST_ID_MDC_KEY
 import com.example.seoul_restaurant_recsys_place.domain.ReviewCreated
 import org.slf4j.LoggerFactory
 import org.slf4j.MDC
-import org.springframework.kafka.core.KafkaTemplate
+import org.springframework.beans.factory.annotation.Value
+import org.springframework.data.redis.connection.RedisStreamCommands.XAddOptions
+import org.springframework.data.redis.connection.stream.StreamRecords
+import org.springframework.data.redis.core.StringRedisTemplate
 import org.springframework.stereotype.Component
 import tools.jackson.databind.json.JsonMapper
 
 /**
- * `place.review-created` 발행 (계약: contracts/events/place.review-created.json). 키 = userId 십진 문자열.
- * 응답을 기다리지 않는다. 실패(브로커 다운, 타임아웃)는 WARN 로그로 남기고 삼킨다.
+ * `place.review-created` 발행 (계약: contracts/events/place.review-created.json).
+ * Redis 스트림에 `XADD place.review-created MAXLEN ~ <streamMaxLen> * payload <json>` 를 동기로 한 번 보낸다.
+ * 실패(Redis 다운, 명령 타임아웃 `spring.data.redis.timeout`)는 WARN 로그로 남기고 삼킨다.
  */
 @Component
-class ReviewKafkaPublisher(
-    private val kafkaTemplate: KafkaTemplate<String, String>,
+class ReviewStreamPublisher(
+    private val redis: StringRedisTemplate,
     private val jsonMapper: JsonMapper,
+    @Value("\${place.events.stream-max-len:10000}") private val streamMaxLen: Long,
 ) : ReviewEventPublisher {
 
     private val log = LoggerFactory.getLogger(javaClass)
 
     override fun publish(event: ReviewCreated) {
-        // 요청 스레드에서 MDC를 읽는다 (전송 완료 콜백은 프로듀서 스레드에서 돈다)
-        val requestId = MDC.get(REQUEST_ID_MDC_KEY)
         try {
-            kafkaTemplate.send(TOPIC, event.userId.toString(), toJson(event, requestId))
-                .whenComplete { _, e -> if (e != null) withRequestId(requestId) { warn(event, e) } }
+            val record = StreamRecords.string(mapOf(PAYLOAD to toJson(event, MDC.get(REQUEST_ID_MDC_KEY)))).withStreamKey(STREAM)
+            redis.opsForStream<String, String>().add(record, XAddOptions.maxlen(streamMaxLen).approximateTrimming(true))
         } catch (e: Exception) {
             warn(event, e)
         }
@@ -54,13 +57,8 @@ class ReviewKafkaPublisher(
             .log()
     }
 
-    /** 전송 완료 콜백은 프로듀서 스레드라 MDC 가 비어 있다. 발행 요청의 requestId 를 그동안만 다시 싣는다. */
-    private inline fun withRequestId(requestId: String?, block: () -> Unit) {
-        if (requestId == null || MDC.get(REQUEST_ID_MDC_KEY) != null) return block()
-        MDC.putCloseable(REQUEST_ID_MDC_KEY, requestId).use { block() }
-    }
-
     companion object {
-        const val TOPIC = "place.review-created"
+        const val STREAM = "place.review-created"
+        const val PAYLOAD = "payload"
     }
 }

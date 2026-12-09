@@ -23,19 +23,11 @@ spring:
       connect-timeout: 200ms
       repositories:
         enabled: false
-  kafka:
-    bootstrap-servers: ${PLACE_KAFKA_BOOTSTRAP:localhost:9094}
-    producer:
-      acks: all
-      properties:
-        enable.idempotence: true
-        delivery.timeout.ms: 10000
-        # delivery.timeout.ms >= linger.ms + request.timeout.ms 이어야 한다 (기본 30000이면 설정 오류)
-        request.timeout.ms: 5000
-        # 브로커 다운 시 요청 스레드가 메타데이터 조회로 오래 막히지 않게
-        max.block.ms: 2000
 
 place:
+  events:
+    # XADD place.review-created MAXLEN ~ <값>: 스트림은 최근 약 이 건수만 보관한다
+    stream-max-len: 10000
   recommend:
     base-url: ${RECOMMEND_BASE_URL:http://localhost:8001}
     connect-timeout: 100ms
