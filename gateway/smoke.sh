@@ -244,9 +244,12 @@ check "git ls-files web has no config.js" sh -c "! git -C '$ROOT' ls-files web |
 check ".env.example has empty NAVER_MAP_CLIENT_ID= and NAVER_MAP_CLIENT_SECRET=" sh -c \
   "grep -qx 'NAVER_MAP_CLIENT_ID=' '$ROOT/.env.example' && grep -qx 'NAVER_MAP_CLIENT_SECRET=' '$ROOT/.env.example'"
 check "docker-compose.yml does not reference NAVER_MAP_CLIENT_SECRET" sh -c "! grep -q NAVER_MAP_CLIENT_SECRET '$ROOT/docker-compose.yml'"
-# NAVER_MAP_CLIENT_ID 는 .env.example(빈 값)·docker-compose.yml·web/·문서·이 스크립트에만, .env.dev 의 실제 값은 저장소 어디에도 없다
+# NAVER_MAP_CLIENT_ID 는 .env.example(빈 값)·docker-compose.yml·web/·iOS 빌드 변수 참조(front, 빈 예시 xcconfig와 Info plist의 $(...))·문서·이 스크립트에만,
+# .env.dev 의 실제 값은 저장소 어디에도 없다
 naver_id_only_allowed() {
-  git -C "$ROOT" grep -l NAVER_MAP_CLIENT_ID | grep -vxE '\.env\.example|docker-compose\.yml|web/.*|.*\.md|gateway/smoke\.sh' | grep -q . && return 1
+  git -C "$ROOT" grep -l NAVER_MAP_CLIENT_ID \
+    | grep -vxE '\.env\.example|docker-compose\.yml|web/.*|front/Config/Secrets\.example\.xcconfig|front/Tastile/Info(-Debug)?\.plist|.*\.md|gateway/smoke\.sh' \
+    | grep -q . && return 1
   real=$(grep -E '^NAVER_MAP_CLIENT_(ID|SECRET)=' "$ROOT/.env.dev" 2>/dev/null | cut -d= -f2- | grep -v '^$')
   for v in $real; do git -C "$ROOT" grep -qF "$v" && return 1; done
   return 0

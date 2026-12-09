@@ -24,3 +24,10 @@ jobs:
       - run: uv run ruff format --check .
       # 첫 테스트가 생길 때까지는 "테스트 없음"(종료 코드 5)을 통과로 본다. 테스트가 생기면 이 예외를 제거한다
       - run: uv run pytest || [ $? -eq 5 ]
+
+  # compose 정적 검사 (spec/features/infra-runtime-hardening.md 결정 4). 러너에 docker compose·jq가 기본 설치돼 있고 컨테이너는 띄우지 않는다
+  compose-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh infra/compose_check.sh
