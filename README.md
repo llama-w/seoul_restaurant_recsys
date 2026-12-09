@@ -3,7 +3,7 @@
 지도 화면(bbox) 안의 서울 음식점을 유저 취향 순으로 추천하는 폴리글랏 MSA 백엔드.
 취향(taste) 기반 추천과 지도 타일(tile) 단위 캐싱에서 이름을 땄습니다. 1주일 MVP로 만들고 포트폴리오로 정리합니다.
 
-> **상태: 7일차 MVP 완료.** auth·place·recommend·gateway(Kong)·Kafka 이벤트·관측(Grafana)·부하 테스트(k6)까지 docker compose로 돌아갑니다. 수치는 아래 [수치](#수치) 절.
+> **상태: 7일차 MVP 완료.** auth·place·recommend·gateway(Kong)·Redis Streams 이벤트·관측(Grafana)·부하 테스트(k6)까지 docker compose로 돌아갑니다. 수치는 아래 [수치](#수치) 절.
 
 ## 서비스
 | 서비스 | 폴더 | 스택 | 역할 |
@@ -18,7 +18,7 @@
 
 ## 아키텍처 (목표 설계)
 
-> 아래 구조는 설계이며, 구현은 [일정](spec/plan/seoul-restaurant-recsys-plan.md#9-1주일-일정)에 따라 진행합니다. 이벤트 전달은 6일차에 Kafka로 결정했습니다.
+> 아래 구조는 설계이며, 구현은 [일정](spec/plan/seoul-restaurant-recsys-plan.md#9-1주일-일정)에 따라 진행합니다. 이벤트 전달은 6일차에 Kafka로 시작했고, 2026-12에 메모리 예산 때문에 Redis Streams로 바꿨습니다.
 
 ```mermaid
 flowchart LR
@@ -27,7 +27,7 @@ flowchart LR
   GW --> AUTH[auth<br/>FastAPI]
   GW --> PLACE[place<br/>Kotlin / Spring]
   PLACE -->|후보 재정렬 요청| REC[recommend-api<br/>FastAPI]
-  PLACE -.->|리뷰 이벤트| EV{{Kafka<br/>place.review-created}}
+  PLACE -.->|리뷰 이벤트| EV{{Redis Streams<br/>place.review-created}}
   EV -.-> W[recommend-worker]
   AUTH --> DB1[(DB: auth)]
   PLACE --> DB2[(DB: place<br/>PostGIS)]
@@ -110,7 +110,7 @@ flowchart LR
 - DB를 스키마가 아니라 **서비스별 데이터베이스로 분리**: 스키마 분리는 조인이 기술적으로 가능해서 규칙으로만 막히기 때문
 - 통계를 `restaurant`에 넣지 않고 **`restaurant_stat`으로 분리**: 갱신이 잦은 값을 기준 데이터와 분리하고, 재집계로 복구 가능하게 하려고
 - **Spring REST Docs 대신 OpenAPI yml 통일**: 폴리글랏 환경에서 문서 체계를 하나로 맞추기 위해
-- Kafka는 **6일차에 도입을 결정**: API와 이벤트 소비(worker)를 분리하고 worker가 죽어도 브로커가 이벤트를 보관. 발행은 port 뒤에 두어 전달 방식을 바꿀 수 있게 함
+- 이벤트 전달은 **6일차에 Kafka로 시작 → 2026-12 메모리 예산(배포 목표 2GB VM) 때문에 Redis Streams로 전환**: API와 이벤트 소비(worker)를 분리하고 worker가 죽어도 이벤트가 남는 구조는 그대로. 발행(`ReviewEventPublisher`)·소비(`ApplyReviewEventUseCase`)를 port 뒤에 둔 덕에 어댑터만 바꿨고, 개발 스택 메모리가 약 380MiB 줄었다 ([근거](spec/features/infra-redis-streams-events.md))
 
 ## 문서
 - [기획서](spec/plan/seoul-restaurant-recsys-plan.md)
@@ -162,7 +162,7 @@ cd seoul_restaurant_recsys_place && ./gradlew build                  # place (Do
 ```
 
 ### 처음부터 추천 호출까지 (docker compose)
-필요: Docker, uv. 인프라만 쓸 때는 위의 `docker compose --env-file .env.dev up -d`면 충분하고, 아래는 앱(auth, place, recommend, recommend-worker, gateway)과 Kafka까지 올립니다.
+필요: Docker, uv. 인프라만 쓸 때는 위의 `docker compose --env-file .env.dev up -d`면 충분하고, 아래는 앱(auth, place, recommend, recommend-worker, gateway)까지 올립니다.
 
 ```bash
 # 0. 준비 (한 번)
@@ -213,21 +213,29 @@ curl -s -X POST localhost:9000/internal/v1/rank                                 
 - 개발 토큰: `issue_dev_token --sub <id> [--expired] [--wrong-key]`. 합성 유저는 로그인할 수 없어서 gateway 경유 `als`와 만료/위조 토큰은 이 스크립트로 확인합니다
 - `.keys/public.pem`이 없으면 gateway가 기동하지 않습니다(compose `bind source path does not exist` 오류. `generate_dev_keys` 먼저). 키를 다시 만들면 auth와 gateway를 재시작하세요
 
-### 리뷰 등록 → 추천 변화 (6일차, Kafka)
-`--profile app`이면 Kafka(KRaft 단일 노드)와 recommend-worker도 함께 뜹니다. place가 리뷰를 커밋한 뒤 `place.review-created` 이벤트를 발행하고, recommend-worker가 소비해 `rc.interaction`에 저장한 다음 그 유저의 벡터를 아이템 벡터는 고정한 채 다시 계산(fold-in)해 서빙 중인 모델의 Redis에 씁니다. 다음 추천부터 반영되고, 이력 없는 신규 유저는 첫 리뷰로 `popularity`에서 `als`로 바뀝니다.
+### 리뷰 등록 → 추천 변화 (6일차, Redis Streams)
+`--profile app`이면 recommend-worker도 함께 뜹니다. place가 리뷰를 커밋한 뒤 Redis 스트림 `place.review-created`에 이벤트를 넣고(`XADD`, 필드 `payload` = 계약 JSON), recommend-worker가 소비자 그룹 `recommend-worker`로 읽어 recommend-worker가 소비해 `rc.interaction`에 저장한 다음 그 유저의 벡터를 아이템 벡터는 고정한 채 다시 계산(fold-in)해 서빙 중인 모델의 Redis에 씁니다. 다음 추천부터 반영되고, 이력 없는 신규 유저는 첫 리뷰로 `popularity`에서 `als`로 바뀝니다.
 
 ```bash
 # 위 1~4(적재·학습)를 마친 뒤. 가입 → 리뷰 3건 → als 전환·순서 변화 → 409·401 → interaction 3행 → worker 재시작 후에도 3행
+#   → worker 정지 중 리뷰는 스트림에 남았다가 재기동 후 반영(10) → 미확인 0(11)
 sh infra/e2e/review_changes_recommend.sh
-docker compose --env-file .env.dev logs -f recommend-worker    # 컨슈머 그룹 할당, 이벤트별 처리 로그
+docker compose --env-file .env.dev logs -f recommend-worker    # 기동 로그(stream·group·consumer), 이벤트별 처리 로그
+
+# 스트림 길이(최근 약 1만 건만 보관, MAXLEN ~ 10000)와 소비자 그룹의 미확인(PEL) 수
+docker compose --env-file .env.dev exec redis redis-cli XLEN place.review-created
+docker compose --env-file .env.dev exec redis redis-cli XPENDING place.review-created recommend-worker
+docker compose --env-file .env.dev exec redis redis-cli XINFO GROUPS place.review-created
 ```
 
-- Kafka 호스트 포트는 `127.0.0.1:9094`입니다(이전 `9092`에서 바뀜. 컨테이너끼리는 `kafka:9092`). 토픽은 place가 기동 시 만들고(파티션 3), 브로커 자동 생성은 꺼져 있습니다. Kafka만 띄울 때: `docker compose --env-file .env.dev --profile kafka up -d`
-- 한계(발행 유실): 발행은 리뷰 커밋 후 비동기라, 브로커 장애 중 발행에 실패한 이벤트는 잃습니다(리뷰는 201로 저장됨). 아웃박스·DLQ는 범위 밖이고, 그 리뷰는 `rc.interaction`에 들어가지 않으므로 다음 학습으로도 복구되지 않습니다
+- 스트림은 첫 `XADD`가 만들고, 그룹은 worker가 기동 시 `XGROUP CREATE … 0 MKSTREAM`으로 만듭니다(worker보다 먼저 쌓인 이벤트도 처리). worker는 고정 소비자 이름 `worker-1`(`RC_WORKER_CONSUMER`)로 자기 미확인분을 먼저 처리하고, 60초마다 `XAUTOCLAIM`으로 다른 이름에 남은 미확인분을 가져옵니다. 처리 후 `XACK`(최소 한 번 + `eventId` 멱등)
+- Kafka에서 옮겨 온 개발 PC라면 남은 볼륨을 지워도 됩니다: `docker volume rm seoul_restaurant_recsys_kafkadata` (`--profile kafka`와 호스트 포트 9094는 없어졌습니다)
+- 메모리(`docker stats --no-stream`, app+obs profile 같은 기동 상태): 전환 전 합계 1,674.8MiB(kafka 410.7MiB 포함) → 전환 후 1,291.6MiB(**-383.2MiB**). redis는 14.3 → 15.2MiB(+0.9MiB). 컨테이너별 값은 측정 시점마다 흔들립니다
+- 한계(발행 유실): 발행은 리뷰 커밋 후 동기 `XADD`(Redis 명령 타임아웃 200ms)이고, Redis 장애 중 실패한 이벤트는 WARN 로그만 남기고 잃습니다(리뷰는 201로 저장됨). 스트림이 1만 건을 넘게 쌓이면 가장 오래된 미처리 엔트리가 잘립니다(`reason=trimmed` 로그). 아웃박스·DLQ는 범위 밖이고, 그 리뷰는 `rc.interaction`에 들어가지 않으므로 다음 학습으로도 복구되지 않습니다
 - 한계(학습 전환 경합): 학습이 `interaction`을 읽은 뒤부터 `rc:model:current`가 바뀌기 전까지 들어온 이벤트는 이전 run에만 반영되고 새 run의 벡터에서는 빠집니다(그 유저의 다음 이벤트나 다음 학습에서 복구)
 
-- 포트(호스트): gateway 9000(외부 진입점). auth 8000, recommend 8001(내부 API 직접 확인용), place 8080, Kafka 9094, postgres 5432, redis 6379는 `127.0.0.1`에만 열려 있어 같은 PC에서의 직접 디버깅만 가능합니다(다른 PC에서 DB 클라이언트로 붙을 수 없음. 같은 PC의 `data/` 도구·`uv run pytest`·DB 클라이언트는 `localhost`로 그대로 동작)
-- Redis 영속: 이름 있는 볼륨 `redisdata` + AOF(`appendfsync everysec`)라 `down`/`up`, 컨테이너 재생성, 재부팅 뒤에도 학습 모델(`rc:model:*`)과 fold-in 벡터가 남습니다(잃는 범위 최대 약 1초). 모델 초기화가 필요하면 `docker compose down -v`(모든 볼륨 삭제) 또는 재학습(4)
+- 포트(호스트): gateway 9000(외부 진입점). auth 8000, recommend 8001(내부 API 직접 확인용), place 8080, postgres 5432, redis 6379는 `127.0.0.1`에만 열려 있어 같은 PC에서의 직접 디버깅만 가능합니다(다른 PC에서 DB 클라이언트로 붙을 수 없음. 같은 PC의 `data/` 도구·`uv run pytest`·DB 클라이언트는 `localhost`로 그대로 동작)
+- Redis 영속: 이름 있는 볼륨 `redisdata` + AOF(`appendfsync everysec`)라 `down`/`up`, 컨테이너 재생성, 재부팅 뒤에도 학습 모델(`rc:model:*`)과 fold-in 벡터가 남습니다(잃는 범위 최대 약 1초). 리뷰 이벤트 스트림(`place.review-created`)과 소비자 그룹·미확인분도 같은 이유로 남습니다. 모델 초기화가 필요하면 `docker compose down -v`(모든 볼륨 삭제) 또는 재학습(4)
 - 로그 로테이션: 모든 서비스가 `json-file` 드라이버에 `max-size 10m`, `max-file 3`(컨테이너당 최대 약 30MB). `docker compose logs`와 Alloy 수집은 그대로입니다
 - compose 정적 검사: `sh infra/compose_check.sh` (Docker 데몬 불필요, compose CLI와 jq만. gateway를 뺀 포트의 `127.0.0.1` 바인딩, Redis 볼륨·AOF, 로그 로테이션을 확인하고 어기면 종료 코드 1). 다른 파일 검사는 `sh infra/compose_check.sh -f <파일>`. CI(`ci-python.yml`의 `compose-check` job)에서도 돈다. 검사 자체의 테스트는 `sh infra/compose_check_test.sh`(임시 사본 변이, jq 1.7·1.8 모두 동작)
 - 학습 전에 5를 호출해도 `strategy=popularity`로 200입니다. 학습을 다시 해도 recommend를 재시작할 필요가 없습니다(요청마다 `rc:model:current`를 읽음)
