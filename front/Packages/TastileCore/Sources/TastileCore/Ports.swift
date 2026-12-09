@@ -16,3 +16,13 @@ public protocol TokenStore: Sendable {
     func save(access: String, refresh: String?, email: String?)
     func clear()
 }
+
+/// 디바운스용 시계 포트. 테스트는 수동 시계로 300ms 대기 없이 돈다. 취소되면 `CancellationError`.
+public protocol Clock: Sendable {
+    func sleep(for duration: Duration) async throws
+}
+
+public struct SystemClock: Clock {
+    public init() {}
+    public func sleep(for duration: Duration) async throws { try await Task.sleep(for: duration) }
+}
