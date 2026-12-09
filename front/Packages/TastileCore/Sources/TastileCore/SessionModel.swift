@@ -1,0 +1,99 @@
+import Foundation
+import Observation
+
+/// 로그인 상태. 토큰은 `TokenStore`(앱에서는 Keychain)에만 둔다. 리프레시는 하지 않는다 (스펙 Q6).
+@MainActor @Observable
+public final class SessionModel {
+    public static let pastedTokenName = "붙여넣은 토큰"
+
+    public private(set) var isLoggedIn: Bool
+    public private(set) var displayName: String?
+    /// 토큰 만료로 로그아웃된 뒤 "다시 로그인해 주세요" 배너
+    public private(set) var reloginRequired = false
+    /// 입력 칸 아래에 보일 고정 한국어 문구
+    public private(set) var message: String?
+
+    private let api: TastileAPI
+    private let tokens: TokenStore
+
+    public init(api: TastileAPI, tokens: TokenStore) {
+        self.api = api
+        self.tokens = tokens
+        self.isLoggedIn = tokens.accessToken() != nil
+        self.displayName = nil
+        refreshDisplayName()
+    }
+
+    /// 요청에 붙일 액세스 토큰 (없으면 비로그인)
+    public var accessToken: String? { tokens.accessToken() }
+
+    @discardableResult
+    public func login(email: String, password: String) async -> Bool {
+        message = nil
+        do {
+            let pair = try await api.login(email: email, password: password)
+            tokens.save(access: pair.accessToken, refresh: pair.refreshToken, email: email)
+            reloginRequired = false
+            isLoggedIn = true
+            refreshDisplayName()
+            return true
+        } catch {
+            message = Self.message(for: error)
+            return false
+        }
+    }
+
+    /// 가입 201 -> 같은 자격으로 로그인.
+    @discardableResult
+    public func signUp(email: String, password: String) async -> Bool {
+        message = nil
+        do {
+            try await api.signup(email: email, password: password)
+        } catch {
+            message = Self.message(for: error)
+            return false
+        }
+        return await login(email: email, password: password)
+    }
+
+    /// 개발 토큰(디버그 빌드): 액세스 토큰만 저장, 리프레시 없음.
+    public func pasteDevToken(_ token: String) {
+        let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        tokens.save(access: trimmed, refresh: nil, email: nil)
+        reloginRequired = false
+        isLoggedIn = true
+        refreshDisplayName()
+    }
+
+    public func logout() {
+        tokens.clear()
+        isLoggedIn = false
+        displayName = nil
+    }
+
+    /// 아무 요청이 `401 GATEWAY_INVALID_TOKEN`을 받았을 때: 토큰을 지우고 배너를 켠다.
+    public func expire() {
+        logout()
+        reloginRequired = true
+    }
+
+    public func dismissReloginBanner() { reloginRequired = false }
+
+    public func clearMessage() { message = nil }
+
+    private func refreshDisplayName() {
+        displayName = isLoggedIn ? (tokens.email() ?? Self.pastedTokenName) : nil
+    }
+
+    private static func message(for error: Error) -> String {
+        guard case .client(let code, _)? = error as? APIError else { return "잠시 후 다시 시도해 주세요" }
+        switch code {
+        case "AUTH_EMAIL_TAKEN": return "이미 가입된 이메일이에요"
+        case "AUTH_INVALID_EMAIL": return "이메일 형식을 확인해 주세요"
+        case "AUTH_INVALID_PASSWORD": return "비밀번호는 8자 이상 128자 이하로 입력해 주세요"
+        case "AUTH_INVALID_CREDENTIALS": return "이메일 또는 비밀번호가 맞지 않아요"
+        default: return "잠시 후 다시 시도해 주세요"
+        }
+    }
+}

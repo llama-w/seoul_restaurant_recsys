@@ -1,0 +1,258 @@
+<!DOCTYPE html><html lang="ko"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>내 정보 — Tastile</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'warm-orange': '#D9480F',
+        'on-warm-orange': '#0D0D0D',
+        'star-amber': '#E67700',
+        'status-open': '#15803D',
+        'light-primary': '#A93200',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#D14307',
+        'light-on-primary-container': '#FFFBFF',
+        'light-secondary': '#98462A',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FD9573',
+        'light-on-secondary-container': '#752C12',
+        'light-tertiary': '#005AB4',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#0073E1',
+        'light-on-tertiary-container': '#FEFCFF',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FFF8F6',
+        'light-on-background': '#261814',
+        'light-surface': '#FFF8F6',
+        'light-surface-dim': '#EFD4CC',
+        'light-surface-bright': '#FFF8F6',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#FFF1ED',
+        'light-surface-container': '#FFE9E3',
+        'light-surface-container-high': '#FEE2DA',
+        'light-surface-container-highest': '#F8DDD5',
+        'light-on-surface': '#261814',
+        'light-surface-variant': '#FFDBD0',
+        'light-on-surface-variant': '#5A4139',
+        'light-outline': '#8E7067',
+        'light-outline-variant': '#E3BFB4',
+        'light-inverse-surface': '#3D2D28',
+        'light-inverse-on-surface': '#FFEDE8',
+        'light-inverse-primary': '#FFB59E',
+        'light-shadow': '#000000',
+        'light-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-12': '12px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '40px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Noto Sans KR"', 'sans-serif'],
+        'headline': ['"Noto Sans KR"', 'sans-serif'],
+        'title': ['"Noto Sans KR"', 'sans-serif'],
+        'body': ['"Noto Sans KR"', 'sans-serif'],
+        'label': ['"Noto Sans KR"', 'sans-serif'],
+        'mono': ['"Red Hat Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.15px', fontWeight: '700' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '260ms',
+        'surface-exit': '180ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&amp;family=Red+Hat+Mono:wght@500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-[884px] max-w-[390px] mx-auto bg-light-surface flex flex-col pb-20" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Top Header -->
+    <header class="sticky top-0 z-20 bg-light-surface-container-lowest border-b border-light-outline-variant px-page-margin h-14 flex items-center justify-between">
+      <h1 data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface">내 정보</h1>
+      <a href="../auth/LoginSignUp.html" data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant hover:text-light-on-surface">로그아웃</a>
+    </header>
+
+    <main class="flex-1 px-page-margin py-gutter-lg flex flex-col gap-gutter-lg">
+
+      <!-- Simple User Profile Card -->
+      <section data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="rounded-lg bg-light-surface-container-lowest p-gutter-md border border-light-outline-variant shadow-sm flex items-center justify-between gap-gutter-12">
+        <div class="flex items-center gap-gutter-12">
+          <div class="inline-flex items-center justify-center w-12 h-12 rounded-full bg-light-surface-container text-light-primary font-title text-title-md shrink-0">
+            지은
+          </div>
+          <div class="flex flex-col">
+            <p data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">김지은</p>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">카카오 계정 연동됨</p>
+          </div>
+        </div>
+        <span data-design-text-token="label-md" class="px-gutter-12 py-1 rounded-full bg-light-surface-container-low text-light-primary font-label text-label-md tabular-nums">리뷰 3</span>
+      </section>
+
+      <!-- My Reviews + Edit List -->
+      <section id="my-reviews" class="flex flex-col gap-gutter-12">
+        <div class="flex items-center justify-between">
+          <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">내 리뷰</h2>
+          <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant tabular-nums">총 3곳</span>
+        </div>
+
+        <!-- Review Item 1 -->
+        <article class="rounded-lg bg-light-surface-container-lowest p-gutter-md border border-light-outline-variant flex flex-col gap-gutter-sm">
+          <div class="flex items-start justify-between gap-gutter-sm">
+            <div>
+              <a href="../restaurant-detail/RestaurantDetail.html" data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface hover:underline">을지다락</a>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">양식 · 2026.12.02</p>
+            </div>
+            <a href="../write-review/WriteReview.html" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" class="inline-flex items-center gap-1 px-gutter-12 py-1.5 rounded-md bg-light-surface-container-lowest text-light-primary border border-light-outline-variant font-label text-label-md hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change shrink-0">
+              <span class="material-symbols-outlined text-[15px]" aria-hidden="true">edit</span>
+              <span data-design-text-token="label-md">수정</span>
+            </a>
+          </div>
+
+          <div class="flex items-center gap-gutter-sm">
+            <span class="inline-flex items-center gap-1">
+              <span class="material-symbols-outlined text-[16px] text-star-amber" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">star</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface tabular-nums">5.0</span>
+            </span>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant tabular-nums">맛 5 · 위치 4 · 위생 5</span>
+          </div>
+
+          <div class="flex flex-wrap gap-gutter-xs">
+            <span data-design-text-token="label-md" class="px-gutter-sm py-0.5 rounded-full bg-light-surface-container-low text-light-on-surface-variant font-label text-label-md">화장실 내부 있음</span>
+            <span data-design-text-token="label-md" class="px-gutter-sm py-0.5 rounded-full bg-light-surface-container-low text-light-on-surface-variant font-label text-label-md">또 갈래요</span>
+            <span data-design-text-token="label-md" class="px-gutter-sm py-0.5 rounded-full bg-light-surface-container-low text-light-on-surface-variant font-label text-label-md">데이트</span>
+          </div>
+        </article>
+
+        <!-- Review Item 2 -->
+        <article class="rounded-lg bg-light-surface-container-lowest p-gutter-md border border-light-outline-variant flex flex-col gap-gutter-sm">
+          <div class="flex items-start justify-between gap-gutter-sm">
+            <div>
+              <a href="../restaurant-detail/RestaurantDetail.html" data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface hover:underline">우래옥</a>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">평양냉면 · 2026.11.24</p>
+            </div>
+            <a href="../write-review/WriteReview.html" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" class="inline-flex items-center gap-1 px-gutter-12 py-1.5 rounded-md bg-light-surface-container-lowest text-light-primary border border-light-outline-variant font-label text-label-md hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change shrink-0">
+              <span class="material-symbols-outlined text-[15px]" aria-hidden="true">edit</span>
+              <span data-design-text-token="label-md">수정</span>
+            </a>
+          </div>
+
+          <div class="flex items-center gap-gutter-sm">
+            <span class="inline-flex items-center gap-1">
+              <span class="material-symbols-outlined text-[16px] text-star-amber" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">star</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface tabular-nums">4.5</span>
+            </span>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant tabular-nums">맛 5 · 위치 4 · 위생 4</span>
+          </div>
+
+          <div class="flex flex-wrap gap-gutter-xs">
+            <span data-design-text-token="label-md" class="px-gutter-sm py-0.5 rounded-full bg-light-surface-container-low text-light-on-surface-variant font-label text-label-md">화장실 내부 있음</span>
+            <span data-design-text-token="label-md" class="px-gutter-sm py-0.5 rounded-full bg-light-surface-container-low text-light-on-surface-variant font-label text-label-md">또 갈래요</span>
+            <span data-design-text-token="label-md" class="px-gutter-sm py-0.5 rounded-full bg-light-surface-container-low text-light-on-surface-variant font-label text-label-md">모임</span>
+          </div>
+        </article>
+
+        <!-- Review Item 3 -->
+        <article class="rounded-lg bg-light-surface-container-lowest p-gutter-md border border-light-outline-variant flex flex-col gap-gutter-sm">
+          <div class="flex items-start justify-between gap-gutter-sm">
+            <div>
+              <a href="../restaurant-detail/RestaurantDetail.html" data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface hover:underline">광화문국밥</a>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">돼지국밥 · 2026.11.15</p>
+            </div>
+            <a href="../write-review/WriteReview.html" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" class="inline-flex items-center gap-1 px-gutter-12 py-1.5 rounded-md bg-light-surface-container-lowest text-light-primary border border-light-outline-variant font-label text-label-md hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change shrink-0">
+              <span class="material-symbols-outlined text-[15px]" aria-hidden="true">edit</span>
+              <span data-design-text-token="label-md">수정</span>
+            </a>
+          </div>
+
+          <div class="flex items-center gap-gutter-sm">
+            <span class="inline-flex items-center gap-1">
+              <span class="material-symbols-outlined text-[16px] text-star-amber" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">star</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface tabular-nums">5.0</span>
+            </span>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant tabular-nums">맛 5 · 위치 5 · 위생 5</span>
+          </div>
+
+          <div class="flex flex-wrap gap-gutter-xs">
+            <span data-design-text-token="label-md" class="px-gutter-sm py-0.5 rounded-full bg-light-surface-container-low text-light-on-surface-variant font-label text-label-md">건물 공용</span>
+            <span data-design-text-token="label-md" class="px-gutter-sm py-0.5 rounded-full bg-light-surface-container-low text-light-on-surface-variant font-label text-label-md">혼밥</span>
+            <span data-design-text-token="label-md" class="px-gutter-sm py-0.5 rounded-full bg-light-surface-container-low text-light-on-surface-variant font-label text-label-md">바로 입장</span>
+          </div>
+        </article>
+      </section>
+
+    </main>
+
+    <!-- Fixed Bottom Navigation (지도, 내 리뷰, 내 정보) -->
+    <nav aria-label="하단 내비게이션" class="fixed left-1/2 -translate-x-1/2 bottom-0 w-full max-w-[390px] h-16 z-40 bg-light-surface-container-lowest border-t border-light-outline-variant grid grid-cols-3">
+      <a href="../map-home/MapHome.html" class="flex flex-col items-center justify-center gap-1 text-light-on-surface-variant hover:text-light-on-surface">
+        <span class="material-symbols-outlined text-[22px]">map</span>
+        <span data-design-text-token="label-md" class="font-label text-label-md">지도</span>
+      </a>
+      <a href="../my-info/MyInfo.html#my-reviews" class="flex flex-col items-center justify-center gap-1 text-light-on-surface-variant hover:text-light-on-surface">
+        <span class="material-symbols-outlined text-[22px]">rate_review</span>
+        <span data-design-text-token="label-md" class="font-label text-label-md">내 리뷰</span>
+      </a>
+      <a href="../my-info/MyInfo.html" aria-current="page" class="flex flex-col items-center justify-center gap-1 text-light-primary">
+        <span class="material-symbols-outlined text-[22px]" style="font-variation-settings: &#39;FILL&#39; 1;">person</span>
+        <span data-design-text-token="label-md" class="font-label text-label-md">내 정보</span>
+      </a>
+    </nav>
+  </div>
+
+
+</body></html>

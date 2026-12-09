@@ -1,0 +1,55 @@
+import Testing
+import Foundation
+@testable import TastileCore
+
+struct DomainTests {
+    @Test func categoryLabels() {
+        let expected: [(String, String)] = [
+            ("KOREAN", "한식"), ("CHINESE", "중식"), ("JAPANESE", "일식"), ("WESTERN", "양식"),
+            ("SNACK", "분식"), ("CHICKEN", "치킨"), ("FASTFOOD", "패스트푸드"), ("CAFE", "카페/디저트"),
+            ("PUB", "주점"), ("ASIAN", "아시안"), ("ETC", "기타"),
+        ]
+        for (code, label) in expected { #expect(CategoryLabel.label(for: code) == label) }
+        #expect(CategoryLabel.label(for: "SPACE_FOOD") == "기타")
+    }
+
+    @Test func ratingText() {
+        #expect(RatingFormat.ratingText(4.35) == "4.4")
+        #expect(RatingFormat.ratingText(4.0) == "4.0")
+        #expect(RatingFormat.ratingText(nil) == "리뷰 없음")
+    }
+
+    @Test func reviewCountText() {
+        #expect(RatingFormat.reviewCountText(1284) == "(1,284)")
+        #expect(RatingFormat.reviewCountText(0) == "(0)")
+    }
+
+    @Test func ratingMustBeOneToFive() throws {
+        for bad in [0, 6] { #expect(throws: ReviewDraftError.invalidRating) { try ReviewDraft.validate(rating: bad, content: nil) } }
+        #expect(throws: ReviewDraftError.invalidRating) { try ReviewDraft.validate(rating: nil, content: nil) }
+        #expect(try ReviewDraft.validate(rating: 1, content: nil).rating == 1)
+        #expect(try ReviewDraft.validate(rating: 5, content: nil).rating == 5)
+    }
+
+    @Test func contentIsTrimmedAndBlankBecomesNil() throws {
+        #expect(try ReviewDraft.validate(rating: 3, content: "  맛있어요  ").content == "맛있어요")
+        #expect(try ReviewDraft.validate(rating: 3, content: "   ").content == nil)
+        #expect(try ReviewDraft.validate(rating: 3, content: "").content == nil)
+        #expect(try ReviewDraft.validate(rating: 3, content: nil).content == nil)
+    }
+
+    @Test func contentLimitIsThousandCodePoints() throws {
+        let ok = String(repeating: "가", count: 1000)
+        #expect(try ReviewDraft.validate(rating: 3, content: ok).content == ok)
+        #expect(throws: ReviewDraftError.contentTooLong) {
+            try ReviewDraft.validate(rating: 3, content: String(repeating: "가", count: 1001))
+        }
+        let emoji = String(repeating: "👍", count: 1000)
+        #expect(try ReviewDraft.validate(rating: 3, content: emoji).content == emoji)
+    }
+
+    @Test func codePointCountTrimsFirst() {
+        #expect(ReviewDraft.codePointCount("  가나 ") == 2)
+        #expect(ReviewDraft.codePointCount("👍") == 1)
+    }
+}

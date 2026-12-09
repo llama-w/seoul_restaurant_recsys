@@ -7,6 +7,7 @@
 | auth | `seoul_restaurant_recsys_auth` | Python 3.12, FastAPI |
 | place | `seoul_restaurant_recsys_place` | Kotlin 2.3, Spring Boot 4.1, Java 25, PostGIS |
 | recommend | `seoul_restaurant_recsys_rc` | Python 3.12, FastAPI, implicit(ALS), Redis |
+| iOS 앱 | `front` | Swift, SwiftUI, 네이버 지도 iOS SDK, XcodeGen (테스트는 로컬 `front/scripts/test.sh`만) |
 
 문서에서는 짧은 서비스명(auth, place, recommend)을 쓰고, 경로를 다룰 때는 위 폴더명을 쓴다.
 

@@ -1,0 +1,51 @@
+import Foundation
+
+/// URLSession 기반 `TastileAPI`. 마지막 응답의 `X-Request-Id`를 보관한다 (개발자 영역에서 복사용).
+public actor APIClient: TastileAPI {
+    private let baseURL: URL
+    private let session: URLSession
+    public private(set) var lastRequestId: String?
+
+    public init(baseURL: URL, session: URLSession = .shared) {
+        self.baseURL = baseURL
+        self.session = session
+    }
+
+    public func recommend(bounds: Bounds, token: String?) async throws -> RecommendResult {
+        let data = try await send(Requests.recommend(base: baseURL, bounds: bounds, token: token))
+        return try decode(RecommendResult.self, data)
+    }
+
+    public func login(email: String, password: String) async throws -> TokenPair {
+        let data = try await send(Requests.login(base: baseURL, email: email, password: password))
+        return try decode(TokenPair.self, data)
+    }
+
+    public func signup(email: String, password: String) async throws {
+        _ = try await send(Requests.signup(base: baseURL, email: email, password: password))
+    }
+
+    public func createReview(placeId: Int, draft: ReviewDraft, token: String) async throws {
+        _ = try await send(Requests.createReview(base: baseURL, placeId: placeId, draft: draft, token: token))
+    }
+
+    private func decode<T: Decodable>(_ type: T.Type, _ data: Data) throws -> T {
+        do { return try decodeEnvelope(type, from: data) } catch { throw APIError.network("응답을 해석하지 못했어요") }
+    }
+
+    private func send(_ request: URLRequest) async throws -> Data {
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await session.data(for: request)
+        } catch let error as URLError where error.code == .cancelled {
+            throw CancellationError()
+        } catch {
+            throw APIError.network(error.localizedDescription)
+        }
+        guard let http = response as? HTTPURLResponse else { throw APIError.network("HTTP 응답이 아니에요") }
+        lastRequestId = http.value(forHTTPHeaderField: "X-Request-Id")
+        guard (200..<300).contains(http.statusCode) else { throw classifyError(status: http.statusCode, data: data) }
+        return data
+    }
+}
