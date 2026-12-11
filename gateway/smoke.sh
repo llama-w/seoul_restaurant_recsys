@@ -4,7 +4,7 @@
 # 필요: curl, jq, uv, docker. 실행: sh gateway/smoke.sh
 # 주의: engine=taste 는 recommend 를 부르지 않는다. 마지막 검사에서 recommend 를 잠깐 pause 해도 추천이
 #       그대로인지 본다 (중단돼도 trap이 unpause).
-#       끝나면(중단돼도) 이 실행이 가입시킨 계정 2개와 그 취향을 지운다 (id 와 이메일이 모두 맞을 때만).
+#       끝나면(중단돼도) 이 실행이 가입시킨 계정 2개와 그 취향·즐겨찾기를 지운다 (id 와 이메일이 모두 맞을 때만).
 #       지도 페이지 검사는 web 컨테이너를 시험 키로 두 번 다시 만들고, 끝나면 .env.dev 값으로 되돌린다 (trap 포함).
 set -u
 
@@ -29,6 +29,7 @@ cleanup_accounts() {
     email=${pair#*:}
     case "$id" in '' | *[!0-9]*) continue ;; esac
     db_sql place "DELETE FROM user_food_preference WHERE user_id = $id" >/dev/null
+    db_sql place "DELETE FROM bookmark WHERE user_id = $id" >/dev/null
     db_sql auth "DELETE FROM users WHERE id = $id AND email = '$email'" >/dev/null
   done
 }
@@ -210,6 +211,34 @@ check "no token + spoofed X-User-Id (PORK user) -> popularity" jq_is pref_spoof_
 DIRECT_TOKEN=$(jq -r .result.accessToken "$WORK/direct_login.body")
 req pref_other_rec "$RECOMMEND" -H "Authorization: Bearer $DIRECT_TOKEN" -H "X-User-Id: $MY_ID"
 check "other login token + spoofed X-User-Id (PORK user) -> token user (popularity)" jq_is pref_other_rec .result.strategy popularity
+
+# --- 즐겨찾기 (spec/features/place-bookmarks.md): 위조 X-User-Id 로 남의 즐겨찾기를 보거나 바꿀 수 없다 ---
+# 피해자 = 이 실행이 가입시킨 두 번째 계정(direct). 그 계정에 하나 저장해 두고 위조로 보기·바꾸기를 시도한다
+VICTIM_ID=$(jq -r .result.id "$WORK/direct_signup.body")
+req bm_places "$GW/api/v1/places?bbox=$BBOX&limit=2"
+BM_ID=$(jq -r '.result.items[0].id // empty' "$WORK/bm_places.body")
+BM_OTHER=$(jq -r '.result.items[1].id // empty' "$WORK/bm_places.body")
+bookmarks_of() { db_sql place "SELECT coalesce(string_agg(restaurant_id::text, ',' ORDER BY restaurant_id), '-') FROM bookmark WHERE user_id = $1"; }
+req bm_victim_put -X PUT "$GW/api/v1/places/$BM_ID/bookmark" -H "Authorization: Bearer $DIRECT_TOKEN"
+check "bookmark: PUT with login token -> 200" status_is bm_victim_put 200
+VICTIM_BEFORE=$(bookmarks_of "$VICTIM_ID")
+check "bookmark: saved for the token user" [ "$VICTIM_BEFORE" = "$BM_ID" ]
+req bm_spoof_list "$GW/api/v1/places/bookmarks" -H "X-User-Id: $VICTIM_ID"
+check "bookmarks: GET with spoofed X-User-Id only -> 401 PLACE_AUTH_REQUIRED" status_code_is bm_spoof_list 401 PLACE_AUTH_REQUIRED
+req bm_spoof_put -X PUT "$GW/api/v1/places/$BM_OTHER/bookmark" -H "X-User-Id: $VICTIM_ID"
+check "bookmark: PUT with spoofed X-User-Id only -> 401 PLACE_AUTH_REQUIRED" status_code_is bm_spoof_put 401 PLACE_AUTH_REQUIRED
+req bm_spoof_del -X DELETE "$GW/api/v1/places/$BM_ID/bookmark" -H "X-User-Id: $VICTIM_ID"
+check "bookmark: DELETE with spoofed X-User-Id only -> 401 PLACE_AUTH_REQUIRED" status_code_is bm_spoof_del 401 PLACE_AUTH_REQUIRED
+req bm_other_list "$GW/api/v1/places/bookmarks" -H "Authorization: Bearer $TOKEN" -H "X-User-Id: $VICTIM_ID"
+check "bookmarks: other login token + spoofed X-User-Id -> own empty list" sh -c "[ \"\$(cat '$WORK/bm_other_list.status')\" = 200 ] && [ \"\$(jq '.result.items | length' '$WORK/bm_other_list.body')\" = 0 ]"
+req bm_other_del -X DELETE "$GW/api/v1/places/$BM_ID/bookmark" -H "Authorization: Bearer $TOKEN" -H "X-User-Id: $VICTIM_ID"
+req bm_other_put -X PUT "$GW/api/v1/places/$BM_OTHER/bookmark" -H "Authorization: Bearer $TOKEN" -H "X-User-Id: $VICTIM_ID"
+check "bookmark: other login token + spoofed X-User-Id PUT/DELETE -> 200 on own bookmarks" sh -c \
+  "[ \"\$(cat '$WORK/bm_other_del.status')\" = 200 ] && [ \"\$(cat '$WORK/bm_other_put.status')\" = 200 ]"
+check "bookmark: spoofed victim's bookmarks unchanged" [ "$(bookmarks_of "$VICTIM_ID")" = "$VICTIM_BEFORE" ]
+check "bookmark: the PUT went to the token user" [ "$(bookmarks_of "$MY_ID")" = "$BM_OTHER" ]
+req bm_victim_list "$GW/api/v1/places/bookmarks" -H "Authorization: Bearer $DIRECT_TOKEN"
+check "bookmarks: GET with login token -> own list" jq_is bm_victim_list '[.result.items[].id] | map(tostring) | join(",")' "$BM_ID"
 
 # 토큰은 Authorization 헤더로만 받는다 (Kong 기본값 ?jwt= 비활성)
 req query_token_rec "$RECOMMEND&jwt=$DEV"
