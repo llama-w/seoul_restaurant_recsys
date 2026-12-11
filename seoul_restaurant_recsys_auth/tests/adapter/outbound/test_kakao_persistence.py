@@ -157,19 +157,22 @@ async def test_concurrent_state_lookups_are_serialized(engine):
         await setup.commit()
 
     order: list[str] = []
+    locked = asyncio.Event()
 
     async def first():
         async with AsyncSession(engine) as session:
             attempts = SqlOAuthAttemptRepository(session)
             await attempts.find_by_state_hash("s" * 64)
             order.append("first locked")
-            await asyncio.sleep(0.3)
+            locked.set()
+            await asyncio.sleep(0.3)  # 그동안 second 의 조회가 실제로 돈다
             await attempts.issue_login_code("s" * 64, "l" * 64, user_id, NOW)
+            # 커밋 응답 뒤에 남기면 잠금이 풀린 second 가 먼저 기록할 수 있다
+            order.append("first committing")
             await session.commit()
-            order.append("first committed")
 
     async def second():
-        await asyncio.sleep(0.1)
+        await locked.wait()
         async with AsyncSession(engine) as session:
             found = await SqlOAuthAttemptRepository(session).find_by_state_hash(
                 "s" * 64
@@ -179,7 +182,7 @@ async def test_concurrent_state_lookups_are_serialized(engine):
 
     _, seen = await asyncio.gather(first(), second())
 
-    assert order == ["first locked", "first committed", "second read"]
+    assert order == ["first locked", "first committing", "second read"]
     assert seen.login_code_hash == "l" * 64
 
 
