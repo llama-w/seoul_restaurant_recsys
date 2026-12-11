@@ -16,9 +16,9 @@
 
 ## 동작
 - **리뷰 쓰기(front)**: 별점 아래에 `해당하는 것만 골라 주세요 (선택)`와 버튼 5개. 0~5개를 고르고 다시 누르면 풀린다. 처음에는 아무것도 골라져 있지 않다
-- **가게 상세(front)**: `혼밥하기 좋아요 8명`처럼 많은 순으로 보여 준다. 0명인 버튼은 숨기고, 전부 0명이거나 불러오지 못하면 영역을 그리지 않는다
+- **가게 상세(front)**: `혼밥하기 좋아요 8명`처럼 많은 순으로 보여 준다(제목 `방문자들이 고른 것`). 0명인 버튼은 숨기고, 전부 0명이거나 불러오지 못하면 영역을 그리지 않는다
 - **저장(place)**: `POST /api/v1/places/{id}/reviews`에 선택 항목 `tags: ["SOLO"]`를 더한다. 없으면 빈 목록이다. 모르는 코드는 `400 PLACE_INVALID_REVIEW`, 중복은 하나로 친다. 리뷰와 한 트랜잭션으로 저장한다
-- **조회(place)**: `GET /api/v1/places/{id}/review-tags` (로그인 불필요) → `{"items":[{"tag":"SOLO","count":8}]}`. 많은 순, 0은 뺀다. 가게가 없으면 `404 PLACE_RESTAURANT_NOT_FOUND`
+- **조회(place)**: `GET /api/v1/places/{id}/review-tags` (로그인 불필요) → `result`가 `{"items":[{"tag":"SOLO","count":8}]}`(공통 래퍼 `{code, result}`, [api.md](../convention/api.md)). 많은 순, 0은 뺀다. 가게가 없거나 폐업이면 `404 PLACE_RESTAURANT_NOT_FOUND`
 - **DB**: Flyway V7 `review_tag(review_id → review ON DELETE CASCADE, tag varchar(20), PK(review_id, tag))`
 
 ## 하지 않는 것
