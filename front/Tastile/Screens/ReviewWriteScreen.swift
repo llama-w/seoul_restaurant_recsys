@@ -1,7 +1,8 @@
 import SwiftUI
 import TastileCore
 
-/// 리뷰 쓰기: 전체 평점(별 1~5, 필수) + 선택 본문. 항목별 평점·태그는 API가 없어 그리지 않는다.
+/// 리뷰 쓰기: 음식 별점(1~5, 3점에서 시작) + 선택 본문. 항목별 평점·태그는 API가 없어 그리지 않는다.
+/// 별점마다 추천에 생기는 일을 보여 주고, 5점은 등록 전에 한 번 묻는다 (front-map-dots.md "별점 기본 3점").
 struct ReviewWriteScreen: View {
     @State private var model: ReviewModel
     @State private var showsContent = false
@@ -34,11 +35,22 @@ struct ReviewWriteScreen: View {
         .background(DesignTokens.background.ignoresSafeArea())
         .navigationTitle("리뷰 쓰기")
         .navigationBarTitleDisplayMode(.inline)
+        .alert(ReviewModel.fiveStarTitle, isPresented: Binding(
+            get: { model.asksFiveStars }, set: { if !$0 { model.keepEditing() } })
+        ) {
+            Button(ReviewModel.fiveStarConfirm) {
+                Task {
+                    if let outcome = await model.confirmFiveStars() { onOutcome(outcome) }
+                }
+            }
+            Button(ReviewModel.fiveStarCancel, role: .cancel) { model.keepEditing() }
+        } message: {
+            Text(ReviewModel.fiveStarMessage)
+        }
     }
 
     private var header: some View {
         HStack(spacing: DesignTokens.Space.md) {
-            RankBadge(rank: model.place.rank)
             VStack(alignment: .leading, spacing: DesignTokens.Space.xs) {
                 Text(model.place.name).font(.headline).foregroundStyle(DesignTokens.onSurface)
                 Text(subtitle).font(.footnote).foregroundStyle(DesignTokens.onSurfaceVariant).lineLimit(1)
@@ -56,10 +68,14 @@ struct ReviewWriteScreen: View {
 
     private var ratingCard: some View {
         VStack(spacing: DesignTokens.Space.sm) {
-            Text("전체 평점").font(.headline).foregroundStyle(DesignTokens.onSurface)
+            Text(ReviewModel.ratingTitle).font(.headline).foregroundStyle(DesignTokens.onSurface)
+                .accessibilityIdentifier("review.title")
             Text(ReviewModel.caption(for: model.rating))
                 .font(.subheadline).foregroundStyle(model.rating == nil ? DesignTokens.onSurfaceVariant : DesignTokens.primary)
                 .accessibilityIdentifier("review.caption")
+            Text(ReviewModel.ratingHint)
+                .font(.footnote).foregroundStyle(DesignTokens.onSurfaceVariant)
+                .accessibilityIdentifier("review.hint")
             HStack(spacing: DesignTokens.Space.sm) {
                 ForEach(1...5, id: \.self) { value in
                     let on = value <= (model.rating ?? 0)
@@ -73,6 +89,13 @@ struct ReviewWriteScreen: View {
                     .accessibilityIdentifier("review.star.\(value)")
                     .accessibilityAddTraits(model.rating == value ? .isSelected : [])
                 }
+            }
+            if let guide = ReviewModel.guide(for: model.rating) {
+                Text(guide)
+                    .font(.footnote).foregroundStyle(DesignTokens.onSurface)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("review.guide")
             }
         }
         .frame(maxWidth: .infinity)
