@@ -16,6 +16,7 @@ def to_user(model: UserModel) -> User:
         email=model.email,
         password_hash=model.password_hash,
         nickname=model.nickname,
+        is_test=model.is_test,
     )
 
 
@@ -23,12 +24,19 @@ class SqlUserRepository:
     def __init__(self, session: AsyncSession):
         self._session = session
 
-    async def add(self, email: str, password_hash: str, nickname: str) -> User:
+    async def add(
+        self, email: str, password_hash: str, nickname: str, is_test: bool = False
+    ) -> User:
         # ON CONFLICT DO NOTHING으로 동시 가입 경합도 DB 유니크 제약(이메일, lower(닉네임))이 직렬화한다
         # (예외로 흐름을 제어하지 않는다). 어느 쪽이 겹쳤는지는 이메일을 다시 보고 가린다
         statement = (
             insert(UserModel)
-            .values(email=email, password_hash=password_hash, nickname=nickname)
+            .values(
+                email=email,
+                password_hash=password_hash,
+                nickname=nickname,
+                is_test=is_test,
+            )
             .on_conflict_do_nothing()
             .returning(UserModel.id)
         )
@@ -38,7 +46,11 @@ class SqlUserRepository:
                 raise EmailTakenError(email)
             raise NicknameTakenError(nickname)
         return User(
-            id=user_id, email=email, password_hash=password_hash, nickname=nickname
+            id=user_id,
+            email=email,
+            password_hash=password_hash,
+            nickname=nickname,
+            is_test=is_test,
         )
 
     async def find_by_email(self, email: str) -> User | None:

@@ -37,6 +37,8 @@ place:
     connect-timeout: 100ms
     read-timeout: 300ms
     candidate-limit: 5000
+    # taste: 취향 + 거리 + 평판 점수(place 안에서 끝남, recommend 를 부르지 않음). als: recommend 의 ALS 순위
+    engine: ${PLACE_RECOMMEND_ENGINE:taste}
 
 server:
   error:

@@ -2,7 +2,9 @@ package com.example.seoul_restaurant_recsys_place.adapter.out.persistence
 
 import com.example.seoul_restaurant_recsys_place.application.port.out.FoodPreferencePort
 import com.example.seoul_restaurant_recsys_place.application.port.out.StoredTaste
+import com.example.seoul_restaurant_recsys_place.application.port.out.TasteSignals
 import com.example.seoul_restaurant_recsys_place.domain.FoodPreference
+import com.example.seoul_restaurant_recsys_place.domain.MyReview
 import org.slf4j.LoggerFactory
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
@@ -54,11 +56,35 @@ class FoodPreferencePersistenceAdapter(
             .query { rs, _ -> StoredTaste(rs.getArray("likes")?.let { preferenceOf(rs) }, rs.getInt("review_count")) }
             .single()
     } catch (e: Exception) {
+        warnReadFailed(e)
+        throw e
+    }
+
+    // 추천마다 부른다. 내 리뷰는 uq_review_user_restaurant (user_id, restaurant_id) 로 찾고 가게는 PK 로 붙인다
+    override fun findTasteSignals(userId: Long): TasteSignals = try {
+        val preference = find(userId)
+        val reviews = jdbc.sql(
+            """
+            SELECT v.restaurant_id, r.raw_category, v.rating
+            FROM review v
+            JOIN restaurant r ON r.id = v.restaurant_id
+            WHERE v.user_id = :id
+            """.trimIndent()
+        )
+            .param("id", userId)
+            .query { rs, _ -> MyReview(rs.getLong("restaurant_id"), rs.getString("raw_category"), rs.getInt("rating")) }
+            .list()
+        TasteSignals(preference, reviews)
+    } catch (e: Exception) {
+        warnReadFailed(e)
+        throw e
+    }
+
+    private fun warnReadFailed(e: Exception) {
         log.atWarn()
             .setMessage("food preference read failed")
             .addKeyValue("reason", "${e.javaClass.simpleName}: ${e.message}")
             .log()
-        throw e
     }
 
     private fun preferenceOf(rs: ResultSet) = FoodPreference(codes(rs, "likes"), codes(rs, "dislikes"))

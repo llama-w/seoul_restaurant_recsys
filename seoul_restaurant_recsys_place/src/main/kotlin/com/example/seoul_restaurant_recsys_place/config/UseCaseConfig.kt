@@ -43,7 +43,7 @@ class UseCaseConfig {
         properties: RecommendClientProperties,
         foodPreferencePort: FoodPreferencePort,
     ): RecommendPlacesUseCase =
-        RecommendPlacesService(placeQueryPort, rankingPort, properties.candidateLimit, foodPreferencePort)
+        RecommendPlacesService(placeQueryPort, rankingPort, properties.candidateLimit, foodPreferencePort, properties.engine)
 
     @Bean
     fun foodPreferenceUseCase(foodPreferencePort: FoodPreferencePort): FoodPreferenceUseCase =

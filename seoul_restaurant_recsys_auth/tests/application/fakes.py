@@ -49,7 +49,9 @@ class FakeUserRepository:
             if u.id != except_id
         )
 
-    async def add(self, email: str, password_hash: str, nickname: str) -> User:
+    async def add(
+        self, email: str, password_hash: str, nickname: str, is_test: bool = False
+    ) -> User:
         if email in self.users:
             raise EmailTakenError(email)
         if self._nickname_taken(nickname):
@@ -59,6 +61,7 @@ class FakeUserRepository:
             email=email,
             password_hash=password_hash,
             nickname=nickname,
+            is_test=is_test,
         )
         self._next_id += 1
         self.users[email] = user

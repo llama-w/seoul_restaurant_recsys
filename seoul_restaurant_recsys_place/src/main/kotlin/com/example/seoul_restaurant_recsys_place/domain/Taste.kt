@@ -26,7 +26,12 @@ data class Taste(
  */
 fun interleaveFavorites(ordered: List<PlaceSummary>, favoriteRawCategories: Set<String>): List<PlaceSummary> {
     if (favoriteRawCategories.isEmpty()) return ordered
-    val (favorites, others) = ordered.partition { it.rawCategory in favoriteRawCategories }
+    return interleave(ordered) { it.rawCategory in favoriteRawCategories }
+}
+
+/** [isFavored]인 가게와 나머지를 2:1로 번갈아 놓는다. 각 묶음 안의 순서는 유지하고, 한쪽이 떨어지면 남은 쪽을 붙인다. */
+fun interleave(ordered: List<PlaceSummary>, isFavored: (PlaceSummary) -> Boolean): List<PlaceSummary> {
+    val (favorites, others) = ordered.partition(isFavored)
     val result = ArrayList<PlaceSummary>(ordered.size)
     val f = favorites.iterator()
     val o = others.iterator()

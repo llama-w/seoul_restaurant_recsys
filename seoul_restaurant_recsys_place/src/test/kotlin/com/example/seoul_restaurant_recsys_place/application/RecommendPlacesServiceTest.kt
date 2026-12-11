@@ -6,18 +6,23 @@ import com.example.seoul_restaurant_recsys_place.application.port.`in`.UnknownCa
 import com.example.seoul_restaurant_recsys_place.application.port.out.FoodPreferencePort
 import com.example.seoul_restaurant_recsys_place.application.port.out.PlaceQueryPort
 import com.example.seoul_restaurant_recsys_place.application.port.out.StoredTaste
+import com.example.seoul_restaurant_recsys_place.application.port.out.TasteSignals
 import com.example.seoul_restaurant_recsys_place.application.port.out.RankingPort
 import com.example.seoul_restaurant_recsys_place.application.service.RecommendPlacesService
 import com.example.seoul_restaurant_recsys_place.domain.BoundingBox
 import com.example.seoul_restaurant_recsys_place.domain.FoodPreference
+import com.example.seoul_restaurant_recsys_place.domain.MyReview
 import com.example.seoul_restaurant_recsys_place.domain.PlaceSummary
 import com.example.seoul_restaurant_recsys_place.domain.Ranking
 import com.example.seoul_restaurant_recsys_place.domain.RankingStrategy
+import com.example.seoul_restaurant_recsys_place.domain.RecommendEngine
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 
+/** 위쪽은 engine=als(기존 동작), 아래 "engine=taste" 절은 취향 + 거리 추천 (place-taste-recommend.md). */
 class RecommendPlacesServiceTest {
 
     private val bbox = BoundingBox(126.9, 37.5, 127.1, 37.6)
@@ -33,6 +38,7 @@ class RecommendPlacesServiceTest {
         var lastLimit: Int? = null
         var findCalls = 0
         val calls = mutableListOf<Triple<Int, Set<String>, Set<String>?>>()
+        val nearCenterFlags = mutableListOf<Boolean>()
         override fun categoryExists(code: String) = code in categories
         override fun findActiveInBbox(
             bbox: BoundingBox,
@@ -40,11 +46,13 @@ class RecommendPlacesServiceTest {
             limit: Int,
             excludedRawCategories: Set<String>,
             onlyRawCategories: Set<String>?,
+            nearCenterFirst: Boolean,
         ): List<PlaceSummary> {
             findCalls++
             lastCategory = categoryCode
             lastLimit = limit
             calls += Triple(limit, excludedRawCategories, onlyRawCategories)
+            nearCenterFlags += nearCenterFirst
             return result
                 .filter { it.rawCategory !in excludedRawCategories }
                 .filter { onlyRawCategories == null || it.rawCategory in onlyRawCategories }
@@ -56,9 +64,11 @@ class RecommendPlacesServiceTest {
         private val preference: FoodPreference? = null,
         private val reviewCount: Int = 0,
         private val error: RuntimeException? = null,
+        private val reviews: List<MyReview> = emptyList(),
     ) : FoodPreferencePort {
         var lastUpTo: Int? = null
         var tasteCalls = 0
+        var signalCalls = 0
         override fun find(userId: Long): FoodPreference? = preference
         override fun save(userId: Long, preference: FoodPreference) = Unit
         override fun findWithReviewCount(userId: Long, reviewCountUpTo: Int): StoredTaste {
@@ -67,14 +77,20 @@ class RecommendPlacesServiceTest {
             error?.let { throw it }
             return StoredTaste(preference, minOf(reviewCount, reviewCountUpTo))
         }
+        override fun findTasteSignals(userId: Long): TasteSignals {
+            signalCalls++
+            error?.let { throw it }
+            return TasteSignals(preference, reviews)
+        }
     }
 
-    private class FakeRankingPort(private val ranking: Ranking? = null) : RankingPort {
+    private class FakeRankingPort(private val ranking: Ranking? = null, private val down: Boolean = false) : RankingPort {
         var calls = 0
         var lastUserId: Long? = null
         var lastIds: List<Long>? = null
         override fun rank(userId: Long, candidateIds: List<Long>): Ranking {
             calls++
+            check(!down) { "recommend down" }
             lastUserId = userId
             lastIds = candidateIds
             return ranking ?: Ranking(RankingStrategy.POPULARITY, candidateIds)
@@ -86,7 +102,8 @@ class RecommendPlacesServiceTest {
         ranking: FakeRankingPort,
         candidateLimit: Int = 5000,
         preferences: FakePreferencePort = FakePreferencePort(),
-    ) = RecommendPlacesService(query, ranking, candidateLimit, preferences)
+        engine: RecommendEngine = RecommendEngine.ALS,
+    ) = RecommendPlacesService(query, ranking, candidateLimit, preferences, engine)
 
     @Test
     fun `X-User-Id가 없으면 RankingPort를 호출하지 않고 인기순 그대로 popularity`() {
@@ -329,5 +346,91 @@ class RecommendPlacesServiceTest {
 
         assertEquals(RankingStrategy.POPULARITY, result.strategy)
         assertEquals((1L..20L).toList(), result.items.map { it.id })
+    }
+
+    // ---- engine=taste (spec/features/place-taste-recommend.md)
+
+    private val noodle = "I20105"
+
+    /** 가운데(127.0, 37.55)에서 동쪽으로 id 순으로 멀어진다. */
+    private fun near(id: Long, raw: String, reviews: Int = 0, rating: Double? = null) =
+        PlaceSummary(id, "p$id", "KOREAN", 37.55, 127.0 + id * 0.0001, reviews, rating, rawCategory = raw)
+
+    private fun taste(query: FakeQueryPort, ranking: FakeRankingPort = FakeRankingPort(), preferences: FakePreferencePort = FakePreferencePort(), candidateLimit: Int = 5000) =
+        service(query, ranking, candidateLimit, preferences, RecommendEngine.TASTE)
+
+    private val koreanAndSushi = (1L..30L).map { near(it, "I20101", reviews = 100) } + (31L..60L).map { near(it, sushi) }
+
+    @Test
+    fun `taste - 최애 SUSHI, 리뷰 0건이면 recommend를 부르지 않고 초밥 14곳, 묶음 안은 가까운 순, preference`() {
+        val ranking = FakeRankingPort(down = true)
+        val result = taste(FakeQueryPort(koreanAndSushi), ranking, FakePreferencePort(FoodPreference(listOf("SUSHI"), emptyList())))
+            .recommend(RecommendPlacesQuery(bbox, 20, 7))
+
+        assertEquals(0, ranking.calls)
+        assertEquals(RankingStrategy.PREFERENCE, result.strategy)
+        assertEquals(14, result.items.count { it.rawCategory == sushi })
+        assertEquals((31L..44L).toList(), result.items.filter { it.rawCategory == sushi }.map { it.id })
+        assertEquals((1L..6L).toList(), result.items.filter { it.rawCategory != sushi }.map { it.id })
+    }
+
+    @Test
+    fun `taste - 국수집 5점이면 국수집이 위로, 2점이면 그 가게는 빠지고 다른 국수집은 아래로`() {
+        val candidates = (1L..5L).map { near(it, "I20101") } + (11L..13L).map { near(it, noodle) } + (21L..23L).map { near(it, cafe) }
+        fun run(rating: Int) = taste(FakeQueryPort(candidates), preferences = FakePreferencePort(reviews = listOf(MyReview(11, noodle, rating))))
+            .recommend(RecommendPlacesQuery(bbox, 50, 7))
+
+        assertEquals(listOf(11L, 12L), run(5).items.take(2).map { it.id })
+        val hated = run(2)
+        assertEquals(RankingStrategy.PREFERENCE, hated.strategy)
+        assertFalse(11L in hated.items.map { it.id })
+        assertEquals(listOf(12L, 13L), hated.items.takeLast(2).map { it.id })
+    }
+
+    @Test
+    fun `taste - 취향 없음과 비로그인은 평판 순, 같으면 가까운 순이고 popularity`() {
+        val candidates = listOf(near(1, "I20101"), near(2, "I20101", reviews = 10, rating = 5.0), near(3, "I20101"), near(4, "I20101", reviews = 2, rating = 3.0))
+        val preferences = FakePreferencePort(FoodPreference(emptyList(), listOf("CAFE")))
+
+        val none = taste(FakeQueryPort(candidates), preferences = preferences).recommend(RecommendPlacesQuery(bbox, 50, 7))
+        val anonymousPreferences = FakePreferencePort()
+        val anonymous = taste(FakeQueryPort(candidates), preferences = anonymousPreferences).recommend(RecommendPlacesQuery(bbox, 50, null))
+
+        listOf(none, anonymous).forEach {
+            assertEquals(RankingStrategy.POPULARITY, it.strategy)
+            assertEquals(listOf(2L, 4L, 1L, 3L), it.items.map { p -> p.id })
+        }
+        assertEquals(0, anonymousPreferences.signalCalls)
+    }
+
+    @Test
+    fun `taste - 후보는 가운데에서 가까운 순으로 고르고 싫은 음식은 빼고, 점수가 양수인 음식은 따로 불러온다`() {
+        val query = FakeQueryPort(koreanAndSushi + listOf(near(70, cafe)))
+        val result = taste(query, candidateLimit = 3, preferences = FakePreferencePort(FoodPreference(listOf("SUSHI"), listOf("CAFE"))))
+            .recommend(RecommendPlacesQuery(bbox, 6, 7))
+
+        assertEquals(
+            listOf<Triple<Int, Set<String>, Set<String>?>>(Triple(3, setOf(cafe), null), Triple(6, setOf(cafe), setOf(sushi))),
+            query.calls,
+        )
+        assertEquals(listOf(true, true), query.nearCenterFlags)
+        assertEquals(listOf(31L, 32L, 1L, 33L, 34L, 2L), result.items.map { it.id })
+    }
+
+    @Test
+    fun `taste - 취향을 못 읽으면 실패하지 않고 취향 없이 popularity`() {
+        val result = taste(FakeQueryPort(koreanAndSushi), preferences = FakePreferencePort(error = IllegalStateException("db down")))
+            .recommend(RecommendPlacesQuery(bbox, 20, 7))
+
+        assertEquals(RankingStrategy.POPULARITY, result.strategy)
+        assertEquals(20, result.items.size)
+    }
+
+    @Test
+    fun `als - 후보도 가운데에서 가까운 순으로 고른다`() {
+        val query = FakeQueryPort(listOf(place(1)))
+        service(query, FakeRankingPort()).recommend(RecommendPlacesQuery(bbox, 50, 7))
+
+        assertEquals(listOf(true), query.nearCenterFlags)
     }
 }

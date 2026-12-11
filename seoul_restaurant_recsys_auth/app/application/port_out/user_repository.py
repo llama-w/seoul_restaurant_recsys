@@ -4,7 +4,9 @@ from app.domain.user import User
 
 
 class UserRepositoryPort(Protocol):
-    async def add(self, email: str, password_hash: str, nickname: str) -> User:
+    async def add(
+        self, email: str, password_hash: str, nickname: str, is_test: bool = False
+    ) -> User:
         """이미 있는 이메일이면 EmailTakenError, 닉네임(대소문자 무시)이 겹치면 NicknameTakenError."""
         ...
 

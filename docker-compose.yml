@@ -125,6 +125,8 @@ services:
       PLACE_REDIS_URL: redis://redis:6379/0
       # 가상 스레드 끔/켬 비교용 (spec/features/infra-loadtest-k6.md). 기본 false
       PLACE_VIRTUAL_THREADS: ${PLACE_VIRTUAL_THREADS:-false}
+      # 추천 방식 (spec/features/place-taste-recommend.md). taste: place 안에서 취향 + 거리, recommend 를 부르지 않음. als: recommend 의 ALS
+      PLACE_RECOMMEND_ENGINE: ${PLACE_RECOMMEND_ENGINE:-taste}
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:

@@ -1,7 +1,13 @@
 package com.example.seoul_restaurant_recsys_place.domain
 
-/** PREFERENCE: 인기순 바탕에 최애를 2:1로 섞었다 (spec/features/user-onboarding.md). */
+/**
+ * PREFERENCE: 취향을 반영했다. engine=taste 면 취향 + 거리 점수(place-taste-recommend.md),
+ * engine=als 면 인기순 바탕에 최애를 2:1로 섞었다(user-onboarding.md).
+ */
 enum class RankingStrategy { ALS, POPULARITY, PREFERENCE }
+
+/** 추천 방식 (`place.recommend.engine`). TASTE 는 place 안에서 끝나고 recommend 를 부르지 않는다. */
+enum class RecommendEngine { TASTE, ALS }
 
 /** 정렬 결과. rankedIds 는 recommend 가 정한 후보 ID 순서다. */
 data class Ranking(val strategy: RankingStrategy, val rankedIds: List<Long>)

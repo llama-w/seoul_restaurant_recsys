@@ -196,4 +196,19 @@ class PlacePersistenceAdapterTest {
         assertEquals(setOf("초밥", "해산물"), names.toSet())
         assertEquals(emptyList(), adapter.findActiveInBbox(bbox, null, 50, onlyRawCategories = emptySet()))
     }
+
+    @Test
+    fun `nearCenterFirst면 리뷰 수가 같을 때 가운데(127_0, 37_55)에서 가까운 순, 아니면 id 순`() {
+        // 가운데에서 경도 0.02 동쪽(약 1.6km)이 위도 0.019 북쪽(약 2.1km)보다 가깝다: 경도 1도가 더 짧다
+        insertRestaurant("먼북쪽", 127.0, 37.569, reviewCount = 0)
+        insertRestaurant("동쪽", 127.02, 37.55, reviewCount = 0)
+        insertRestaurant("가운데", 127.0, 37.55)
+        insertRestaurant("인기", 127.09, 37.59, reviewCount = 5)
+
+        val near = adapter.findActiveInBbox(bbox, null, 50, nearCenterFirst = true).map { it.name }
+        val byId = adapter.findActiveInBbox(bbox, null, 50).map { it.name }
+
+        assertEquals(listOf("인기", "가운데", "동쪽", "먼북쪽"), near)
+        assertEquals(listOf("인기", "먼북쪽", "동쪽", "가운데"), byId)
+    }
 }

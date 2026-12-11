@@ -1,5 +1,5 @@
 meta {
-  name: 4. 개발 토큰으로 추천 → als (학습된 합성 유저)
+  name: 4. 개발 토큰으로 추천 → popularity (취향 없는 합성 유저)
   type: http
   seq: 4
 }
@@ -18,11 +18,12 @@ docs {
   `devToken`에 개발 토큰을 넣는다 (15분 유효):
   `(cd seoul_restaurant_recsys_auth && uv run python -m scripts.issue_dev_token --sub 1000000)`
   CLI: `npx @usebruno/cli run gateway --env local --env-var devToken=$DEV`
+  기본 engine=taste 에서 합성 유저는 place에 취향이 없어 `popularity`다 (`PLACE_RECOMMEND_ENGINE=als`면 `als`).
 }
 
 tests {
-  test("200 als", () => {
+  test("200 popularity", () => {
     expect(res.status).to.equal(200);
-    expect(res.body.result.strategy).to.equal("als");
+    expect(res.body.result.strategy).to.equal("popularity");
   });
 }
