@@ -12,6 +12,15 @@ public protocol TastileAPI: Sendable {
     nonisolated func kakaoStartURL(challenge: String) -> URL
     func kakaoToken(code: String, verifier: String) async throws -> TokenPair
     func createReview(placeId: Int, draft: ReviewDraft, token: String) async throws
+    /// 리프레시 토큰으로 새 토큰 쌍 (rotation: 같은 리프레시 토큰은 한 번만 쓸 수 있다)
+    func refresh(refreshToken: String) async throws -> TokenPair
+    func me(token: String) async throws -> UserProfile
+    func updateNickname(_ nickname: String, token: String) async throws -> UserProfile
+    /// 음식 버튼 목록 (로그인 불필요)
+    func foodTypes() async throws -> FoodTypes
+    func preferences(token: String) async throws -> FoodPreferences
+    /// 전체 교체. 저장하면 온보딩을 마친 것이다
+    func savePreferences(likes: [String], dislikes: [String], token: String) async throws -> FoodPreferences
 }
 
 /// 토큰 저장소 포트 (앱에서는 Keychain). `email`은 내 정보 표시용 (개발 토큰·카카오면 nil).

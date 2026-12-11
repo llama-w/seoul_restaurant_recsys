@@ -43,6 +43,32 @@ public actor APIClient: TastileAPI {
         _ = try await send(Requests.createReview(base: baseURL, placeId: placeId, draft: draft, token: token))
     }
 
+    public func refresh(refreshToken: String) async throws -> TokenPair {
+        let data = try await send(Requests.refresh(base: baseURL, refreshToken: refreshToken))
+        return try decode(TokenPair.self, data)
+    }
+
+    public func me(token: String) async throws -> UserProfile {
+        try decode(UserProfile.self, try await send(Requests.me(base: baseURL, token: token)))
+    }
+
+    public func updateNickname(_ nickname: String, token: String) async throws -> UserProfile {
+        try decode(UserProfile.self, try await send(Requests.updateNickname(base: baseURL, nickname: nickname, token: token)))
+    }
+
+    public func foodTypes() async throws -> FoodTypes {
+        try decode(FoodTypes.self, try await send(Requests.foodTypes(base: baseURL)))
+    }
+
+    public func preferences(token: String) async throws -> FoodPreferences {
+        try decode(FoodPreferences.self, try await send(Requests.preferences(base: baseURL, token: token)))
+    }
+
+    public func savePreferences(likes: [String], dislikes: [String], token: String) async throws -> FoodPreferences {
+        let request = Requests.savePreferences(base: baseURL, likes: likes, dislikes: dislikes, token: token)
+        return try decode(FoodPreferences.self, try await send(request))
+    }
+
     private func decode<T: Decodable>(_ type: T.Type, _ data: Data) throws -> T {
         do { return try decodeEnvelope(type, from: data) } catch { throw APIError.network("응답을 해석하지 못했어요") }
     }

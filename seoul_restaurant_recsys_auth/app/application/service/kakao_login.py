@@ -21,6 +21,8 @@ from app.application.port_out.token_issuer import TokenIssuerPort
 from app.application.port_out.user_identity_repository import (
     UserIdentityRepositoryPort,
 )
+from app.application.service.nickname import NicknameGenerator, with_generated_nickname
+from app.domain.nickname import generate_nickname
 from app.domain.oauth import (
     KAKAO_PROVIDER,
     LOGIN_CODE_TTL,
@@ -67,11 +69,13 @@ class KakaoCallbackService:
         attempts: OAuthAttemptRepositoryPort,
         identities: UserIdentityRepositoryPort,
         clock: ClockPort,
+        nicknames: NicknameGenerator = generate_nickname,
     ):
         self._kakao = kakao
         self._attempts = attempts
         self._identities = identities
         self._clock = clock
+        self._nicknames = nicknames
 
     async def execute(
         self, code: str | None, state: str | None, error: str | None
@@ -87,8 +91,11 @@ class KakaoCallbackService:
             await self._attempts.delete(state_hash)
             return app_redirect_url()
 
-        user_id = await self._identities.find_or_create_user(
-            KAKAO_PROVIDER, str(member_id)
+        user_id = await with_generated_nickname(
+            self._nicknames,
+            lambda nickname: self._identities.find_or_create_user(
+                KAKAO_PROVIDER, str(member_id), nickname
+            ),
         )
         login_code = new_opaque_token()
         await self._attempts.issue_login_code(
@@ -136,6 +143,7 @@ class KakaoTokenService:
         ):
             raise InvalidKakaoCodeError
         await self._attempts.delete(attempt.state_hash)
+        await self._tokens.delete_expired(attempt.user_id, now)
 
         access = self._issuer.issue_access_token(attempt.user_id)
         refresh = self._issuer.generate_refresh_token()

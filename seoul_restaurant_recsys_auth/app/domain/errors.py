@@ -4,3 +4,7 @@ class InvalidEmailError(ValueError):
 
 class InvalidPasswordError(ValueError):
     pass
+
+
+class InvalidNicknameError(ValueError):
+    pass

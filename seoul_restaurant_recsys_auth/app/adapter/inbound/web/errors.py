@@ -8,6 +8,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.adapter.inbound.web.request_id import HEADER, request_id_of
 from app.adapter.inbound.web.schemas import ApiResponse, ErrorResult
 from app.application.errors import (
+    AuthRequiredError,
     EmailTakenError,
     InvalidChallengeError,
     InvalidCredentialsError,
@@ -15,8 +16,13 @@ from app.application.errors import (
     InvalidKakaoStateError,
     InvalidRefreshTokenError,
     KakaoNotConfiguredError,
+    NicknameTakenError,
 )
-from app.domain.errors import InvalidEmailError, InvalidPasswordError
+from app.domain.errors import (
+    InvalidEmailError,
+    InvalidNicknameError,
+    InvalidPasswordError,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -25,6 +31,9 @@ DOMAIN_ERRORS = {
     InvalidEmailError: (400, "AUTH_INVALID_EMAIL", None),
     InvalidPasswordError: (400, "AUTH_INVALID_PASSWORD", None),
     EmailTakenError: (409, "AUTH_EMAIL_TAKEN", "이미 가입된 이메일입니다."),
+    InvalidNicknameError: (400, "AUTH_INVALID_NICKNAME", None),
+    NicknameTakenError: (409, "AUTH_NICKNAME_TAKEN", "이미 쓰고 있는 닉네임입니다."),
+    AuthRequiredError: (401, "AUTH_AUTH_REQUIRED", "로그인이 필요합니다."),
     InvalidCredentialsError: (
         401,
         "AUTH_INVALID_CREDENTIALS",

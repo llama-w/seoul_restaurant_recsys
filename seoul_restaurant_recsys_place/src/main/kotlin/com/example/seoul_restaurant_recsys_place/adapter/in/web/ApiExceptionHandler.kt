@@ -9,6 +9,7 @@ import com.example.seoul_restaurant_recsys_place.application.port.out.DuplicateR
 import com.example.seoul_restaurant_recsys_place.application.port.out.RestaurantNotFoundException
 import com.example.seoul_restaurant_recsys_place.domain.InvalidBoundingBoxException
 import com.example.seoul_restaurant_recsys_place.domain.InvalidLocationQueryException
+import com.example.seoul_restaurant_recsys_place.domain.InvalidPreferenceException
 import com.example.seoul_restaurant_recsys_place.domain.InvalidReviewException
 import com.example.seoul_restaurant_recsys_place.domain.InvalidTileException
 import org.slf4j.LoggerFactory
@@ -45,6 +46,9 @@ class ApiExceptionHandler : ResponseEntityExceptionHandler() {
 
     @ExceptionHandler(UnknownCategoryException::class)
     fun unknownCategory(e: UnknownCategoryException) = error(HttpStatus.BAD_REQUEST, "PLACE_INVALID_CATEGORY", e.message)
+
+    @ExceptionHandler(InvalidPreferenceException::class)
+    fun invalidPreference(e: InvalidPreferenceException) = error(HttpStatus.BAD_REQUEST, "PLACE_INVALID_PREFERENCE", e.message)
 
     @ExceptionHandler(InvalidTileException::class)
     fun invalidTile(e: InvalidTileException) = error(HttpStatus.BAD_REQUEST, "PLACE_INVALID_TILE", e.message)

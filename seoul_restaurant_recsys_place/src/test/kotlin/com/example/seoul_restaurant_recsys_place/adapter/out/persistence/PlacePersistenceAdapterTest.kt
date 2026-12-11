@@ -166,4 +166,34 @@ class PlacePersistenceAdapterTest {
     fun `ASIAN 카테고리가 존재한다`() {
         assertTrue(adapter.categoryExists("ASIAN"))
     }
+
+    // ---- 소분류 조건 (spec/features/user-onboarding.md)
+
+    private fun setRaw(id: Long, raw: String?) {
+        jdbc.sql("UPDATE restaurant SET raw_category = :raw WHERE id = :id").param("raw", raw).param("id", id).update()
+    }
+
+    @Test
+    fun `싫은 소분류는 빼고 소분류가 없는 음식점은 남기며 rawCategory를 매핑한다`() {
+        setRaw(insertRestaurant("카페", 127.0, 37.51, reviewCount = 3), "I21201")
+        setRaw(insertRestaurant("빵집", 127.0, 37.52, reviewCount = 2), "I21001")
+        insertRestaurant("소분류없음", 127.0, 37.53, reviewCount = 1)
+
+        val result = adapter.findActiveInBbox(bbox, null, 50, excludedRawCategories = setOf("I21201", "I20101"))
+
+        assertEquals(listOf("빵집", "소분류없음"), result.map { it.name })
+        assertEquals(listOf("I21001", null), result.map { it.rawCategory })
+    }
+
+    @Test
+    fun `onlyRawCategories가 있으면 그 소분류만, 빈 집합이면 하나도 없다`() {
+        setRaw(insertRestaurant("초밥", 127.0, 37.51), "I20301")
+        setRaw(insertRestaurant("해산물", 127.0, 37.52), "I20113")
+        insertRestaurant("소분류없음", 127.0, 37.53)
+
+        val names = adapter.findActiveInBbox(bbox, null, 50, onlyRawCategories = setOf("I20301", "I20113")).map { it.name }
+
+        assertEquals(setOf("초밥", "해산물"), names.toSet())
+        assertEquals(emptyList(), adapter.findActiveInBbox(bbox, null, 50, onlyRawCategories = emptySet()))
+    }
 }

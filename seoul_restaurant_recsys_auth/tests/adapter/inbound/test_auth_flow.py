@@ -99,7 +99,8 @@ async def test_login_failures_are_indistinguishable(client, engine):
     async with engine.begin() as conn:
         await conn.execute(
             text(
-                "INSERT INTO users (email, password_hash, is_synthetic) VALUES ('s@x.co', NULL, true)"
+                "INSERT INTO users (email, password_hash, is_synthetic, nickname) "
+                "VALUES ('s@x.co', NULL, true, '합성 1')"
             )
         )
 

@@ -1,3 +1,4 @@
+import re
 from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import timedelta
 from typing import Annotated
@@ -6,6 +7,7 @@ from fastapi import Depends, Request
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.adapter.inbound.web.request_id import USER_ID_HEADER
 from app.adapter.outbound.persistence.oauth_attempt_repository import (
     SqlOAuthAttemptRepository,
 )
@@ -18,13 +20,16 @@ from app.adapter.outbound.persistence.user_identity_repository import (
 from app.adapter.outbound.persistence.user_repository import SqlUserRepository
 from app.adapter.outbound.security.jwt_issuer import JwtTokenIssuer
 from app.adapter.outbound.system_clock import SystemClock
+from app.application.errors import AuthRequiredError
 from app.application.port_in.auth import (
+    GetMeUseCase,
     KakaoCallbackUseCase,
     KakaoStartUseCase,
     KakaoTokenUseCase,
     LoginUseCase,
     RefreshUseCase,
     SignupUseCase,
+    UpdateNicknameUseCase,
 )
 from app.application.service.kakao_login import (
     KakaoCallbackService,
@@ -32,6 +37,7 @@ from app.application.service.kakao_login import (
     KakaoTokenService,
 )
 from app.application.service.login import LoginService
+from app.application.service.me import GetMeService, UpdateNicknameService
 from app.application.service.refresh import RefreshService
 from app.application.service.signup import SignupService
 from app.core.config import Settings
@@ -154,3 +160,22 @@ def get_kakao_token_use_case(
         SystemClock(),
         timedelta(days=settings.refresh_token_ttl_days),
     )
+
+
+_USER_ID_PATTERN = re.compile(r"^[1-9][0-9]{0,18}$")
+
+
+def get_current_user_id(request: Request) -> int:
+    """gateway 가 토큰의 sub 로 넣는 X-User-Id. 없거나 형식이 다르면 401 (gateway 와 같은 규칙)."""
+    raw = request.headers.get(USER_ID_HEADER, "")
+    if not _USER_ID_PATTERN.match(raw):
+        raise AuthRequiredError
+    return int(raw)
+
+
+def get_me_use_case(session: SessionDep) -> GetMeUseCase:
+    return GetMeService(SqlUserRepository(session))
+
+
+def get_update_nickname_use_case(session: SessionDep) -> UpdateNicknameUseCase:
+    return UpdateNicknameService(SqlUserRepository(session))

@@ -23,6 +23,25 @@ struct APIDecodingTests {
         #expect(r.items[0].name == "가게10")
     }
 
+    @Test func decodesPreference() throws {
+        let r = try decodeRecommend(body(strategy: "preference", items: [item(1)]))
+        #expect(r.strategy == .preference)
+    }
+
+    @Test func decodesFoodTypesPreferencesAndProfile() throws {
+        let types = try decodeEnvelope(FoodTypes.self, from: Data("""
+        {"code":200,"result":{"featured":["SUSHI","NOPE"],"groups":[{"name":"일식","items":[{"code":"SUSHI","name":"초밥/사시미"}]}]}}
+        """.utf8))
+        #expect(types.featuredTypes == [FoodType(code: "SUSHI", name: "초밥/사시미")])
+        #expect(types.groups.first?.name == "일식")
+        let prefs = try decodeEnvelope(FoodPreferences.self, from: Data("""
+        {"code":200,"result":{"onboarded":false,"likes":[],"dislikes":["CAFE"]}}
+        """.utf8))
+        #expect(prefs == FoodPreferences(onboarded: false, likes: [], dislikes: ["CAFE"]))
+        let me = try decodeEnvelope(UserProfile.self, from: Data(#"{"code":200,"result":{"id":3,"nickname":"졸린 판다 3"}}"#.utf8))
+        #expect(me == UserProfile(id: 3, nickname: "졸린 판다 3"))
+    }
+
     @Test func decodesPopularity() throws {
         let r = try decodeRecommend(body(strategy: "popularity", items: [item(1)]))
         #expect(r.strategy == .popularity)

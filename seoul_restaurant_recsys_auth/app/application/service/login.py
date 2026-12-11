@@ -38,10 +38,12 @@ class LoginService:
         if not await self._hasher.verify(user.password_hash, password):
             raise InvalidCredentialsError
 
+        now = self._clock.now()
+        await self._tokens.delete_expired(user.id, now)
         access = self._issuer.issue_access_token(user.id)
         refresh = self._issuer.generate_refresh_token()
         await self._tokens.add(
-            user.id, hash_refresh_token(refresh), self._clock.now() + self._refresh_ttl
+            user.id, hash_refresh_token(refresh), now + self._refresh_ttl
         )
         return TokenPair(
             access_token=access.token,

@@ -137,6 +137,58 @@ check "no token + spoofed X-User-Id -> popularity" jq_is spoof_rec .result.strat
 req spoof_login_rec "$RECOMMEND" -H "Authorization: Bearer $TOKEN" -H "X-User-Id: $ALS_USER"
 check "login token + spoofed X-User-Id -> token user (popularity)" jq_is spoof_login_rec .result.strategy popularity
 
+# --- 내 정보 /api/v1/auth/me (spec/features/user-onboarding.md): 선택 JWT 검증, X-User-Id 위조 불가 ---
+MY_ID=$(jq -r .result.id "$WORK/gw_signup.body")
+ME="$GW/api/v1/auth/me"
+status_code_is() { [ "$(cat "$WORK/$1.status")" = "$2" ] && [ "$(jq -r .result.errorCode "$WORK/$1.body" 2>/dev/null)" = "$3" ]; }
+req me_token "$ME" -H "Authorization: Bearer $TOKEN" -H "X-User-Id: $ALS_USER"
+check "me: login token + spoofed X-User-Id -> 200 own id" sh -c "[ \"\$(cat '$WORK/me_token.status')\" = 200 ] && [ \"\$(jq -r .result.id '$WORK/me_token.body')\" = '$MY_ID' ]"
+check "me: response has a nickname" sh -c "jq -e '.result.nickname | type == \"string\" and length >= 2' '$WORK/me_token.body' >/dev/null"
+req me_anon "$ME"
+check "me: no token -> 401 AUTH_AUTH_REQUIRED" status_code_is me_anon 401 AUTH_AUTH_REQUIRED
+req me_spoof "$ME" -H "X-User-Id: $MY_ID"
+check "me: no token + spoofed X-User-Id -> 401 AUTH_AUTH_REQUIRED" status_code_is me_spoof 401 AUTH_AUTH_REQUIRED
+req me_patch_spoof -X PATCH "$ME" -H "X-User-Id: $MY_ID" -H 'Content-Type: application/json' -d '{"nickname":"위조 닉네임"}'
+check "me: PATCH with spoofed X-User-Id only -> 401 AUTH_AUTH_REQUIRED" status_code_is me_patch_spoof 401 AUTH_AUTH_REQUIRED
+req me_bad "$ME" -H "Authorization: Bearer abc" -H "X-User-Id: $MY_ID"
+check "me: invalid token -> 401 GATEWAY_INVALID_TOKEN" status_code_is me_bad 401 GATEWAY_INVALID_TOKEN
+req me_expired "$ME" -H "Authorization: Bearer $(dev_token --sub "$MY_ID" --expired)"
+check "me: expired token -> 401 GATEWAY_INVALID_TOKEN" status_code_is me_expired 401 GATEWAY_INVALID_TOKEN
+SMOKE_NICK="smoke $(($$ % 100000))"
+req me_patch -X PATCH "$ME" -H "Authorization: Bearer $TOKEN" -H "X-User-Id: $ALS_USER" -H 'Content-Type: application/json' -d "{\"nickname\":\"$SMOKE_NICK\"}"
+check "me: PATCH with login token changes own nickname" sh -c "[ \"\$(cat '$WORK/me_patch.status')\" = 200 ] && [ \"\$(jq -r .result.id '$WORK/me_patch.body')\" = '$MY_ID' ]"
+# auth-me 라우트를 비껴가는 경로 변형도 위조한 X-User-Id 로는 남의 정보가 나오지 않는다 (기존 auth 라우트로 가도 헤더가 지워진다)
+me_variants_never_trust_header() {
+  for p in "/api/v1/auth/me/" "/api/v1/auth//me" "/api/v1/auth/./me" "/api/v1/auth/x/../me" \
+    "/api/v1/auth/%6De" "/api/v1/auth/me%2F" "/api/v1/auth/me?x=1" "/API/v1/auth/me" "/api/v1/auth/ME"; do
+    code=$(curl -s --path-as-is -o "$WORK/me_variant.body" -w '%{http_code}' "$GW$p" -H "X-User-Id: $MY_ID")
+    if [ "$code" = 200 ] || grep -q '"nickname"' "$WORK/me_variant.body"; then
+      echo "  leaked via $p ($code)"
+      return 1
+    fi
+  done
+}
+check "me: path variants + spoofed X-User-Id never reach a trusted /me" me_variants_never_trust_header
+
+# --- 음식 목록·취향 (spec/features/user-onboarding.md): 위조 X-User-Id 로 남의 취향을 보거나 바꿀 수 없다 ---
+PREFS="$GW/api/v1/places/preferences"
+req food_types "$GW/api/v1/places/food-types"
+check "food-types without token -> 200 with 12 featured" sh -c "[ \"\$(cat '$WORK/food_types.status')\" = 200 ] && [ \"\$(jq '.result.featured | length' '$WORK/food_types.body')\" = 12 ]"
+req pref_spoof "$PREFS" -H "X-User-Id: $ALS_USER"
+check "preferences: no token + spoofed X-User-Id -> 401 PLACE_AUTH_REQUIRED" status_code_is pref_spoof 401 PLACE_AUTH_REQUIRED
+req pref_put_spoof -X PUT "$PREFS" -H "X-User-Id: $ALS_USER" -H 'Content-Type: application/json' -d '{"likes":["SUSHI"],"dislikes":[]}'
+check "preferences: PUT with spoofed X-User-Id only -> 401 PLACE_AUTH_REQUIRED" status_code_is pref_put_spoof 401 PLACE_AUTH_REQUIRED
+req pref_put -X PUT "$PREFS" -H "Authorization: Bearer $TOKEN" -H "X-User-Id: $ALS_USER" -H 'Content-Type: application/json' -d '{"likes":["PORK"],"dislikes":["CAFE"]}'
+check "preferences: PUT with login token -> 200 onboarded" jq_is pref_put .result.onboarded true
+req pref_get "$PREFS" -H "Authorization: Bearer $TOKEN"
+check "preferences: GET with login token -> own saved likes" jq_is pref_get '.result.likes | join(",")' PORK
+req pref_victim "$PLACE/api/v1/places/preferences" -H "X-User-Id: $ALS_USER"
+check "preferences: spoofed user ($ALS_USER) was not changed" jq_is pref_victim '.result.likes | index("PORK") == null' true
+req pref_bad -X PUT "$PREFS" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"likes":["SUSHI","PIZZA","BURGER","PORK"],"dislikes":[]}'
+check "preferences: 4 likes -> 400 PLACE_INVALID_PREFERENCE" status_code_is pref_bad 400 PLACE_INVALID_PREFERENCE
+req pref_rec "$RECOMMEND" -H "Authorization: Bearer $TOKEN"
+check "recommend for a new user who likes PORK -> strategy preference" jq_is pref_rec .result.strategy preference
+
 # 토큰은 Authorization 헤더로만 받는다 (Kong 기본값 ?jwt= 비활성)
 req query_token_rec "$RECOMMEND&jwt=$DEV"
 check "valid dev token in ?jwt= without Authorization -> popularity (ignored)" jq_is query_token_rec .result.strategy popularity

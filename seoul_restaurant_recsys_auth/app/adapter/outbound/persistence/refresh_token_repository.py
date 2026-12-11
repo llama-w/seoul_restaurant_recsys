@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapter.outbound.persistence.models import RefreshTokenModel
@@ -42,4 +42,12 @@ class SqlRefreshTokenRepository:
             update(RefreshTokenModel)
             .where(RefreshTokenModel.id == token_id)
             .values(revoked_at=at)
+        )
+
+    async def delete_expired(self, user_id: int, now: datetime) -> None:
+        await self._session.execute(
+            delete(RefreshTokenModel).where(
+                RefreshTokenModel.user_id == user_id,
+                RefreshTokenModel.expires_at <= now,
+            )
         )

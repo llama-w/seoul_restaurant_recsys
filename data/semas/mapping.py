@@ -33,3 +33,16 @@ def category_for(small_code: str) -> str | None:
     if len(small_code) == 6 or len(small_code) == 5:
         return PREFIX.get(small_code[:4])
     return None
+
+
+# 추천에 맞지 않아 적재하지 않는 소분류 (spec/features/user-onboarding.md "추천에서 빼는 업종").
+# 다시 적재하면 폐업 처리 규칙으로 기존 행이 is_active=false 가 된다
+EXCLUDED = {
+    "I21101",  # 일반 유흥주점
+    "I21102",  # 무도 유흥주점
+    "I20701",  # 구내식당
+}
+
+
+def is_excluded(small_code: str) -> bool:
+    return small_code in EXCLUDED

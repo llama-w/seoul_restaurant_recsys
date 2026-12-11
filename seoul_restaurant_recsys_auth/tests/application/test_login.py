@@ -81,3 +81,17 @@ async def test_synthetic_user_cannot_login(login, users, hasher):
 async def test_malformed_email_is_treated_as_invalid_credentials(login):
     with pytest.raises(InvalidCredentialsError):
         await login.execute("not-an-email", "password123")
+
+
+async def test_login_deletes_only_this_users_expired_tokens(login, tokens):
+    await tokens.add(1, "expired-mine", NOW - timedelta(seconds=1))
+    await tokens.add(1, "live-mine", NOW + timedelta(seconds=1))
+    await tokens.add(2, "expired-other", NOW - timedelta(days=1))
+
+    pair = await login.execute("user@example.com", "password123")
+
+    assert set(tokens.tokens) == {
+        "live-mine",
+        "expired-other",
+        hash_refresh_token(pair.refresh_token),
+    }

@@ -9,6 +9,19 @@ services:
       - name: auth
         paths: ["/api/v1/auth"]
         strip_path: false
+      # 내 정보는 places 처럼 선택 JWT 검증 (spec/features/user-onboarding.md). 더 긴 접두사라 위 라우트보다 먼저 잡힌다.
+      # 이 라우트로 오지 않은 경로(예: /api/v1/auth/x/../me)도 아래 post-function 이 X-User-Id 를 지우므로 auth 는 401 을 준다
+      - name: auth-me
+        paths: ["/api/v1/auth/me"]
+        strip_path: false
+        plugins:
+          - name: jwt
+            config:
+              key_claim_name: iss
+              claims_to_verify: ["exp"]
+              anonymous: anonymous
+              uri_param_names: []
+              cookie_names: []
 
   - name: place
     url: http://place:8080

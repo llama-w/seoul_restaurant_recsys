@@ -47,6 +47,19 @@
 |---|---|---|
 | 401 | `AUTH_INVALID_REFRESH_TOKEN` | 존재하지 않음, 만료, 이미 폐기됨(재사용 포함) |
 
+로그인·갱신 때 그 유저의 만료된 리프레시 토큰 행을 지운다 ([user-onboarding.md](user-onboarding.md)).
+
+### GET /api/v1/auth/me, PATCH /api/v1/auth/me
+[user-onboarding.md](user-onboarding.md). gateway 가 토큰을 검증하고 넣는 `X-User-Id`로만 유저를 정한다.
+응답 `200`: `{"code": 200, "result": {"id": 1, "nickname": "배고픈 고양이 27"}}`
+PATCH 요청: `{"nickname": "새 닉네임"}` (앞뒤 공백 제거·NFC, 2~12자, 한글·영문·숫자·가운데 공백 한 칸). 응답은 GET 과 같다.
+
+| 상태 | errorCode | 조건 |
+|---|---|---|
+| 400 | `AUTH_INVALID_NICKNAME` | 길이·문자 규칙 위반 (PATCH) |
+| 401 | `AUTH_AUTH_REQUIRED` | `X-User-Id`가 없거나 양의 정수가 아님, 그 계정이 없음 |
+| 409 | `AUTH_NICKNAME_TAKEN` | 다른 계정이 쓰는 닉네임 (대소문자 무시) |
+
 형식이 잘못된 요청 본문(필드 누락 등)은 `400 AUTH_INVALID_REQUEST`.
 
 ### 공통 오류 처리 (전역 핸들러)
