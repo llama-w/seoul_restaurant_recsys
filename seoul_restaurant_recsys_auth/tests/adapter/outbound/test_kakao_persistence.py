@@ -42,11 +42,14 @@ async def test_first_identity_creates_user_without_email_or_password(session):
 
     row = (
         await session.execute(
-            text("SELECT email, password_hash, is_synthetic FROM users WHERE id = :id"),
+            text(
+                "SELECT email, password_hash, is_synthetic, is_test "
+                "FROM users WHERE id = :id"
+            ),
             {"id": user_id},
         )
     ).one()
-    assert tuple(row) == (None, None, False)
+    assert tuple(row) == (None, None, False, False)
     identity = (
         await session.execute(
             text("SELECT user_id, provider, provider_user_id FROM user_identity")

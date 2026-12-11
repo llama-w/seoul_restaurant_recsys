@@ -3,7 +3,7 @@ from app.application.port_out.password_hasher import PasswordHasherPort
 from app.application.port_out.user_repository import UserRepositoryPort
 from app.application.service.nickname import NicknameGenerator, with_generated_nickname
 from app.domain.nickname import generate_nickname
-from app.domain.user import normalize_email, validate_password
+from app.domain.user import is_test_email, normalize_email, validate_password
 
 
 class SignupService:
@@ -23,6 +23,8 @@ class SignupService:
         password_hash = await self._hasher.hash(password)
         user = await with_generated_nickname(
             self._nicknames,
-            lambda nickname: self._users.add(normalized, password_hash, nickname),
+            lambda nickname: self._users.add(
+                normalized, password_hash, nickname, is_test_email(normalized)
+            ),
         )
         return SignupResult(id=user.id, email=user.email)

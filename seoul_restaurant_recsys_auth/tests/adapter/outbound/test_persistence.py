@@ -186,3 +186,17 @@ async def test_delete_expired_removes_only_that_users_expired_tokens(session):
         .all()
     )
     assert rows == ["c" * 64, "d" * 64]
+
+
+async def test_user_repository_stores_is_test(session):
+    users = SqlUserRepository(session)
+
+    test_user = await users.add("qa@example.com", "hash", "닉네임 1", is_test=True)
+    real_user = await users.add("me@gmail.com", "hash", "닉네임 2")
+
+    rows = dict(
+        (await session.execute(text("SELECT email, is_test FROM users"))).tuples().all()
+    )
+    assert rows == {"qa@example.com": True, "me@gmail.com": False}
+    assert (await users.find_by_id(test_user.id)).is_test is True
+    assert (await users.find_by_id(real_user.id)).is_test is False
