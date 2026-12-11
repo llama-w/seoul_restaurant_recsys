@@ -36,6 +36,8 @@ struct ReviewWriteScreen: View {
         .background(DesignTokens.background.ignoresSafeArea())
         .navigationTitle("리뷰 쓰기")
         .navigationBarTitleDisplayMode(.inline)
+        // 화면이 길어 탭 막대가 등록 버튼을 가린다. 쓰는 동안만 숨기고 뒤로 가면 다시 보인다 (place-review-tags.md)
+        .toolbar(.hidden, for: .tabBar)
         .alert(ReviewModel.fiveStarTitle, isPresented: Binding(
             get: { model.asksFiveStars }, set: { if !$0 { model.keepEditing() } })
         ) {
