@@ -16,11 +16,12 @@ class PlaceRecommendController(
     private val recommendPlaces: RecommendPlacesUseCase,
 ) {
 
-    // 검증 순서: bbox → limit → X-User-Id (첫 오류로 응답)
+    // 검증 순서: bbox → limit → X-User-Id → category 존재 여부(서비스, 첫 오류로 응답)
     @GetMapping("/recommend")
     fun recommend(
         @RequestParam(required = false) bbox: String?,
         @RequestParam(required = false) limit: String?,
+        @RequestParam(required = false) category: String?,
         @RequestHeader(name = "X-User-Id", required = false) userId: String?,
         request: HttpServletRequest,
     ): ApiResponse<PlaceRecommendResponse> {
@@ -28,6 +29,7 @@ class PlaceRecommendController(
             bbox = parseBbox(bbox),
             limit = limit?.let { parseLimit(it) } ?: SearchPlacesQuery.DEFAULT_LIMIT,
             userId = userId?.let { parseUserId(it) },
+            category = category,
         )
         val response = PlaceRecommendResponse.from(recommendPlaces.recommend(query))
         // 요청 완료 로그의 strategy (RequestIdFilter 가 읽는다)

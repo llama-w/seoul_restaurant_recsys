@@ -18,7 +18,7 @@
 | limit | X | 1~200 정수, 기본 50 (bbox 조회와 같음) |
 | `X-User-Id` | X | 있으면 양의 정수(1 이상 `Long`). 없으면 비로그인으로 보고 인기순 |
 
-`category`는 받지 않는다 (기획서 8절 API 초안에 없음, 비범위).
+`category`(업종 코드 1개, 선택)는 [place-category-recommend.md](place-category-recommend.md)에서 더했다 (2026-12-11). 처음에는 받지 않았다(기획서 8절 API 초안에 없음).
 
 ### 흐름
 1. 입력 검증 (bbox → limit → `X-User-Id` 순, 첫 오류로 응답)
@@ -126,7 +126,7 @@
 
 ## 비범위
 - 서킷 브레이커(Resilience4j), 재시도, 벌크헤드 (승인 질문 2번)
-- `category` 필터, 페이지네이션, 점수 노출, 거리 보정
+- `category` 필터(→ [place-category-recommend.md](place-category-recommend.md)에서 더함), 페이지네이션, 점수 노출, 거리 보정
 - 타일/줌 기반 후보 집계와 후보 캐시 (6일차), JWT 검증 (5일차)
 - `restaurant_stat` 채우기 (승인 질문 1번), 리뷰 등록
 - 응답에 폴백 사유 노출
