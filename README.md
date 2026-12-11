@@ -199,10 +199,14 @@ cp .env.example .env.dev                       # 이미 있으면 생략
 docker compose --env-file .env.dev --profile app up -d --build --wait
 
 # 2. 음식점 적재 (place DB). 실데이터 CSV가 있으면 semas, 없으면 합성 음식점
-(cd data && uv run python -m semas --file data/raw/<파일>.csv)
+#    서울·경기·인천 파일을 한 번에 준다(합친 것이 스냅샷). 일부만 주면 20% 안전장치로 오류
+(cd data && uv run python -m semas --file raw/semas_seoul_202609.csv \
+  --file raw/semas_gyeonggi_202609.csv --file raw/semas_incheon_202609.csv)
 #   또는 (cd data && uv run python -m seed_restaurants --count 12000 --seed 42)
 
-# 3. 합성 유저/이벤트 적재 (rc DB). 1 이후여야 interaction 테이블이 있다
+# 3. 합성 유저/이벤트 적재 (rc DB, 로컬 개발용 데모). 1 이후여야 interaction 테이블이 있다
+#    수도권 확대 때 합성 유저를 늘리거나 다시 만들지 않는다 (spec/features/data-capital-area.md 추천 학습: 취소).
+#    이미 적재·학습된 환경이면 3·4는 건너뛴다
 (cd data && uv run python -m sim_users --users 10000 --seed 42 --end 2026-10-01)
 
 # 4. 학습 -> Redis에 벡터, rc:model:current 전환

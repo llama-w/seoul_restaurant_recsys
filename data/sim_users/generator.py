@@ -1,15 +1,10 @@
 """합성 유저 페르소나 생성기. DB를 모르는 순수 함수만 둔다."""
 
 import random
+from collections.abc import Sequence
 from dataclasses import dataclass
 
-from seed_restaurants.generator import (
-    CATEGORY_CODES,
-    CATEGORY_WEIGHTS,
-    HOTSPOTS,
-    SEOUL_BOUNDS,
-    Hotspot,
-)
+from seed_restaurants.generator import CATEGORY_CODES, CATEGORY_WEIGHTS
 
 DEFAULT_START_ID = 1_000_000
 
@@ -42,41 +37,40 @@ def _category_pref(rng: random.Random) -> dict[str, float]:
             return {c: g / total for c, g in zip(CATEGORY_CODES, gammas)}
 
 
-def _in_bounds(lng: float, lat: float) -> bool:
-    min_lng, min_lat, max_lng, max_lat = SEOUL_BOUNDS
-    return min_lng <= lng <= max_lng and min_lat <= lat <= max_lat
-
-
-def _draw_point(rng: random.Random, spot: Hotspot) -> tuple[float, float]:
-    while True:
-        lng = rng.gauss(spot.lng, spot.sigma)
-        lat = rng.gauss(spot.lat, spot.sigma)
-        if _in_bounds(lng, lat):
-            return (lng, lat)
-
-
-def _pick_hotspot(rng: random.Random, exclude: Hotspot | None = None) -> Hotspot:
-    candidates = [h for h in HOTSPOTS if h is not exclude]
-    return rng.choices(candidates, weights=[h.weight for h in candidates])[0]
+def _pick_home_and_work(
+    rng: random.Random, anchors: Sequence[tuple[float, float]]
+) -> tuple[tuple[float, float], tuple[float, float]]:
+    """서로 다른 두 위치를 고른다 (위치가 하나뿐이면 같은 곳)."""
+    home = rng.randrange(len(anchors))
+    work = rng.randrange(len(anchors) - 1) if len(anchors) > 1 else home
+    if len(anchors) > 1 and work >= home:
+        work += 1
+    return anchors[home], anchors[work]
 
 
 def generate_personas(
-    count: int, seed: int, start_id: int = DEFAULT_START_ID
+    count: int,
+    seed: int,
+    start_id: int = DEFAULT_START_ID,
+    *,
+    anchors: Sequence[tuple[float, float]],
 ) -> list[Persona]:
+    """집·직장은 anchors(실제 활성 음식점의 (경도, 위도), 같은 순서면 같은 결과)에서 뽑는다."""
     if count < 0:
         raise ValueError("count must be >= 0")
+    if count and not anchors:
+        raise ValueError("anchors must not be empty")
     rng = random.Random(seed)
     personas = []
     for i in range(count):
-        home_spot = _pick_hotspot(rng)
-        work_spot = _pick_hotspot(rng, exclude=home_spot)
+        home, work = _pick_home_and_work(rng, anchors)
         personas.append(
             Persona(
                 user_id=start_id + i,
                 category_pref=_category_pref(rng),
                 price_tier=rng.randint(1, 3),
-                home=_draw_point(rng, home_spot),
-                work=_draw_point(rng, work_spot),
+                home=home,
+                work=work,
                 distance_sensitivity=rng.random(),
             )
         )
