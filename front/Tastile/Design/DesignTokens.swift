@@ -12,6 +12,7 @@ enum DesignTokens {
     static let primary = Color(hex: primaryHex)
     static let onSurface = Color(hex: onSurfaceHex)
     static let onSurfaceVariant = Color(hex: 0x5A4139)
+    static let background = Color(hex: 0xFFF8F6)
     static let surfaceLowest = Color(hex: 0xFFFFFF)
     static let surfaceLow = Color(hex: 0xFFF1ED)
     static let surfaceContainer = Color(hex: 0xFFE9E3)

@@ -12,6 +12,8 @@ public final class SessionModel {
     public private(set) var reloginRequired = false
     /// 입력 칸 아래에 보일 고정 한국어 문구
     public private(set) var message: String?
+    /// 토큰이 바뀔 때마다(로그인·붙여넣기·로그아웃·만료) 오른다. 지도는 이 값이 바뀌면 다시 불러온다.
+    public private(set) var revision = 0
 
     private let api: TastileAPI
     private let tokens: TokenStore
@@ -27,15 +29,22 @@ public final class SessionModel {
     /// 요청에 붙일 액세스 토큰 (없으면 비로그인)
     public var accessToken: String? { tokens.accessToken() }
 
+    /// 로그인·가입 버튼 활성 조건: 이메일(앞뒤 공백 제외)과 비밀번호가 비어 있지 않다.
+    public static func canSubmit(email: String, password: String) -> Bool {
+        !email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !password.isEmpty
+    }
+
     @discardableResult
-    public func login(email: String, password: String) async -> Bool {
+    public func login(email rawEmail: String, password: String) async -> Bool {
         message = nil
+        let email = rawEmail.trimmingCharacters(in: .whitespacesAndNewlines)
         do {
             let pair = try await api.login(email: email, password: password)
             tokens.save(access: pair.accessToken, refresh: pair.refreshToken, email: email)
             reloginRequired = false
             isLoggedIn = true
             refreshDisplayName()
+            revision += 1
             return true
         } catch {
             message = Self.message(for: error)
@@ -45,8 +54,9 @@ public final class SessionModel {
 
     /// 가입 201 -> 같은 자격으로 로그인.
     @discardableResult
-    public func signUp(email: String, password: String) async -> Bool {
+    public func signUp(email rawEmail: String, password: String) async -> Bool {
         message = nil
+        let email = rawEmail.trimmingCharacters(in: .whitespacesAndNewlines)
         do {
             try await api.signup(email: email, password: password)
         } catch {
@@ -64,12 +74,14 @@ public final class SessionModel {
         reloginRequired = false
         isLoggedIn = true
         refreshDisplayName()
+        revision += 1
     }
 
     public func logout() {
         tokens.clear()
         isLoggedIn = false
         displayName = nil
+        revision += 1
     }
 
     /// 아무 요청이 `401 GATEWAY_INVALID_TOKEN`을 받았을 때: 토큰을 지우고 배너를 켠다.
