@@ -7,6 +7,8 @@
 - 기준 구현: [web-map-page.md](web-map-page.md) (같은 API를 쓰는 웹 지도 페이지, 순수 함수 `web/lib.js`)
 - 시안: `docs/design/stitch/` 5화면(map-home, login, place-detail, review-write, my-info)과 `tastile_design_system.md`
 
+> 일부 변경(2026-12-11): [front-map-dots.md](front-map-dots.md)가 우선한다.
+
 ## 외부에 보이는 변경 목록
 **없음.** 백엔드 API·`contracts/`·응답 필드·상태코드·에러코드를 바꾸지 않는다. 앱은 지금 공개 API 5개만 쓴다:
 

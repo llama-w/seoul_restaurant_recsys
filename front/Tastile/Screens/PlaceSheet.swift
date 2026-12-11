@@ -27,7 +27,7 @@ struct PlaceSheet: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(.horizontal, DesignTokens.Space.md).padding(.vertical, DesignTokens.Space.lg)
                         }
-                        ForEach(model.items) { item in
+                        ForEach(model.listItems) { item in
                             // 하트는 줄과 따로 읽히는 버튼이다 (줄 전체를 하나로 묶지 않는다)
                             HStack(spacing: 0) {
                                 PlaceRow(item: item)
@@ -70,9 +70,8 @@ private struct PlaceRow: View {
 
     var body: some View {
         HStack(spacing: DesignTokens.Space.md) {
-            Text("\(item.rank)")
-                .font(.system(.footnote, design: .monospaced).weight(.bold)).foregroundStyle(.white)
-                .frame(width: 28, height: 28).background(DesignTokens.warmOrange, in: Circle())
+            Circle().fill(DesignTokens.warmOrange).frame(width: 10, height: 10)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: DesignTokens.Space.xs) {
                 Text(item.name).font(.body.weight(.semibold)).foregroundStyle(DesignTokens.onSurface).lineLimit(1)
                 HStack(spacing: 6) {

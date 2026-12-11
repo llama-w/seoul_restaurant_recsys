@@ -6,6 +6,17 @@ import Observation
 public final class MapModel {
     public enum Chip: Equatable, Sendable { case personalized, popular }
 
+    /// 숫자 동그라미(합쳐진 점)를 눌렀을 때 할 일 (front-map-dots.md)
+    public enum ClusterTapAction: Equatable, Sendable {
+        /// 그 자리로 이 줌까지 확대한다
+        case zoom(to: Double)
+        /// 최대 줌에서도 합쳐져 있다: 목록을 그 가게들로 좁혔다
+        case showList
+    }
+
+    /// 숫자 동그라미를 누르면 확대하는 단계
+    public static let clusterZoomStep: Double = 2
+
     /// 앱이 지도에 요청한 카메라 이동 (검색 결과, 내 위치). 같은 곳이라도 `id`가 바뀌면 다시 옮긴다.
     public struct CameraRequest: Equatable, Sendable {
         public let id: Int
@@ -30,6 +41,8 @@ public final class MapModel {
     public private(set) var hasUserMoved = false
     /// 지금 보이는 결과를 부를 때 쓴 업종 (제목·빈 문구는 이 값을 따른다)
     private var loadedCategory: String?
+    /// 최대 줌의 숫자 동그라미로 좁힌 목록 (nil = 전체). 지도를 움직이거나 새 결과가 오면 풀린다
+    private var narrowedIds: Set<Int>?
 
     private let api: TastileAPI
     private let session: SessionModel
@@ -48,6 +61,29 @@ public final class MapModel {
         self.session = session
         self.clock = clock
         self.debounce = debounce
+    }
+
+    /// 시트 목록. 숫자 동그라미로 좁혔으면 그 가게들만 (순서는 추천 순서 그대로)
+    public var listItems: [PlaceSummary] {
+        guard let narrowedIds else { return items }
+        return items.filter { narrowedIds.contains($0.id) }
+    }
+
+    public var isListNarrowed: Bool { narrowedIds != nil }
+
+    /// 클러스터러가 합칠 점. 고른 가게는 빼서 따로 크게 그린다 (합쳐지지 않고 항상 보인다)
+    public var clusteredItems: [PlaceSummary] { items.filter { $0.id != selectedPlaceId } }
+
+    public var selectedItem: PlaceSummary? { items.first { $0.id == selectedPlaceId } }
+
+    /// 비로그인이 `내 취향 추천`을 누르면 로그인 화면을 띄운다 (로그인하면 세션 변경으로 다시 부른다)
+    public var tasteChipNeedsLogin: Bool { !session.isLoggedIn }
+
+    /// 숫자 동그라미를 눌렀을 때: 최대 줌보다 낮으면 2단계 확대, 이미 최대 줌이면 목록을 그 가게들로 좁힌다.
+    public func clusterTapped(ids: [Int], zoom: Double, maxZoom: Double) -> ClusterTapAction {
+        if zoom < maxZoom - 0.01 { return .zoom(to: min(zoom + Self.clusterZoomStep, maxZoom)) }
+        narrowedIds = Set(ids)
+        return .showList
     }
 
     public var activeChip: Chip? {
@@ -136,7 +172,10 @@ public final class MapModel {
     }
 
     /// 사용자가 손으로 지도를 움직이기 시작했을 때 (지도 어댑터가 알린다)
-    public func userMovedMap() { hasUserMoved = true }
+    public func userMovedMap() {
+        hasUserMoved = true
+        narrowedIds = nil
+    }
 
     public func showMyLocation(_ coordinate: Coordinate) { myLocation = coordinate }
 
@@ -155,6 +194,7 @@ public final class MapModel {
             guard !Task.isCancelled else { return }
             loadedCategory = category
             items = result.items
+            narrowedIds = nil
             strategy = result.strategy
             loadFailed = false
             if let id = selectedPlaceId, !result.items.contains(where: { $0.id == id }) { selectedPlaceId = nil }

@@ -2,6 +2,8 @@
 
 상태: 승인 (2026-12-11). 선행: [data-capital-area.md](data-capital-area.md) 병합. 다음: 즐겨찾기(place-bookmarks).
 
+> 일부 변경(2026-12-11): [front-map-dots.md](front-map-dots.md)가 우선한다.
+
 ## 목적
 지금 개인화(ALS)는 가짜 이용자 10,000명의 기록으로 학습했다. 실제 서비스에서는 쓸 수 없으므로, **이용자가 한 명이어도 되는 추천**으로 바꾸고 가짜 기록을 지운다.
 

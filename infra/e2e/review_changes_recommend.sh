@@ -99,14 +99,16 @@ check "2. new user recommend -> 200 popularity" sh -c "[ \"\$(cat '$WORK/before.
 L0=$(order before)
 echo "     L0=$L0"
 
-# 3. L0 의 뒤쪽에서 음식 목록(FoodCatalog, domain/FoodType.kt)에 있는 소분류의 음식점 4곳을 고른다.
+# 3. L0 에서 음식 목록(FoodCatalog, domain/FoodType.kt)에 있는 소분류의 음식점 4곳을 고른다.
 #    앞 3곳에 5점 리뷰를 남기면 그 음식이 취향(+)이 된다. 4번째는 10단계에서 쓴다
+#    취향 가게는 20곳 중 최대 14곳(2:1)이라, L0 에 적게 나온 음식부터 고른다 (흔한 음식이면 이미 14곳일 수 있다)
 CATALOG_RAW="'I20101','I20102','I20103','I20104','I20105','I20106','I20107','I20108','I20109','I20110','I20111',
   'I20112','I20113','I20201','I20202','I20301','I20302','I20303','I20401','I20402','I21003','I20501','I20599',
   'I21007','I21004','I21005','I21006','I21201','I21001','I21008','I21002','I21103','I21104'"
 L0_ARRAY=$(jq -r '[.result.items[].id] | map(tostring) | join(",")' "$WORK/before.body")
-CHOSEN=$(place_sql "SELECT id FROM restaurant WHERE id = ANY ('{$L0_ARRAY}'::bigint[]) AND raw_category IN ($CATALOG_RAW)
-  ORDER BY array_position('{$L0_ARRAY}'::bigint[], id) DESC LIMIT 4")
+CHOSEN=$(place_sql "SELECT id FROM restaurant r WHERE id = ANY ('{$L0_ARRAY}'::bigint[]) AND raw_category IN ($CATALOG_RAW)
+  ORDER BY (SELECT count(*) FROM restaurant o WHERE o.id = ANY ('{$L0_ARRAY}'::bigint[]) AND o.raw_category = r.raw_category),
+           array_position('{$L0_ARRAY}'::bigint[], id) DESC LIMIT 4")
 PICKS=$(echo "$CHOSEN" | head -3)
 FOURTH=$(echo "$CHOSEN" | sed -n 4p)
 echo "     picks=$(echo $PICKS), fourth=$FOURTH"

@@ -22,7 +22,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /** 즐겨찾기 API와 추천 반영 (spec/features/place-bookmarks.md). 기본 engine=taste. */
 @SpringBootTest
@@ -277,26 +277,26 @@ class BookmarkIntegrationTest {
         val (removed, removedItems) = recommend()
 
         assertEquals("popularity", before)
-        assertEquals(listOf("n1", "n2"), savedItems.take(2))
+        assertTrue(savedItems.take(2).all { it.startsWith("n") })
         assertEquals("preference", saved)
         assertEquals("popularity", removed)
         assertEquals(beforeItems, removedItems)
     }
 
     @Test
-    fun `즐겨찾기한 가게에 내 5점, 2점 리뷰가 있으면 리뷰만 있을 때와 같고 2점이면 그 가게는 나오지 않는다`() {
+    fun `즐겨찾기한 가게에 내 5점, 2점, 1점 리뷰가 있으면 리뷰만 있을 때와 같고 1점이면 그 가게는 나오지 않는다`() {
         fun review(user: Long, rating: Int) {
             jdbc.sql("INSERT INTO review (restaurant_id, user_id, rating) VALUES (:r, :u, :rating)")
                 .param("r", ids.getValue("n2")).param("u", user).param("rating", rating).update()
         }
-        listOf(5 to 21L, 2 to 31L).forEach { (rating, reviewOnly) ->
+        listOf(5 to 21L, 2 to 31L, 1 to 41L).forEach { (rating, reviewOnly) ->
             val both = reviewOnly + 1
             review(reviewOnly, rating)
             review(both, rating)
             put(both.toString(), ids.getValue("n2"))
 
             assertEquals(recommend(reviewOnly.toString()), recommend(both.toString()))
-            if (rating == 2) assertFalse("n2" in recommend(both.toString()).second)
+            assertEquals(rating != 1, "n2" in recommend(both.toString()).second)
         }
     }
 

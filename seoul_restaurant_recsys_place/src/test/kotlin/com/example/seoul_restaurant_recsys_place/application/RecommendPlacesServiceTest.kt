@@ -22,6 +22,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** 위쪽은 engine=als(기존 동작), 아래 "engine=taste" 절은 취향 + 거리 추천 (place-taste-recommend.md). */
 class RecommendPlacesServiceTest {
@@ -40,6 +41,7 @@ class RecommendPlacesServiceTest {
         var findCalls = 0
         val calls = mutableListOf<Triple<Int, Set<String>, Set<String>?>>()
         val nearCenterFlags = mutableListOf<Boolean>()
+        val spreadFlags = mutableListOf<Boolean>()
         override fun categoryExists(code: String) = code in categories
         override fun findActiveInBbox(
             bbox: BoundingBox,
@@ -48,8 +50,10 @@ class RecommendPlacesServiceTest {
             excludedRawCategories: Set<String>,
             onlyRawCategories: Set<String>?,
             nearCenterFirst: Boolean,
+            spreadOverGrid: Boolean,
         ): List<PlaceSummary> {
             findCalls++
+            spreadFlags += spreadOverGrid
             lastCategory = categoryCode
             lastLimit = limit
             calls += Triple(limit, excludedRawCategories, onlyRawCategories)
@@ -364,7 +368,7 @@ class RecommendPlacesServiceTest {
     private val koreanAndSushi = (1L..30L).map { near(it, "I20101", reviews = 100) } + (31L..60L).map { near(it, sushi) }
 
     @Test
-    fun `taste - 최애 SUSHI, 리뷰 0건이면 recommend를 부르지 않고 초밥 14곳, 묶음 안은 가까운 순, preference`() {
+    fun `taste - 최애 SUSHI, 리뷰 0건이면 recommend를 부르지 않고 초밥 14곳을 2대1로 섞고 preference`() {
         val ranking = FakeRankingPort(down = true)
         val result = taste(FakeQueryPort(koreanAndSushi), ranking, FakePreferencePort(FoodPreference(listOf("SUSHI"), emptyList())))
             .recommend(RecommendPlacesQuery(bbox, 20, 7))
@@ -372,21 +376,21 @@ class RecommendPlacesServiceTest {
         assertEquals(0, ranking.calls)
         assertEquals(RankingStrategy.PREFERENCE, result.strategy)
         assertEquals(14, result.items.count { it.rawCategory == sushi })
-        assertEquals((31L..44L).toList(), result.items.filter { it.rawCategory == sushi }.map { it.id })
-        assertEquals((1L..6L).toList(), result.items.filter { it.rawCategory != sushi }.map { it.id })
+        assertEquals(listOf(true, true, false, true, true, false), result.items.take(6).map { it.rawCategory == sushi })
     }
 
     @Test
-    fun `taste - 국수집 5점이면 국수집이 위로, 2점이면 그 가게는 빠지고 다른 국수집은 아래로`() {
+    fun `taste - 국수집 5점이면 국수집이 위로, 1점이면 그 가게는 빠지고 다른 국수집은 아래로, 2점이면 빠지지 않고 아래로`() {
         val candidates = (1L..5L).map { near(it, "I20101") } + (11L..13L).map { near(it, noodle) } + (21L..23L).map { near(it, cafe) }
         fun run(rating: Int) = taste(FakeQueryPort(candidates), preferences = FakePreferencePort(reviews = listOf(MyReview(11, noodle, rating))))
             .recommend(RecommendPlacesQuery(bbox, 50, 7))
 
-        assertEquals(listOf(11L, 12L), run(5).items.take(2).map { it.id })
-        val hated = run(2)
+        assertTrue(run(5).items.take(2).all { it.rawCategory == noodle })
+        val hated = run(1)
         assertEquals(RankingStrategy.PREFERENCE, hated.strategy)
         assertFalse(11L in hated.items.map { it.id })
-        assertEquals(listOf(12L, 13L), hated.items.takeLast(2).map { it.id })
+        assertEquals(setOf(12L, 13L), hated.items.takeLast(2).map { it.id }.toSet())
+        assertEquals(setOf(11L, 12L, 13L), run(2).items.takeLast(3).map { it.id }.toSet())
     }
 
     @Test
@@ -399,14 +403,14 @@ class RecommendPlacesServiceTest {
         val removed = run(emptyList())
 
         assertEquals(RankingStrategy.PREFERENCE, saved.strategy)
-        assertEquals(listOf(11L, 12L), saved.items.take(2).map { it.id })
+        assertTrue(saved.items.take(2).all { it.rawCategory == noodle })
         assertEquals(RankingStrategy.POPULARITY, removed.strategy)
-        assertEquals((1L..5L).toList(), removed.items.take(5).map { it.id })
+        assertEquals((1L..5L).toSet(), removed.items.take(5).map { it.id }.toSet())
     }
 
     @Test
-    fun `taste - 취향 없음과 비로그인은 평판 순, 같으면 가까운 순이고 popularity`() {
-        val candidates = listOf(near(1, "I20101"), near(2, "I20101", reviews = 10, rating = 5.0), near(3, "I20101"), near(4, "I20101", reviews = 2, rating = 3.0))
+    fun `taste - 취향 없음과 비로그인은 평판 순(5점, 리뷰 없음, 1점)이고 popularity`() {
+        val candidates = listOf(near(1, "I20101"), near(2, "I20101", reviews = 10, rating = 5.0), near(3, "I20101"), near(4, "I20101", reviews = 2, rating = 1.0))
         val preferences = FakePreferencePort(FoodPreference(emptyList(), listOf("CAFE")))
 
         val none = taste(FakeQueryPort(candidates), preferences = preferences).recommend(RecommendPlacesQuery(bbox, 50, 7))
@@ -415,13 +419,15 @@ class RecommendPlacesServiceTest {
 
         listOf(none, anonymous).forEach {
             assertEquals(RankingStrategy.POPULARITY, it.strategy)
-            assertEquals(listOf(2L, 4L, 1L, 3L), it.items.map { p -> p.id })
+            assertEquals(2L, it.items.first().id)
+            assertEquals(setOf(1L, 3L), it.items.subList(1, 3).map { p -> p.id }.toSet())
+            assertEquals(4L, it.items.last().id)
         }
         assertEquals(0, anonymousPreferences.signalCalls)
     }
 
     @Test
-    fun `taste - 후보는 가운데에서 가까운 순으로 고르고 싫은 음식은 빼고, 점수가 양수인 음식은 따로 불러온다`() {
+    fun `taste - 후보는 칸마다 고르게 고르고 싫은 음식은 빼고, 점수가 양수인 음식은 따로 불러와 먼저 뽑는다`() {
         val query = FakeQueryPort(koreanAndSushi + listOf(near(70, cafe)))
         val result = taste(query, candidateLimit = 3, preferences = FakePreferencePort(FoodPreference(listOf("SUSHI"), listOf("CAFE"))))
             .recommend(RecommendPlacesQuery(bbox, 6, 7))
@@ -430,8 +436,9 @@ class RecommendPlacesServiceTest {
             listOf<Triple<Int, Set<String>, Set<String>?>>(Triple(3, setOf(cafe), null), Triple(6, setOf(cafe), setOf(sushi))),
             query.calls,
         )
-        assertEquals(listOf(true, true), query.nearCenterFlags)
-        assertEquals(listOf(31L, 32L, 1L, 33L, 34L, 2L), result.items.map { it.id })
+        assertEquals(listOf(true, true), query.spreadFlags)
+        assertEquals(listOf(true, true, false, true, true, false), result.items.map { it.rawCategory == sushi })
+        assertTrue(result.items.none { it.rawCategory == cafe })
     }
 
     @Test
@@ -449,5 +456,6 @@ class RecommendPlacesServiceTest {
         service(query, FakeRankingPort()).recommend(RecommendPlacesQuery(bbox, 50, 7))
 
         assertEquals(listOf(true), query.nearCenterFlags)
+        assertEquals(listOf(false), query.spreadFlags)
     }
 }

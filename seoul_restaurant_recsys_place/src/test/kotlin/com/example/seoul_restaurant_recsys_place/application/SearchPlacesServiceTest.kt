@@ -45,6 +45,7 @@ class SearchPlacesServiceTest {
             excludedRawCategories: Set<String>,
             onlyRawCategories: Set<String>?,
             nearCenterFirst: Boolean,
+            spreadOverGrid: Boolean,
         ): List<PlaceSummary> {
             searchCalls++
             lastBbox = bbox

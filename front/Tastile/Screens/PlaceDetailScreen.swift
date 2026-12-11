@@ -36,7 +36,6 @@ struct PlaceDetailScreen: View {
                         .accessibilityIdentifier("detail.name")
                 }
                 Spacer()
-                if place.hasRank { RankBadge(rank: place.rank) }
                 BookmarkButton(place: place, bookmarks: bookmarks, onLogin: onLogin)
             }
             rating
@@ -95,17 +94,5 @@ struct PlaceDetailScreen: View {
         case .half: "star.leadinghalf.filled"
         case .empty: "star"
         }
-    }
-}
-
-/// 순위 배지 (warm-orange 원, 흰 숫자)
-struct RankBadge: View {
-    let rank: Int
-
-    var body: some View {
-        Text("\(rank)")
-            .font(.system(.footnote, design: .monospaced).weight(.bold)).foregroundStyle(.white)
-            .frame(width: 32, height: 32).background(DesignTokens.warmOrange, in: Circle())
-            .accessibilityLabel("\(rank)위")
     }
 }
