@@ -86,7 +86,8 @@ struct NaverMapView: UIViewRepresentable {
             guard size.width > 0, bottom > top else { return }
             let p = map.projection.point(from: NMGLatLng(lat: item.lat, lng: item.lng))
             if (top...bottom).contains(p.y) && (Self.margin...(size.width - Self.margin)).contains(p.x) { return }
-            let update = NMFCameraUpdate(scrollBy: CGPoint(x: p.x - size.width / 2, y: p.y - (top + bottom) / 2))
+            // scrollBy 는 지도 내용을 delta 만큼 옮긴다 (핀을 목표 지점으로: 목표 - 현재)
+            let update = NMFCameraUpdate(scrollBy: CGPoint(x: size.width / 2 - p.x, y: (top + bottom) / 2 - p.y))
             update.animation = .easeOut
             update.animationDuration = DesignTokens.Motion.sheet
             update.reason = Self.selectionReason
