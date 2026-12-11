@@ -17,6 +17,12 @@ struct PlaceSheet: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: 0) {
+                        if let message = model.emptyMessage {
+                            Text(message)
+                                .font(.body).foregroundStyle(DesignTokens.onSurfaceVariant)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, DesignTokens.Space.md).padding(.vertical, DesignTokens.Space.lg)
+                        }
                         ForEach(model.items) { item in
                             PlaceRow(item: item, selected: item.id == model.selectedPlaceId)
                                 .id(item.id)
