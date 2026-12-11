@@ -1,4 +1,4 @@
-from semas.reader import ReadStats, parse_rows, read_csv
+from semas.reader import ReadStats, parse_rows, read_csv, read_csvs
 
 HEADER = [
     "상가업소번호",
@@ -127,4 +127,22 @@ def test_read_csv_streams_utf8_file_with_bom(tmp_path):
     assert [(r.source_id, r.name, r.category_code) for r in restaurants] == [
         ("A1", "커피집 강남점", "CAFE")
     ]
+    assert stats.read == 2
+
+
+def test_read_csvs_chains_several_files_into_one_snapshot(tmp_path):
+    paths = []
+    for i, region in enumerate(["seoul", "gyeonggi"]):
+        path = tmp_path / f"{region}.csv"
+        lines = [",".join(f'"{h}"' for h in HEADER)]
+        lines.append(
+            f'"B{i}","식당{i}","","I2","I20101","지번","도로명","127.03","37.49"'
+        )
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8-sig")
+        paths.append(path)
+    stats = ReadStats()
+
+    restaurants = list(read_csvs(paths, stats))
+
+    assert [r.source_id for r in restaurants] == ["B0", "B1"]
     assert stats.read == 2
