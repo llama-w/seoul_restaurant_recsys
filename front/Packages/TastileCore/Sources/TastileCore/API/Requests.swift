@@ -13,6 +13,16 @@ public enum Requests {
         return r
     }
 
+    /// 검색어는 퍼센트 인코딩한다. `+`도 인코딩한다 (서버가 공백으로 읽지 않게).
+    public static func search(base: URL, query: String) -> URLRequest {
+        var c = URLComponents(string: base.absoluteString + "/api/v1/places/search")!
+        c.queryItems = [URLQueryItem(name: "q", value: query)]
+        c.percentEncodedQuery = c.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        var r = URLRequest(url: c.url!)
+        r.httpMethod = "GET"
+        return r
+    }
+
     public static func createReview(base: URL, placeId: Int, draft: ReviewDraft, token: String) -> URLRequest {
         struct Body: Encodable { let rating: Int; let content: String? }
         var r = post(base, "/api/v1/places/\(placeId)/reviews", Body(rating: draft.rating, content: draft.content))
