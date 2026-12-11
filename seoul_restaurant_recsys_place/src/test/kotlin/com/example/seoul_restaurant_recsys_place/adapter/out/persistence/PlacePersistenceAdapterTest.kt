@@ -166,4 +166,49 @@ class PlacePersistenceAdapterTest {
     fun `ASIAN 카테고리가 존재한다`() {
         assertTrue(adapter.categoryExists("ASIAN"))
     }
+
+    // ---- 소분류 조건 (spec/features/user-onboarding.md)
+
+    private fun setRaw(id: Long, raw: String?) {
+        jdbc.sql("UPDATE restaurant SET raw_category = :raw WHERE id = :id").param("raw", raw).param("id", id).update()
+    }
+
+    @Test
+    fun `싫은 소분류는 빼고 소분류가 없는 음식점은 남기며 rawCategory를 매핑한다`() {
+        setRaw(insertRestaurant("카페", 127.0, 37.51, reviewCount = 3), "I21201")
+        setRaw(insertRestaurant("빵집", 127.0, 37.52, reviewCount = 2), "I21001")
+        insertRestaurant("소분류없음", 127.0, 37.53, reviewCount = 1)
+
+        val result = adapter.findActiveInBbox(bbox, null, 50, excludedRawCategories = setOf("I21201", "I20101"))
+
+        assertEquals(listOf("빵집", "소분류없음"), result.map { it.name })
+        assertEquals(listOf("I21001", null), result.map { it.rawCategory })
+    }
+
+    @Test
+    fun `onlyRawCategories가 있으면 그 소분류만, 빈 집합이면 하나도 없다`() {
+        setRaw(insertRestaurant("초밥", 127.0, 37.51), "I20301")
+        setRaw(insertRestaurant("해산물", 127.0, 37.52), "I20113")
+        insertRestaurant("소분류없음", 127.0, 37.53)
+
+        val names = adapter.findActiveInBbox(bbox, null, 50, onlyRawCategories = setOf("I20301", "I20113")).map { it.name }
+
+        assertEquals(setOf("초밥", "해산물"), names.toSet())
+        assertEquals(emptyList(), adapter.findActiveInBbox(bbox, null, 50, onlyRawCategories = emptySet()))
+    }
+
+    @Test
+    fun `nearCenterFirst면 리뷰 수가 같을 때 가운데(127_0, 37_55)에서 가까운 순, 아니면 id 순`() {
+        // 가운데에서 경도 0.02 동쪽(약 1.6km)이 위도 0.019 북쪽(약 2.1km)보다 가깝다: 경도 1도가 더 짧다
+        insertRestaurant("먼북쪽", 127.0, 37.569, reviewCount = 0)
+        insertRestaurant("동쪽", 127.02, 37.55, reviewCount = 0)
+        insertRestaurant("가운데", 127.0, 37.55)
+        insertRestaurant("인기", 127.09, 37.59, reviewCount = 5)
+
+        val near = adapter.findActiveInBbox(bbox, null, 50, nearCenterFirst = true).map { it.name }
+        val byId = adapter.findActiveInBbox(bbox, null, 50).map { it.name }
+
+        assertEquals(listOf("인기", "가운데", "동쪽", "먼북쪽"), near)
+        assertEquals(listOf("인기", "먼북쪽", "동쪽", "가운데"), byId)
+    }
 }

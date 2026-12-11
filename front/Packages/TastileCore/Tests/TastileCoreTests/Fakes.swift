@@ -76,8 +76,72 @@ final class FakeAPI: TastileAPI, @unchecked Sendable {
 
     func createReview(placeId: Int, draft: ReviewDraft, token: String) async throws {
         lock.withLock { reviewCalls.append((placeId, draft, token)) }
+        if let h = reviewHandler { return try await h(token) }
         try reviewResult.get()
     }
+
+    // MARK: 갱신·내 정보·취향 (user-onboarding.md)
+
+    var reviewHandler: (@Sendable (String) async throws -> Void)?
+    /// 기본은 401 (갱신하지 못함): 갱신을 다루지 않는 기존 테스트가 예전처럼 로그아웃 분기를 탄다
+    var refreshHandler: (@Sendable (String) async throws -> TokenPair)? = { _ in
+        throw APIError.client(errorCode: "AUTH_INVALID_REFRESH_TOKEN", message: "x")
+    }
+    private(set) var refreshCalls: [String] = []
+    var meResult: Result<UserProfile, APIError> = .success(UserProfile(id: 1, nickname: "배고픈 고양이 27"))
+    private(set) var meTokens: [String] = []
+    var updateNicknameResult: Result<UserProfile, APIError>?
+    private(set) var nicknameCalls: [(String, String)] = []
+    var foodTypesResult: Result<FoodTypes, APIError> = .success(FakeAPI.sampleFoodTypes)
+    private(set) var foodTypesCalls = 0
+    var preferencesResult: Result<FoodPreferences, APIError> = .success(FoodPreferences(onboarded: true, likes: [], dislikes: []))
+    private(set) var preferencesTokens: [String] = []
+    var savePreferencesResult: Result<Void, APIError> = .success(())
+    private(set) var savedPreferences: [(likes: [String], dislikes: [String], token: String)] = []
+
+    func refresh(refreshToken: String) async throws -> TokenPair {
+        lock.withLock { refreshCalls.append(refreshToken) }
+        guard let h = refreshHandler else { return TokenPair(accessToken: "a2", refreshToken: "r2") }
+        return try await h(refreshToken)
+    }
+
+    func me(token: String) async throws -> UserProfile {
+        lock.withLock { meTokens.append(token) }
+        return try meResult.get()
+    }
+
+    func updateNickname(_ nickname: String, token: String) async throws -> UserProfile {
+        lock.withLock { nicknameCalls.append((nickname, token)) }
+        if let r = updateNicknameResult { return try r.get() }
+        return UserProfile(id: 1, nickname: nickname.trimmingCharacters(in: .whitespaces))
+    }
+
+    func foodTypes() async throws -> FoodTypes {
+        lock.withLock { foodTypesCalls += 1 }
+        return try foodTypesResult.get()
+    }
+
+    func preferences(token: String) async throws -> FoodPreferences {
+        lock.withLock { preferencesTokens.append(token) }
+        return try preferencesResult.get()
+    }
+
+    func savePreferences(likes: [String], dislikes: [String], token: String) async throws -> FoodPreferences {
+        lock.withLock { savedPreferences.append((likes, dislikes, token)) }
+        try savePreferencesResult.get()
+        return FoodPreferences(onboarded: true, likes: likes, dislikes: dislikes)
+    }
+
+    /// 종류 2개, 음식 5개, 먼저 보일 3개
+    static let sampleFoodTypes = FoodTypes(
+        featured: ["PORK", "SUSHI", "CAFE"],
+        groups: [
+            FoodTypeGroup(name: "한식", items: [FoodType(code: "PORK", name: "돼지고기"), FoodType(code: "STEW", name: "국/찌개")]),
+            FoodTypeGroup(name: "일식·카페", items: [FoodType(code: "SUSHI", name: "초밥/사시미"),
+                                                    FoodType(code: "CAFE", name: "카페"),
+                                                    FoodType(code: "BAKERY", name: "빵/도넛")]),
+        ]
+    )
 }
 
 /// 수동 시계: `advance`로 시간을 진행시키면 기한이 지난 sleep이 깬다.

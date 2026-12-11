@@ -38,7 +38,7 @@
 | 컬럼 | 타입 | 비고 |
 |---|---|---|
 | restaurant_id | bigint PK, FK → restaurant | |
-| review_count | int NOT NULL | 인기순 폴백 기준 |
+| review_count | int NOT NULL | 인기순·추천 후보 선택 기준, 평판(`평균 별점 ÷ 5 × 리뷰 수 ÷ (리뷰 수 + 5)`) |
 | rating_avg | numeric(3,2) | |
 | updated_at | timestamptz | |
 
@@ -57,19 +57,34 @@
 
 제약: `(user_id, restaurant_id)` UNIQUE (유저당 음식점당 리뷰 1개)
 인덱스: `(restaurant_id)`, `(user_id, created_at)`
+- 추천(engine=taste)은 매 요청 그 유저의 리뷰 전부를 `restaurant`(PK)와 붙여 읽는다(소분류·별점). 유니크 제약의 `(user_id, restaurant_id)` 인덱스로 찾는다. 한 유저 리뷰 3,000건에서 0.6ms (2026-12-11, [place-taste-recommend](../features/place-taste-recommend.md))
+
+### user_food_preference (12일차, [user-onboarding](../features/user-onboarding.md))
+| 컬럼 | 타입 | 비고 |
+|---|---|---|
+| user_id | bigint PK | FK 없음 (auth 소유) |
+| likes | text[] NOT NULL DEFAULT '{}' | 최애 음식 앱용 코드(예: `SUSHI`), 0~3개 |
+| dislikes | text[] NOT NULL DEFAULT '{}' | 싫은 음식, 0~3개. 추천 후보에서 그 소분류(`raw_category`)를 뺀다 |
+| updated_at | timestamptz NOT NULL | |
+
+행이 있으면 온보딩을 마친 것이다(`onboarded`). 음식 코드 → 소분류코드 매핑은 place 코드(`FoodCatalog`)가 정본이다.
 
 ### 핵심 쿼리
 - bbox 조회: `WHERE geom && ST_MakeEnvelope(minLng, minLat, maxLng, maxLat, 4326) AND is_active`
-- 인기순: bbox 후보를 `restaurant_stat`과 `id`로 조인해 `review_count desc`
+- 인기순: bbox 후보를 `restaurant_stat`과 `id`로 조인해 `review_count desc` (`/places`는 동률이면 `id`)
+- 추천 후보(최대 5000): 같은 쿼리에서 `review_count` 동률을 화면 가운데에서 가까운 순(경도 차 × cos(가운데 위도), 위도 차의 제곱합)으로 고른다. 인덱스 없이 top-N 정렬이라 서울 전체 화면(약 15만 곳)에서 26 → 33ms (2026-12-11)
 
 ## auth (DB: `auth`)
 ### users
-`id`, `email` UNIQUE NULL 허용, `password_hash` NULL 허용, `is_synthetic` boolean, `created_at`
+`id`, `email` UNIQUE NULL 허용, `password_hash` NULL 허용, `nickname` varchar(12) NOT NULL, `is_synthetic` boolean, `is_test` boolean NOT NULL DEFAULT false, `created_at`
+- `is_test`([place-taste-recommend](../features/place-taste-recommend.md)): 이메일 도메인이 `example.com`, `test.local`, `tastile.local`이면 가입할 때 true(하위 도메인은 아님). 카카오 가입은 false. 기존 계정은 마이그레이션 `0004`가 같은 규칙으로 채웠다
+- `nickname`(12일차, [user-onboarding](../features/user-onboarding.md)): 계정을 만들 때 서버가 자동으로 넣는다(`배고픈 고양이 27`, 겹치면 다시 뽑음). 기존 계정은 마이그레이션 `0003`이 채웠다. 유일 인덱스 `uq_users_nickname_lower (lower(nickname))`로 대소문자 무시 유일
 - 합성 유저도 여기에 넣는다 (`password_hash = NULL`, `is_synthetic = true`). 실제/합성 유저가 하나의 ID 공간을 쓰므로 충돌이 없다.
 - 카카오 유저는 `email`·`password_hash`가 모두 NULL이다 (11일차, [auth-kakao-login](../features/auth-kakao-login.md)). 이메일 로그인은 항상 실패한다.
 
 ### refresh_token
 `id`, `user_id` FK → users, `token_hash`, `expires_at`, `revoked_at`
+- 로그인(이메일·카카오)과 갱신 때 그 유저의 만료된 행(`expires_at <= now`)을 지운다 ([user-onboarding](../features/user-onboarding.md))
 
 ### user_identity (11일차, 카카오 로그인)
 `id`, `user_id` FK → users (CASCADE), `provider`(`kakao`), `provider_user_id`(카카오 회원번호), `created_at`
@@ -117,6 +132,7 @@
 - 합성 이벤트를 만들 때 쓴 활성 음식점 목록을 `data/` 적재 도구가 함께 넣는다. recommend 오프라인 평가가 `place` DB를 읽지 않고 좌표·업종을 얻기 위한 것 (서비스 경로에서는 쓰지 않음)
 
 - 어떤 `user_id`가 합성인지는 번호가 아니라 이 명부에 있는지로 판단한다. 합성 이벤트 재적재와 정리(`--purge`: 명부 기준 `interaction` 삭제 후 `DROP SCHEMA sim CASCADE`)는 이 명부 기준으로만 동작한다 ([data-sim-load](../features/data-sim-load.md))
+- 예외: 가짜 기록 일괄 정리 `python -m sim_users purge [--yes]`는 번호 기준이다. `interaction`의 `user_id >= 1000000` 전부와 `sim` 스키마를 지운다(실제 회원은 100만 미만). `--yes`가 없으면 개수만 보여 준다 ([place-taste-recommend](../features/place-taste-recommend.md))
 - 평가 항목 "복원한 취향과 심어둔 취향의 일치도"의 정답지. 서비스 테이블(`public`)과 분리하려고 별도 스키마에 둔다.
 - `rc`는 분석/평가 성격이라 `interaction`, `model_run`, `sim.persona`가 같은 DB에 모인다.
 

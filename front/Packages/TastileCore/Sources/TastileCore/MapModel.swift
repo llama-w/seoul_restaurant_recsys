@@ -50,7 +50,7 @@ public final class MapModel {
 
     public var activeChip: Chip? {
         switch strategy {
-        case .als?: .personalized
+        case .als?, .preference?: .personalized
         case .popularity?: .popular
         default: nil
         }
@@ -59,14 +59,14 @@ public final class MapModel {
     public var sheetTitle: String {
         guard let code = loadedCategory else {
             switch strategy {
-            case .als?: return "내 취향 서울 맛집 20"
-            case .popularity?: return "인기 서울 맛집 20"
-            default: return "서울 맛집"
+            case .als?, .preference?: return "내 취향 맛집 20"
+            case .popularity?: return "인기 맛집 20"
+            default: return "맛집"
             }
         }
         let name = CategoryLabel.label(for: code)
         switch strategy {
-        case .als?: return "내 취향 \(name) 맛집 \(items.count)"
+        case .als?, .preference?: return "내 취향 \(name) 맛집 \(items.count)"
         case .popularity?: return "인기 \(name) 맛집 \(items.count)"
         default: return "\(name) 맛집 \(items.count)"
         }
@@ -154,16 +154,17 @@ public final class MapModel {
         }
     }
 
-    /// 401 GATEWAY_INVALID_TOKEN이면 로그아웃하고 토큰 없이 한 번 다시 부른다 (화면이 비지 않게).
+    /// 401 GATEWAY_INVALID_TOKEN이면 세션이 한 번 갱신해 다시 보낸다. 갱신하지 못해 로그아웃됐으면
+    /// 토큰 없이 한 번 다시 부른다 (화면이 비지 않게).
     private func fetch(_ bounds: Bounds, category: String?) async throws -> RecommendResult {
-        let token = session.accessToken
-        requestedToken = token
         do {
-            return try await api.recommend(bounds: bounds, category: category, token: token)
+            return try await session.authorized { token in
+                requestedToken = token
+                return try await api.recommend(bounds: bounds, category: category, token: token)
+            }
         } catch APIError.authExpired {
             guard !Task.isCancelled else { throw CancellationError() }
             requestedToken = nil
-            session.expire()
             return try await api.recommend(bounds: bounds, category: category, token: nil)
         }
     }

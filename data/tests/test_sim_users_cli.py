@@ -10,6 +10,7 @@ from sim_users.__main__ import (
     NoRestaurantsError,
     build_dataset,
     parse_args,
+    parse_purge_args,
     run_load,
     run_purge,
 )
@@ -69,7 +70,7 @@ def test_purge_with_load_arguments_exits_with_code_2(extra):
 
 # --- 행 변환 ---
 def test_persona_row_unpacks_coordinates_and_category_json():
-    p = generate_personas(1, seed=1)[0]
+    p = generate_personas(1, seed=1, anchors=ANCHORS)[0]
     row = loader.persona_row(p)
     assert row[0] == p.user_id
     assert json.loads(row[1]).keys() == set(CATEGORY_CODES)
@@ -84,11 +85,11 @@ def test_persona_row_unpacks_coordinates_and_category_json():
 
 
 def test_persona_row_is_byte_identical_across_calls():
-    p = generate_personas(1, seed=1)[0]
+    p = generate_personas(1, seed=1, anchors=ANCHORS)[0]
     assert loader.persona_row(p) == loader.persona_row(p)
     assert (
         loader.persona_row(p)[1]
-        == loader.persona_row(generate_personas(1, seed=1)[0])[1]
+        == loader.persona_row(generate_personas(1, seed=1, anchors=ANCHORS)[0])[1]
     )
 
 
@@ -119,6 +120,7 @@ def test_to_refs_orders_lng_lat_and_skips_unknown_categories():
 
 # --- 데이터셋 조립 ---
 REFS = [RestaurantRef(i, "KOREAN", 127.0 + i * 0.001, 37.5) for i in range(1, 30)]
+ANCHORS = [(r.lng, r.lat) for r in REFS]
 PARAMS = {
     "users": 20,
     "seed": 3,
@@ -135,7 +137,7 @@ def test_build_dataset_is_reproducible():
 
 def test_build_dataset_uses_seed_plus_one_for_events():
     personas, interactions = build_dataset(REFS, **PARAMS)
-    assert personas == generate_personas(20, 3, 100)
+    assert personas == generate_personas(20, 3, 100, anchors=ANCHORS)
     expected = generate_interactions(
         personas,
         REFS,
@@ -217,3 +219,15 @@ def test_purge_never_connects_to_place():
 def test_restaurant_ref_row_column_order_is_id_category_lng_lat():
     ref = RestaurantRef(12, "CAFE", 127.02, 37.51)
     assert loader.restaurant_ref_row(ref) == (12, "CAFE", 127.02, 37.51)
+
+
+# --- purge 하위 명령 ---
+def test_purge_command_defaults_to_dry_run_and_yes_confirms():
+    assert parse_purge_args([]).yes is False
+    assert parse_purge_args(["--yes"]).yes is True
+
+
+def test_purge_command_rejects_load_arguments():
+    with pytest.raises(SystemExit) as e:
+        parse_purge_args(["--users", "3"])
+    assert e.value.code == 2

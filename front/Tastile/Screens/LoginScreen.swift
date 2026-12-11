@@ -1,7 +1,8 @@
 import SwiftUI
 import TastileCore
 
-/// 카카오 로그인, 이메일 로그인·가입. 이메일은 성공하면 닫히고, 카카오는 성공하면 지도로 돌아간다.
+/// 카카오 로그인(맨 위, 크게), 이메일 로그인·가입(`이메일로 계속하기`를 누르면 펼쳐진다).
+/// 이메일은 성공하면 닫히고, 카카오는 성공하면 지도로 돌아간다. 처음이면 그 위에 온보딩이 나온다.
 struct LoginScreen: View {
     let session: SessionModel
     /// 지도 탭으로 돌아간다 ("로그인 없이 지도 둘러보기", 카카오 로그인 성공)
@@ -11,6 +12,8 @@ struct LoginScreen: View {
     @State private var email = ""
     @State private var password = ""
     @State private var busy = false
+    /// `이메일로 계속하기`를 누르면 입력 칸이 펼쳐진다
+    @State private var showsEmail = false
 
     /// Assets.xcassets 의 로고 (앱 아이콘과 같은 그림)
     static let logoImageName = "Logo"
@@ -24,9 +27,13 @@ struct LoginScreen: View {
                     VStack(spacing: DesignTokens.Space.lg) {
                         header
                         kakaoButton
-                        divider
-                        fields
-                        buttons
+                        if showsEmail {
+                            divider
+                            fields
+                            buttons
+                        } else {
+                            emailToggle
+                        }
                         Button("로그인 없이 지도 둘러보기", action: onShowMap)
                             .font(.footnote.weight(.semibold)).foregroundStyle(DesignTokens.primary)
                     }
@@ -77,12 +84,22 @@ struct LoginScreen: View {
                 Image(systemName: "message.fill")
                 Text("카카오로 시작하기").font(.body.weight(.semibold))
             }
-            .frame(maxWidth: .infinity, minHeight: 48)
+            .frame(maxWidth: .infinity, minHeight: 56)
             .foregroundStyle(Color.black.opacity(0.85))
             .background(Color(red: 0xFE / 255, green: 0xE5 / 255, blue: 0), in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
         }
         .disabled(busy)
         .accessibilityIdentifier("login.kakao")
+    }
+
+    private var emailToggle: some View {
+        Button { withAnimation { showsEmail = true } } label: {
+            Text("이메일로 계속하기").font(.body.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 48)
+                .foregroundStyle(DesignTokens.onSurface)
+                .background(DesignTokens.surfaceLowest, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
+                .overlay(RoundedRectangle(cornerRadius: DesignTokens.Radius.card).stroke(DesignTokens.outlineVariant))
+        }
+        .accessibilityIdentifier("login.emailToggle")
     }
 
     private var divider: some View {

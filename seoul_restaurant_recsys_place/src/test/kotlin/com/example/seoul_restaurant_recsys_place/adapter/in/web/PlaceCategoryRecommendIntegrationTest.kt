@@ -37,6 +37,7 @@ class PlaceCategoryRecommendIntegrationTest {
         @DynamicPropertySource
         fun properties(registry: DynamicPropertyRegistry) {
             registry.add("place.recommend.base-url") { "http://127.0.0.1:$stubPort" }
+            registry.add("place.recommend.engine") { "als" } // ALS 경로 (기본은 taste)
             registry.add("place.recommend.candidate-limit") { 3 }
         }
     }

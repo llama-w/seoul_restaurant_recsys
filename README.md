@@ -19,8 +19,8 @@
 | **iOS 앱** | `front/` | Swift, SwiftUI, 네이버 지도 iOS SDK, XcodeGen | 지도 홈(화면 안 추천 20개), 로그인·리뷰(진행 중) |
 | **웹 지도** | `web/` | 정적 HTML/JS, 네이버 지도 JS v3, nginx | 지도 위 추천·타일 시연 (`/map`) |
 
-추천은 2단계입니다. place가 bbox로 후보를 검색하고(PostGIS), recommend가 유저 벡터와의 내적으로 재정렬합니다.
-신규 유저와 recommend 장애 시에는 인기순으로 폴백합니다.
+추천은 place가 bbox로 후보를 검색하고(PostGIS), 화면 안 가게마다 `0.6 × 취향 + 0.25 × 가까움(화면 가운데) + 0.15 × 평판`으로 점수를 매깁니다. 취향은 온보딩 최애와 내 리뷰 별점에서 나와 이용자가 한 명이어도 동작합니다. 취향이 없으면 평판 → 가까운 순입니다 ([place-taste-recommend](spec/features/place-taste-recommend.md)).
+가짜 이용자 기록으로 학습한 ALS(recommend의 유저 벡터 내적)는 지우지 않고 `PLACE_RECOMMEND_ENGINE=als`로 다시 켤 수 있습니다(기본 `taste`는 recommend를 부르지 않음). 실제 회원 100명이 각각 5곳 이상 기록을 남기면 다시 검토합니다.
 
 ## 화면
 
@@ -41,7 +41,9 @@
 - 진행: 지도 홈 ✅ / 로그인·가입 ⬜ / 식당 상세 ⬜ / 리뷰 쓰기 ⬜ / 내 정보 ⬜
 
 ### 웹 지도 페이지 (`http://localhost:9000/map/`)
-지도를 움직이면 화면(bbox) 안 추천 20개가 마커와 목록으로 바뀝니다. 같은 서울시청 줌 15 화면이라도 비로그인은 인기순(`popularity`), 합성 유저 토큰을 붙이면 개인화(`als`)로 순서가 달라집니다. 스펙: [web-map-page](spec/features/web-map-page.md)
+지도를 움직이면 화면(bbox) 안 추천 20개가 마커와 목록으로 바뀝니다. 상태 줄에 응답의 `strategy`(`popularity`/`preference`/`als`)를 그대로 보여 줍니다. 스펙: [web-map-page](spec/features/web-map-page.md)
+
+아래 두 화면은 ALS가 기본이던 때(2026-12-11 이전) 찍었습니다. 지금 기본(engine=taste)에서는 합성 유저 토큰도 `popularity`이고, `PLACE_RECOMMEND_ENGINE=als`로 띄우면 같은 화면이 나옵니다.
 
 ![비로그인: 서울시청 줌 15, 인기순 추천 20개](docs/img/map-popularity.png)
 *비로그인 (`popularity`). 상태 줄의 `X-Request-Id`를 대시보드 `요청 id`에 넣으면 이 요청의 gateway·place·recommend 로그가 나온다*
@@ -199,23 +201,32 @@ cp .env.example .env.dev                       # 이미 있으면 생략
 docker compose --env-file .env.dev --profile app up -d --build --wait
 
 # 2. 음식점 적재 (place DB). 실데이터 CSV가 있으면 semas, 없으면 합성 음식점
-(cd data && uv run python -m semas --file data/raw/<파일>.csv)
+#    서울·경기·인천 파일을 한 번에 준다(합친 것이 스냅샷). 일부만 주면 20% 안전장치로 오류
+(cd data && uv run python -m semas --file raw/semas_seoul_202609.csv \
+  --file raw/semas_gyeonggi_202609.csv --file raw/semas_incheon_202609.csv)
 #   또는 (cd data && uv run python -m seed_restaurants --count 12000 --seed 42)
 
-# 3. 합성 유저/이벤트 적재 (rc DB). 1 이후여야 interaction 테이블이 있다
+# 3. 합성 유저/이벤트 적재 (rc DB, 로컬 개발용 데모). 1 이후여야 interaction 테이블이 있다
+#    수도권 확대 때 합성 유저를 늘리거나 다시 만들지 않는다 (spec/features/data-capital-area.md 추천 학습: 취소).
+#    이미 적재·학습된 환경이면 3·4는 건너뛴다
 (cd data && uv run python -m sim_users --users 10000 --seed 42 --end 2026-10-01)
 
 # 4. 학습 -> Redis에 벡터, rc:model:current 전환
 docker compose --env-file .env.dev --profile app run --rm recommend \
   python -m app.adapter.inbound.batch train
 
-# 5. 추천 호출 (합성 유저 ID는 1,000,000부터)
+# 5. 추천 호출 (기본 engine=taste: place 안에서 취향 + 거리 + 평판)
 BBOX=126.97,37.55,127.00,37.58
-curl -s "localhost:8080/api/v1/places/recommend?bbox=$BBOX&limit=10" -H 'X-User-Id: 1000000'   # strategy=als
-curl -s "localhost:8080/api/v1/places/recommend?bbox=$BBOX&limit=10" -H 'X-User-Id: 8999999999' # popularity (이력 없는 유저. 리뷰를 남긴 적 없는 큰 id)
+curl -s "localhost:8080/api/v1/places/recommend?bbox=$BBOX&limit=10" -H 'X-User-Id: 8999999999' # popularity (취향 없는 유저: 평판 → 가까운 순)
 curl -s "localhost:8080/api/v1/places/recommend?bbox=$BBOX&limit=10"                           # popularity (비로그인)
-docker compose --env-file .env.dev stop recommend
-curl -s "localhost:8080/api/v1/places/recommend?bbox=$BBOX&limit=10" -H 'X-User-Id: 1000000'   # popularity (recommend 장애 폴백)
+#    최애를 저장하거나(PUT /api/v1/places/preferences) 리뷰를 남긴 유저는 preference. recommend를 꺼도 같다
+#    ALS로 보려면 place를 PLACE_RECOMMEND_ENGINE=als 로 띄운다. 그때 합성 유저(1,000,000부터)는 als,
+#    recommend를 멈추면 popularity(장애 폴백)
+#    PLACE_RECOMMEND_ENGINE=als docker compose --env-file .env.dev --profile app up -d place
+#    curl -s "localhost:8080/api/v1/places/recommend?bbox=$BBOX&limit=10" -H 'X-User-Id: 1000000'   # als
+
+# (한 번) 가짜 기록 정리: rc interaction 의 user_id >= 1000000 과 sim 스키마. --yes 가 없으면 개수만 보여 준다
+(cd data && uv run python -m sim_users purge)
 ```
 
 오래 도는 컨테이너는 모두 `restart: unless-stopped`라 OrbStack(Docker)을 다시 켜면 자동으로 살아납니다. 처음이거나 `docker compose stop`/`down` 한 뒤에는 `up`이 필요합니다.
@@ -229,24 +240,24 @@ curl -s localhost:9000/api/v1/auth/signup -H 'Content-Type: application/json' \
   -d '{"email":"me@example.com","password":"pass1234word"}'                       # 201 (처음 한 번)
 TOKEN=$(curl -s localhost:9000/api/v1/auth/login -H 'Content-Type: application/json' \
   -d '{"email":"me@example.com","password":"pass1234word"}' | jq -r .result.accessToken)
-curl -s "localhost:9000/api/v1/places/recommend?bbox=$BBOX&limit=10" -H "Authorization: Bearer $TOKEN"   # popularity (이력 없는 신규 유저)
+curl -s "localhost:9000/api/v1/places/recommend?bbox=$BBOX&limit=10" -H "Authorization: Bearer $TOKEN"   # popularity (취향 없는 신규 유저)
 DEV=$(cd seoul_restaurant_recsys_auth && uv run python -m scripts.issue_dev_token --sub 1000000)          # 합성 유저 개발 토큰 (15분)
-curl -s "localhost:9000/api/v1/places/recommend?bbox=$BBOX&limit=10" -H "Authorization: Bearer $DEV"     # als
+curl -s "localhost:9000/api/v1/places/recommend?bbox=$BBOX&limit=10" -H "Authorization: Bearer $DEV"     # popularity (engine=als 면 als)
 curl -s "localhost:9000/api/v1/places/recommend?bbox=$BBOX&limit=10"                                     # popularity (비로그인)
 curl -s "localhost:9000/api/v1/places/recommend?bbox=$BBOX&limit=10" -H 'Authorization: Bearer abc'      # 401 GATEWAY_INVALID_TOKEN
 curl -s -X POST localhost:9000/internal/v1/rank                                                          # 404 GATEWAY_NOT_FOUND (내부 API 비노출)
 ```
 
-- 종단 확인 한 번에: `sh gateway/smoke.sh` (실패 시 종료 코드 1. 마지막에 recommend를 잠깐 pause해 place 폴백 로그의 `requestId`를 확인한다)
-- 개발 토큰: `issue_dev_token --sub <id> [--expired] [--wrong-key]`. 합성 유저는 로그인할 수 없어서 gateway 경유 `als`와 만료/위조 토큰은 이 스크립트로 확인합니다
+- 종단 확인 한 번에: `sh gateway/smoke.sh` (실패 시 종료 코드 1. 마지막에 recommend를 잠깐 pause해도 추천이 그대로인지 본다. 가입시킨 계정은 끝날 때 지운다)
+- 개발 토큰: `issue_dev_token --sub <id> [--expired] [--wrong-key]`. 합성 유저는 로그인할 수 없어서 gateway 경유 개발 토큰과 만료/위조 토큰은 이 스크립트로 확인합니다
 - `.keys/public.pem`이 없으면 gateway가 기동하지 않습니다(compose `bind source path does not exist` 오류. `generate_dev_keys` 먼저). 키를 다시 만들면 auth와 gateway를 재시작하세요
 
 ### 리뷰 등록 → 추천 변화 (6일차, Redis Streams)
-`--profile app`이면 recommend-worker도 함께 뜹니다. place가 리뷰를 커밋한 뒤 Redis 스트림 `place.review-created`에 이벤트를 넣고(`XADD`, 필드 `payload` = 계약 JSON), recommend-worker가 소비자 그룹 `recommend-worker`로 읽어 `rc.interaction`에 저장한 다음 그 유저의 벡터를 아이템 벡터는 고정한 채 다시 계산(fold-in)해 서빙 중인 모델의 Redis에 씁니다. 다음 추천부터 반영되고, 이력 없는 신규 유저는 첫 리뷰로 `popularity`에서 `als`로 바뀝니다.
+`--profile app`이면 recommend-worker도 함께 뜹니다. place가 리뷰를 커밋한 뒤 Redis 스트림 `place.review-created`에 이벤트를 넣고(`XADD`, 필드 `payload` = 계약 JSON), recommend-worker가 소비자 그룹 `recommend-worker`로 읽어 `rc.interaction`에 저장한 다음 그 유저의 벡터를 아이템 벡터는 고정한 채 다시 계산(fold-in)해 서빙 중인 모델의 Redis에 씁니다. 기본 engine=taste에서는 추천이 place의 리뷰를 바로 읽으므로, 신규 유저는 첫 5점 리뷰로 `popularity`에서 `preference`로 바뀝니다(engine=als면 worker 반영 뒤 `als`).
 
 ```bash
-# 위 1~4(적재·학습)를 마친 뒤. 가입 → 리뷰 3건 → als 전환·순서 변화 → 409·401 → interaction 3행 → worker 재시작 후에도 3행
-#   → worker 정지 중 리뷰는 스트림에 남았다가 재기동 후 반영(10) → 미확인 0(11)
+# 위 1·2(음식점 적재)를 마친 뒤. 가입 → 리뷰 3건 → preference 전환·순서 변화 → 409·401 → interaction 3행 → worker 재시작 후에도 3행
+#   → worker 정지 중 리뷰는 스트림에 남았다가 재기동 후 반영(10) → 미확인 0(11). 끝나면 만든 계정·리뷰를 지우고 통계를 다시 계산
 sh infra/e2e/review_changes_recommend.sh
 docker compose --env-file .env.dev logs -f recommend-worker    # 기동 로그(stream·group·consumer), 이벤트별 처리 로그
 

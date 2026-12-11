@@ -1,0 +1,26 @@
+meta {
+  name: 11. 음식 취향 조회
+  type: http
+  seq: 11
+}
+
+get {
+  url: {{placeUrl}}/api/v1/places/preferences
+  body: none
+  auth: none
+}
+
+headers {
+  X-User-Id: 8999999002
+}
+
+docs {
+  `{onboarded, likes, dislikes}`. 저장한 적 없으면 `onboarded=false`와 빈 목록. `X-User-Id`가 없으면 `401 PLACE_AUTH_REQUIRED`.
+}
+
+tests {
+  test("200", () => {
+    expect(res.status).to.equal(200);
+    expect(res.body.result.onboarded).to.be.a("boolean");
+  });
+}

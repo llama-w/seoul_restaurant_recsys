@@ -57,17 +57,20 @@ public final class ReviewModel {
             message = "평점과 내용을 확인해 주세요"
             return nil
         }
-        guard let token = session.accessToken else { return .loginRequired }
+        guard session.accessToken != nil else { return .loginRequired }
         isSubmitting = true
         defer { isSubmitting = false }
         do {
-            try await api.createReview(placeId: place.id, draft: draft, token: token)
+            // 만료면 세션이 한 번 갱신해 다시 보낸다 (401 은 처리 전에 거절된 것이라 중복 등록되지 않는다)
+            try await session.authorized { token in
+                guard let token else { throw APIError.loginRequired }
+                try await api.createReview(placeId: place.id, draft: draft, token: token)
+            }
             onReviewed()
             return .reviewed
         } catch APIError.loginRequired {
             return .loginRequired
         } catch APIError.authExpired {
-            session.expire()
             return .loginRequired
         } catch {
             message = Self.message(for: error)

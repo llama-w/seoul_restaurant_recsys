@@ -42,6 +42,9 @@ final class FakeLocation: LocationProvider {
 struct LocationModelTests {
     let gangnam = Coordinate(lat: 37.4979, lng: 127.0276)
     let tokyo = Coordinate(lat: 35.6812, lng: 139.7671)
+    let suwon = Coordinate(lat: 37.2660, lng: 127.0001)
+    let bupyeong = Coordinate(lat: 37.4895, lng: 126.7245)
+    let busan = Coordinate(lat: 35.1796, lng: 129.0756)
 
     @MainActor struct Rig {
         let api = FakeAPI()
@@ -56,13 +59,33 @@ struct LocationModelTests {
         }
     }
 
-    @Test func seoulRange() {
-        #expect(isInSeoul(Coordinate(lat: 37.5665, lng: 126.9780)))
-        #expect(isInSeoul(Coordinate(lat: 37.42, lng: 126.76)))
-        #expect(isInSeoul(Coordinate(lat: 37.70, lng: 127.19)))
-        #expect(!isInSeoul(Coordinate(lat: 37.71, lng: 127.0)))
-        #expect(!isInSeoul(Coordinate(lat: 37.5, lng: 127.2)))
-        #expect(!isInSeoul(tokyo))
+    @Test func capitalAreaRange() {
+        #expect(isInCapitalArea(Coordinate(lat: 37.5665, lng: 126.9780)))
+        #expect(isInCapitalArea(suwon))
+        #expect(isInCapitalArea(bupyeong))
+        #expect(isInCapitalArea(Coordinate(lat: 36.89, lng: 125.9)))
+        #expect(isInCapitalArea(Coordinate(lat: 38.23, lng: 127.81)))
+        #expect(!isInCapitalArea(Coordinate(lat: 37.97, lng: 124.71))) // 백령도
+        #expect(!isInCapitalArea(Coordinate(lat: 38.24, lng: 127.0)))
+        #expect(!isInCapitalArea(Coordinate(lat: 37.5, lng: 127.82)))
+        #expect(!isInCapitalArea(busan))
+        #expect(!isInCapitalArea(tokyo))
+    }
+
+    @Test(arguments: [(37.2660, 127.0001), (37.4895, 126.7245)])
+    func allowedInSuwonOrBupyeongStartsAtMyLocation(lat: Double, lng: Double) async {
+        let here = Coordinate(lat: lat, lng: lng)
+        let rig = Rig(FakeLocation(location: here))
+        await rig.model.start()
+        #expect(rig.map.cameraRequest?.center == here)
+        #expect(rig.model.notice == nil)
+    }
+
+    @Test func busanStaysAtCityHallWithNotice() async {
+        let rig = Rig(FakeLocation(location: busan))
+        await rig.model.start()
+        #expect(rig.map.cameraRequest == nil)
+        #expect(rig.model.notice == "지금은 서울·경기·인천만 볼 수 있어요")
     }
 
     @Test func allowedInSeoulStartsAtMyLocationZoom15WithDot() async {
@@ -114,7 +137,7 @@ struct LocationModelTests {
         await rig.model.start()
         #expect(rig.map.cameraRequest == nil)
         #expect(rig.map.myLocation == nil)
-        #expect(rig.model.notice == "지금은 서울만 볼 수 있어요")
+        #expect(rig.model.notice == "지금은 서울·경기·인천만 볼 수 있어요")
         rig.model.dismissNotice()
         await rig.model.start() // 두 번째 start 는 아무것도 하지 않는다
         #expect(rig.model.notice == nil)
@@ -171,7 +194,7 @@ struct LocationModelTests {
         let rig = Rig(FakeLocation(authorization: .allowed, location: tokyo))
         await rig.model.locateMe()
         #expect(rig.map.cameraRequest == nil)
-        #expect(rig.model.notice == "지금은 서울만 볼 수 있어요")
+        #expect(rig.model.notice == "지금은 서울·경기·인천만 볼 수 있어요")
     }
 }
 

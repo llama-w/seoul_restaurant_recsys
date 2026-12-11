@@ -139,22 +139,62 @@ struct MapModelTests {
 
     @Test func titleAndChipFollowStrategy() async {
         let rig = Rig()
-        #expect(rig.model.sheetTitle == "서울 맛집")
+        #expect(rig.model.sheetTitle == "맛집")
         #expect(rig.model.activeChip == nil)
         rig.api.recommendHandler = { _, _ in RecommendResult(strategy: .als, items: []) }
         rig.model.reload(bounds: b1)
         await waitUntil { rig.model.strategy == .als }
-        #expect(rig.model.sheetTitle == "내 취향 서울 맛집 20")
+        #expect(rig.model.sheetTitle == "내 취향 맛집 20")
         #expect(rig.model.activeChip == .personalized)
         rig.api.recommendHandler = { _, _ in RecommendResult(strategy: .popularity, items: []) }
         rig.model.reload(bounds: b1)
         await waitUntil { rig.model.strategy == .popularity }
-        #expect(rig.model.sheetTitle == "인기 서울 맛집 20")
+        #expect(rig.model.sheetTitle == "인기 맛집 20")
         #expect(rig.model.activeChip == .popular)
         rig.api.recommendHandler = { _, _ in RecommendResult(strategy: .unknown("hybrid"), items: []) }
         rig.model.reload(bounds: b1)
         await waitUntil { rig.model.strategy == .unknown("hybrid") }
         #expect(rig.model.activeChip == nil)
+    }
+
+    @Test func preferenceStrategyIsShownAsMyTaste() async {
+        let rig = Rig()
+        rig.api.recommendHandler = { _, _ in RecommendResult(strategy: .preference, items: []) }
+        rig.model.reload(bounds: b1)
+        await waitUntil { rig.model.strategy == .preference }
+        #expect(rig.model.sheetTitle == "내 취향 맛집 20")
+        #expect(rig.model.activeChip == .personalized)
+    }
+
+    @Test func expiredTokenIsRefreshedAndTheMapStaysLoggedIn() async {
+        let rig = Rig(token: "tok")
+        rig.api.refreshHandler = { _ in TokenPair(accessToken: "tok2", refreshToken: "r2") }
+        rig.api.recommendHandler = { _, token in
+            if token == "tok" { throw APIError.authExpired }
+            return RecommendResult(strategy: .als, items: [])
+        }
+        rig.model.reload(bounds: b1)
+        await waitUntil { rig.model.strategy == .als }
+        #expect(rig.api.recommendCalls.map(\.1) == ["tok", "tok2"])
+        #expect(rig.session.isLoggedIn && !rig.session.reloginRequired)
+        // 갱신은 세션이 바뀐 것이 아니다: 다시 부르지 않는다
+        rig.model.reloadIfSessionChanged()
+        try? await Task.sleep(for: .milliseconds(30))
+        #expect(rig.api.recommendCalls.count == 2)
+    }
+
+    @Test func refreshNetworkErrorShowsBannerAndKeepsTokens() async {
+        let rig = Rig(token: "tok")
+        rig.api.refreshHandler = { _ in throw APIError.network("offline") }
+        rig.api.recommendHandler = { _, token in
+            if token == "tok" { throw APIError.authExpired }
+            return RecommendResult(strategy: .als, items: [])
+        }
+        rig.model.reload(bounds: b1)
+        await waitUntil { rig.model.loadFailed }
+        #expect(rig.store.accessToken() == "tok")
+        #expect(rig.session.isLoggedIn && !rig.session.reloginRequired)
+        #expect(rig.api.recommendCalls.count == 1)
     }
 
     @Test func selectionIsKeptForKnownIdsOnly() {

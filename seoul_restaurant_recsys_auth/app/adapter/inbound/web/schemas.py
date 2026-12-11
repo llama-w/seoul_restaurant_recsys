@@ -1,4 +1,6 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, StrictStr
+
+from app.application.port_in.auth import Me
 
 
 class ApiResponse[T](BaseModel):
@@ -42,3 +44,16 @@ class TokenResponse(BaseModel):
     refreshToken: str
     tokenType: str = "Bearer"
     expiresIn: int
+
+
+class UpdateMeRequest(BaseModel):
+    nickname: StrictStr
+
+
+class MeResponse(BaseModel):
+    id: int
+    nickname: str
+
+    @classmethod
+    def from_me(cls, me: Me) -> "MeResponse":
+        return cls(id=me.id, nickname=me.nickname)

@@ -38,15 +38,18 @@ async def count(engine, table: str) -> int:
 async def test_first_identity_creates_user_without_email_or_password(session):
     identities = SqlUserIdentityRepository(session)
 
-    user_id = await identities.find_or_create_user("kakao", "777")
+    user_id = await identities.find_or_create_user("kakao", "777", "카카오 777")
 
     row = (
         await session.execute(
-            text("SELECT email, password_hash, is_synthetic FROM users WHERE id = :id"),
+            text(
+                "SELECT email, password_hash, is_synthetic, is_test "
+                "FROM users WHERE id = :id"
+            ),
             {"id": user_id},
         )
     ).one()
-    assert tuple(row) == (None, None, False)
+    assert tuple(row) == (None, None, False, False)
     identity = (
         await session.execute(
             text("SELECT user_id, provider, provider_user_id FROM user_identity")
@@ -58,9 +61,9 @@ async def test_first_identity_creates_user_without_email_or_password(session):
 async def test_same_identity_returns_same_user_without_new_rows(session):
     identities = SqlUserIdentityRepository(session)
 
-    first = await identities.find_or_create_user("kakao", "777")
-    second = await identities.find_or_create_user("kakao", "777")
-    other = await identities.find_or_create_user("kakao", "778")
+    first = await identities.find_or_create_user("kakao", "777", "카카오 777")
+    second = await identities.find_or_create_user("kakao", "777", "카카오 777")
+    other = await identities.find_or_create_user("kakao", "778", "카카오 778")
 
     assert first == second != other
     users = (await session.execute(text("SELECT count(*) FROM users"))).scalar_one()
@@ -71,7 +74,9 @@ async def test_concurrent_first_logins_create_one_user(engine):
     async def login() -> int:
         async with AsyncSession(engine) as session:
             user_id = await SqlUserIdentityRepository(session).find_or_create_user(
-                "kakao", "999"
+                "kakao",
+                "999",
+                "같은 닉네임",  # 닉네임까지 겹쳐도 유저는 1명
             )
             await asyncio.sleep(0.2)  # 커밋 전에 다른 쪽이 끼어들게 한다
             await session.commit()
@@ -87,16 +92,18 @@ async def test_concurrent_first_logins_create_one_user(engine):
 async def test_users_without_email_do_not_collide_and_email_users_still_work(session):
     identities = SqlUserIdentityRepository(session)
     users = SqlUserRepository(session)
-    await identities.find_or_create_user("kakao", "1")
-    await identities.find_or_create_user("kakao", "2")
+    await identities.find_or_create_user("kakao", "1", "카카오 1")
+    await identities.find_or_create_user("kakao", "2", "카카오 2")
 
-    created = await users.add("user@example.com", "hash")
+    created = await users.add("user@example.com", "hash", "이메일 유저")
 
     assert await users.find_by_email("user@example.com") == created
 
 
 async def test_deleting_user_cascades_to_identity_and_attempt(session):
-    user_id = await SqlUserIdentityRepository(session).find_or_create_user("kakao", "1")
+    user_id = await SqlUserIdentityRepository(session).find_or_create_user(
+        "kakao", "1", "카카오 1"
+    )
     attempts = SqlOAuthAttemptRepository(session)
     await attempts.add("s" * 64, CHALLENGE, NOW + timedelta(minutes=10))
     await attempts.issue_login_code("s" * 64, "l" * 64, user_id, NOW)
@@ -113,7 +120,9 @@ async def test_deleting_user_cascades_to_identity_and_attempt(session):
 
 async def test_attempt_add_find_issue_and_delete(session):
     attempts = SqlOAuthAttemptRepository(session)
-    user_id = await SqlUserIdentityRepository(session).find_or_create_user("kakao", "1")
+    user_id = await SqlUserIdentityRepository(session).find_or_create_user(
+        "kakao", "1", "카카오 1"
+    )
     await attempts.add("s" * 64, CHALLENGE, NOW + timedelta(minutes=10))
 
     found = await attempts.find_by_state_hash("s" * 64)
@@ -152,7 +161,7 @@ async def test_concurrent_state_lookups_are_serialized(engine):
     async with AsyncSession(engine) as setup:
         await SqlOAuthAttemptRepository(setup).add("s" * 64, CHALLENGE, NOW)
         user_id = await SqlUserIdentityRepository(setup).find_or_create_user(
-            "kakao", "1"
+            "kakao", "1", "카카오 1"
         )
         await setup.commit()
 
@@ -250,7 +259,9 @@ async def test_migration_keeps_existing_users_and_tokens(fresh_database_url):
 
     # 되돌리기: 이메일 없는 유저는 지우고 NOT NULL 로 돌아간다
     async with engine.begin() as conn:
-        await conn.execute(text("INSERT INTO users (email) VALUES (NULL)"))
+        await conn.execute(
+            text("INSERT INTO users (email, nickname) VALUES (NULL, '카카오 1')")
+        )
     await engine.dispose()
     await asyncio.to_thread(command.downgrade, config, "0001")
     await asyncio.to_thread(command.upgrade, config, "head")

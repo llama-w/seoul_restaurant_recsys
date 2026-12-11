@@ -4,23 +4,29 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import RedirectResponse
 
 from app.adapter.inbound.web.dependencies import (
+    get_current_user_id,
     get_kakao_callback_use_case,
     get_kakao_start_use_case,
     get_kakao_token_use_case,
     get_login_use_case,
+    get_me_use_case,
     get_refresh_use_case,
     get_signup_use_case,
+    get_update_nickname_use_case,
 )
 from app.adapter.inbound.web.schemas import (
     ApiResponse,
     KakaoTokenRequest,
     LoginRequest,
+    MeResponse,
     RefreshRequest,
     SignupRequest,
     SignupResponse,
     TokenResponse,
+    UpdateMeRequest,
 )
 from app.application.port_in.auth import (
+    GetMeUseCase,
     KakaoCallbackUseCase,
     KakaoStartUseCase,
     KakaoTokenUseCase,
@@ -28,6 +34,7 @@ from app.application.port_in.auth import (
     RefreshUseCase,
     SignupUseCase,
     TokenPair,
+    UpdateNicknameUseCase,
 )
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
@@ -38,6 +45,11 @@ RefreshDep = Annotated[RefreshUseCase, Depends(get_refresh_use_case)]
 KakaoStartDep = Annotated[KakaoStartUseCase, Depends(get_kakao_start_use_case)]
 KakaoCallbackDep = Annotated[KakaoCallbackUseCase, Depends(get_kakao_callback_use_case)]
 KakaoTokenDep = Annotated[KakaoTokenUseCase, Depends(get_kakao_token_use_case)]
+GetMeDep = Annotated[GetMeUseCase, Depends(get_me_use_case)]
+UpdateNicknameDep = Annotated[
+    UpdateNicknameUseCase, Depends(get_update_nickname_use_case)
+]
+UserIdDep = Annotated[int, Depends(get_current_user_id)]
 
 
 OK = 200
@@ -98,3 +110,18 @@ async def kakao_token(
     body: KakaoTokenRequest, use_case: KakaoTokenDep
 ) -> ApiResponse[TokenResponse]:
     return to_response(await use_case.execute(body.code, body.verifier))
+
+
+@router.get("/me")
+async def get_me(user_id: UserIdDep, use_case: GetMeDep) -> ApiResponse[MeResponse]:
+    return ApiResponse(
+        code=OK, result=MeResponse.from_me(await use_case.execute(user_id))
+    )
+
+
+@router.patch("/me")
+async def update_me(
+    body: UpdateMeRequest, user_id: UserIdDep, use_case: UpdateNicknameDep
+) -> ApiResponse[MeResponse]:
+    me = await use_case.execute(user_id, body.nickname)
+    return ApiResponse(code=OK, result=MeResponse.from_me(me))

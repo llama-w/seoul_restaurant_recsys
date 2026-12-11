@@ -1,10 +1,12 @@
 package com.example.seoul_restaurant_recsys_place.config
 
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.CreateReviewUseCase
+import com.example.seoul_restaurant_recsys_place.application.port.`in`.FoodPreferenceUseCase
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.GetTileUseCase
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.RecommendPlacesUseCase
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.SearchLocationsUseCase
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.SearchPlacesUseCase
+import com.example.seoul_restaurant_recsys_place.application.port.out.FoodPreferencePort
 import com.example.seoul_restaurant_recsys_place.application.port.out.LocationSearchPort
 import com.example.seoul_restaurant_recsys_place.application.port.out.PlaceQueryPort
 import com.example.seoul_restaurant_recsys_place.application.port.out.RankingPort
@@ -12,6 +14,7 @@ import com.example.seoul_restaurant_recsys_place.application.port.out.ReviewEven
 import com.example.seoul_restaurant_recsys_place.application.port.out.ReviewWritePort
 import com.example.seoul_restaurant_recsys_place.application.port.out.TileCachePort
 import com.example.seoul_restaurant_recsys_place.application.service.CreateReviewService
+import com.example.seoul_restaurant_recsys_place.application.service.FoodPreferenceService
 import com.example.seoul_restaurant_recsys_place.application.service.GetTileService
 import com.example.seoul_restaurant_recsys_place.application.service.RecommendPlacesService
 import com.example.seoul_restaurant_recsys_place.application.service.SearchLocationsService
@@ -38,7 +41,13 @@ class UseCaseConfig {
         placeQueryPort: PlaceQueryPort,
         rankingPort: RankingPort,
         properties: RecommendClientProperties,
-    ): RecommendPlacesUseCase = RecommendPlacesService(placeQueryPort, rankingPort, properties.candidateLimit)
+        foodPreferencePort: FoodPreferencePort,
+    ): RecommendPlacesUseCase =
+        RecommendPlacesService(placeQueryPort, rankingPort, properties.candidateLimit, foodPreferencePort, properties.engine)
+
+    @Bean
+    fun foodPreferenceUseCase(foodPreferencePort: FoodPreferencePort): FoodPreferenceUseCase =
+        FoodPreferenceService(foodPreferencePort)
 
     @Bean
     fun createReviewUseCase(

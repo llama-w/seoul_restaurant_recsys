@@ -1,9 +1,10 @@
 #!/bin/sh
 # gateway 종단 확인 (spec/features/gateway-kong.md "gateway 종단"). 실패가 하나라도 있으면 종료 코드 1.
-# 전제: docker compose --env-file .env.dev --profile app up -d --build --wait, 학습 완료
+# 전제: docker compose --env-file .env.dev --profile app up -d --build --wait (추천은 기본 engine=taste)
 # 필요: curl, jq, uv, docker. 실행: sh gateway/smoke.sh
-# 주의: place는 recommend 폴백 때만 requestId를 로그에 남기므로, 마지막 검사에서 recommend를 잠깐
-#       pause 했다가 unpause 한다 (중단돼도 trap이 unpause).
+# 주의: engine=taste 는 recommend 를 부르지 않는다. 마지막 검사에서 recommend 를 잠깐 pause 해도 추천이
+#       그대로인지 본다 (중단돼도 trap이 unpause).
+#       끝나면(중단돼도) 이 실행이 가입시킨 계정 2개와 그 취향을 지운다 (id 와 이메일이 모두 맞을 때만).
 #       지도 페이지 검사는 web 컨테이너를 시험 키로 두 번 다시 만들고, 끝나면 .env.dev 값으로 되돌린다 (trap 포함).
 set -u
 
@@ -19,7 +20,19 @@ compose() { docker compose --project-directory "$ROOT" --env-file "$ROOT/.env.de
 # web 을 .env.dev 값으로 다시 만든다 (시험 키 환경변수를 지우고)
 restore_web() { env -u NAVER_MAP_CLIENT_ID -u NAVER_MAP_CLIENT_SECRET docker compose --project-directory "$ROOT" \
   --env-file "$ROOT/.env.dev" --profile app up -d --force-recreate --wait web >/dev/null 2>&1; }
-trap 'rm -rf "$WORK"; [ -f "$WORK.paused" ] && compose unpause recommend >/dev/null 2>&1; rm -f "$WORK.paused";
+db_sql() { compose exec -T postgres psql -U postgres -d "$1" -v ON_ERROR_STOP=1 -Atc "$2"; }
+CREATED=
+# 이 실행이 가입시킨 계정만: "<id>:<email>" 목록
+cleanup_accounts() {
+  for pair in $CREATED; do
+    id=${pair%%:*}
+    email=${pair#*:}
+    case "$id" in '' | *[!0-9]*) continue ;; esac
+    db_sql place "DELETE FROM user_food_preference WHERE user_id = $id" >/dev/null
+    db_sql auth "DELETE FROM users WHERE id = $id AND email = '$email'" >/dev/null
+  done
+}
+trap 'cleanup_accounts; rm -rf "$WORK"; [ -f "$WORK.paused" ] && compose unpause recommend >/dev/null 2>&1; rm -f "$WORK.paused";
   [ -f "$WORK.web" ] && restore_web; rm -f "$WORK.web"' EXIT
 
 pass=0
@@ -99,6 +112,7 @@ same_shape() { [ "$(cat "$WORK/$1.status")" = "$(cat "$WORK/$2.status")" ] \
 same_body() { [ "$(cat "$WORK/$1.status")" = "$(cat "$WORK/$2.status")" ] \
   && [ "$(jq -cS . "$WORK/$1.body")" = "$(jq -cS . "$WORK/$2.body")" ]; }
 check "signup via gateway: 201" status_is gw_signup 201
+CREATED="$(jq -r '.result.id // empty' "$WORK/gw_signup.body"):$EMAIL $(jq -r '.result.id // empty' "$WORK/direct_signup.body"):direct-$EMAIL"
 check "signup via gateway: same body shape as direct" same_shape gw_signup direct_signup
 req gw_dup -X POST "$GW/api/v1/auth/signup" -H 'Content-Type: application/json' -d "$(body "$EMAIL")"
 req direct_dup -X POST "$AUTH/api/v1/auth/signup" -H 'Content-Type: application/json' -d "$(body "$EMAIL")"
@@ -126,7 +140,7 @@ check "login token -> 200 popularity" sh -c "[ \"\$(cat '$WORK/login_rec.status'
 
 DEV=$(dev_token --sub "$ALS_USER")
 req dev_rec "$RECOMMEND" -H "Authorization: Bearer $DEV"
-check "dev token (user $ALS_USER) -> 200 als" sh -c "[ \"\$(cat '$WORK/dev_rec.status')\" = 200 ] && [ \"\$(jq -r .result.strategy '$WORK/dev_rec.body')\" = als ]"
+check "dev token (user $ALS_USER, no taste) -> 200 popularity" sh -c "[ \"\$(cat '$WORK/dev_rec.status')\" = 200 ] && [ \"\$(jq -r .result.strategy '$WORK/dev_rec.body')\" = popularity ]"
 
 req anon_rec "$RECOMMEND"
 check "no token -> 200 popularity" sh -c "[ \"\$(cat '$WORK/anon_rec.status')\" = 200 ] && [ \"\$(jq -r .result.strategy '$WORK/anon_rec.body')\" = popularity ]"
@@ -136,6 +150,66 @@ check "no token + spoofed X-User-Id -> popularity" jq_is spoof_rec .result.strat
 
 req spoof_login_rec "$RECOMMEND" -H "Authorization: Bearer $TOKEN" -H "X-User-Id: $ALS_USER"
 check "login token + spoofed X-User-Id -> token user (popularity)" jq_is spoof_login_rec .result.strategy popularity
+
+# --- 내 정보 /api/v1/auth/me (spec/features/user-onboarding.md): 선택 JWT 검증, X-User-Id 위조 불가 ---
+MY_ID=$(jq -r .result.id "$WORK/gw_signup.body")
+ME="$GW/api/v1/auth/me"
+status_code_is() { [ "$(cat "$WORK/$1.status")" = "$2" ] && [ "$(jq -r .result.errorCode "$WORK/$1.body" 2>/dev/null)" = "$3" ]; }
+req me_token "$ME" -H "Authorization: Bearer $TOKEN" -H "X-User-Id: $ALS_USER"
+check "me: login token + spoofed X-User-Id -> 200 own id" sh -c "[ \"\$(cat '$WORK/me_token.status')\" = 200 ] && [ \"\$(jq -r .result.id '$WORK/me_token.body')\" = '$MY_ID' ]"
+check "me: response has a nickname" sh -c "jq -e '.result.nickname | type == \"string\" and length >= 2' '$WORK/me_token.body' >/dev/null"
+req me_anon "$ME"
+check "me: no token -> 401 AUTH_AUTH_REQUIRED" status_code_is me_anon 401 AUTH_AUTH_REQUIRED
+req me_spoof "$ME" -H "X-User-Id: $MY_ID"
+check "me: no token + spoofed X-User-Id -> 401 AUTH_AUTH_REQUIRED" status_code_is me_spoof 401 AUTH_AUTH_REQUIRED
+req me_patch_spoof -X PATCH "$ME" -H "X-User-Id: $MY_ID" -H 'Content-Type: application/json' -d '{"nickname":"위조 닉네임"}'
+check "me: PATCH with spoofed X-User-Id only -> 401 AUTH_AUTH_REQUIRED" status_code_is me_patch_spoof 401 AUTH_AUTH_REQUIRED
+req me_bad "$ME" -H "Authorization: Bearer abc" -H "X-User-Id: $MY_ID"
+check "me: invalid token -> 401 GATEWAY_INVALID_TOKEN" status_code_is me_bad 401 GATEWAY_INVALID_TOKEN
+req me_expired "$ME" -H "Authorization: Bearer $(dev_token --sub "$MY_ID" --expired)"
+check "me: expired token -> 401 GATEWAY_INVALID_TOKEN" status_code_is me_expired 401 GATEWAY_INVALID_TOKEN
+SMOKE_NICK="smoke $(($$ % 100000))"
+req me_patch -X PATCH "$ME" -H "Authorization: Bearer $TOKEN" -H "X-User-Id: $ALS_USER" -H 'Content-Type: application/json' -d "{\"nickname\":\"$SMOKE_NICK\"}"
+check "me: PATCH with login token changes own nickname" sh -c "[ \"\$(cat '$WORK/me_patch.status')\" = 200 ] && [ \"\$(jq -r .result.id '$WORK/me_patch.body')\" = '$MY_ID' ]"
+# auth-me 라우트를 비껴가는 경로 변형도 위조한 X-User-Id 로는 남의 정보가 나오지 않는다 (기존 auth 라우트로 가도 헤더가 지워진다)
+me_variants_never_trust_header() {
+  for p in "/api/v1/auth/me/" "/api/v1/auth//me" "/api/v1/auth/./me" "/api/v1/auth/x/../me" \
+    "/api/v1/auth/%6De" "/api/v1/auth/me%2F" "/api/v1/auth/me?x=1" "/API/v1/auth/me" "/api/v1/auth/ME"; do
+    code=$(curl -s --path-as-is -o "$WORK/me_variant.body" -w '%{http_code}' "$GW$p" -H "X-User-Id: $MY_ID")
+    if [ "$code" = 200 ] || grep -q '"nickname"' "$WORK/me_variant.body"; then
+      echo "  leaked via $p ($code)"
+      return 1
+    fi
+  done
+}
+check "me: path variants + spoofed X-User-Id never reach a trusted /me" me_variants_never_trust_header
+
+# --- 음식 목록·취향 (spec/features/user-onboarding.md): 위조 X-User-Id 로 남의 취향을 보거나 바꿀 수 없다 ---
+PREFS="$GW/api/v1/places/preferences"
+req food_types "$GW/api/v1/places/food-types"
+check "food-types without token -> 200 with 12 featured" sh -c "[ \"\$(cat '$WORK/food_types.status')\" = 200 ] && [ \"\$(jq '.result.featured | length' '$WORK/food_types.body')\" = 12 ]"
+req pref_spoof "$PREFS" -H "X-User-Id: $ALS_USER"
+check "preferences: no token + spoofed X-User-Id -> 401 PLACE_AUTH_REQUIRED" status_code_is pref_spoof 401 PLACE_AUTH_REQUIRED
+req pref_put_spoof -X PUT "$PREFS" -H "X-User-Id: $ALS_USER" -H 'Content-Type: application/json' -d '{"likes":["SUSHI"],"dislikes":[]}'
+check "preferences: PUT with spoofed X-User-Id only -> 401 PLACE_AUTH_REQUIRED" status_code_is pref_put_spoof 401 PLACE_AUTH_REQUIRED
+req pref_put -X PUT "$PREFS" -H "Authorization: Bearer $TOKEN" -H "X-User-Id: $ALS_USER" -H 'Content-Type: application/json' -d '{"likes":["PORK"],"dislikes":["CAFE"]}'
+check "preferences: PUT with login token -> 200 onboarded" jq_is pref_put .result.onboarded true
+req pref_get "$PREFS" -H "Authorization: Bearer $TOKEN"
+check "preferences: GET with login token -> own saved likes" jq_is pref_get '.result.likes | join(",")' PORK
+req pref_victim "$PLACE/api/v1/places/preferences" -H "X-User-Id: $ALS_USER"
+check "preferences: spoofed user ($ALS_USER) was not changed" jq_is pref_victim '.result.likes | index("PORK") == null' true
+req pref_bad -X PUT "$PREFS" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"likes":["SUSHI","PIZZA","BURGER","PORK"],"dislikes":[]}'
+check "preferences: 4 likes -> 400 PLACE_INVALID_PREFERENCE" status_code_is pref_bad 400 PLACE_INVALID_PREFERENCE
+req pref_rec "$RECOMMEND" -H "Authorization: Bearer $TOKEN"
+check "recommend for a new user who likes PORK -> strategy preference" jq_is pref_rec .result.strategy preference
+# 취향이 있는 유저(PORK)를 위조해도 그 유저의 추천이 나오지 않는다
+req pref_dev_rec "$RECOMMEND" -H "Authorization: Bearer $(dev_token --sub "$MY_ID")"
+check "dev token for the PORK user -> preference" jq_is pref_dev_rec .result.strategy preference
+req pref_spoof_rec "$RECOMMEND" -H "X-User-Id: $MY_ID"
+check "no token + spoofed X-User-Id (PORK user) -> popularity" jq_is pref_spoof_rec .result.strategy popularity
+DIRECT_TOKEN=$(jq -r .result.accessToken "$WORK/direct_login.body")
+req pref_other_rec "$RECOMMEND" -H "Authorization: Bearer $DIRECT_TOKEN" -H "X-User-Id: $MY_ID"
+check "other login token + spoofed X-User-Id (PORK user) -> token user (popularity)" jq_is pref_other_rec .result.strategy popularity
 
 # 토큰은 Authorization 헤더로만 받는다 (Kong 기본값 ?jwt= 비활성)
 req query_token_rec "$RECOMMEND&jwt=$DEV"
@@ -194,9 +268,10 @@ check "gateway log: JSON request completed with method/path/status/durationMs/us
   "$WORK/gwlog.json"
 check "gateway log requestId == response X-Request-Id" header_is logreq X-Request-Id "$LOG_RID"
 check "gateway logs contain no authorization header or token" gw_log_has_no_secrets
-for svc in gateway place recommend; do
+for svc in gateway place; do
   check "requestId $LOG_RID appears in $svc logs" svc_log_has "$svc" "$LOG_RID"
 done
+check "engine=taste: requestId $LOG_RID does not reach recommend" sh -c "! docker compose --project-directory '$ROOT' --env-file '$ROOT/.env.dev' logs --no-log-prefix recommend 2>/dev/null | grep -qF '\"requestId\":\"$LOG_RID\"'"
 
 # gateway 로그 userId 는 post-function 이 주입한 값만: 조기 종료(404)에서 클라이언트 X-User-Id(두 번 보내도)는 기록 안 됨
 SPOOF_RID="gw-smoke-spoof-$(date +%s)-$$"
@@ -208,19 +283,20 @@ check "gateway log: client X-User-Id on 404 is not logged as userId" \
 check "gateway log values are scalars (no arrays/objects)" \
   jq -e -s 'length == 2 and all(.[]; [.[] | type] | all(. != "array" and . != "object"))' "$WORK/gwspoof.json" "$WORK/gwlog.json"
 
-# place 로그의 requestId: recommend를 pause하면 place가 read timeout으로 폴백하며 requestId를 WARN으로 남긴다
+# engine=taste 는 recommend 를 부르지 않는다: recommend 를 pause 해도 같은 추천이 바로 나오고 폴백 로그가 없다
 FB_RID="gw-smoke-fb-$(date +%s)-$$"
 touch "$WORK.paused"
 compose pause recommend >/dev/null 2>&1
-req fallback "$RECOMMEND" -H "Authorization: Bearer $DEV" -H "X-Request-Id: $FB_RID"
+req paused_rec "$RECOMMEND" -H "Authorization: Bearer $TOKEN" -H "X-Request-Id: $FB_RID"
 compose unpause recommend >/dev/null 2>&1
 rm -f "$WORK.paused"
-check "recommend paused -> 200 popularity fallback" jq_is fallback .result.strategy popularity
+check "recommend paused -> PORK user still preference" jq_is paused_rec .result.strategy preference
+check "recommend paused -> same items as before" sh -c "[ \"\$(jq -c '[.result.items[].id]' '$WORK/paused_rec.body')\" = \"\$(jq -c '[.result.items[].id]' '$WORK/pref_rec.body')\" ]"
 sleep 1
-place_fallback_logged() {
-  compose logs --no-log-prefix --since 2m place 2>/dev/null | grep -F "\"requestId\":\"$FB_RID\"" | grep -qF '"message":"recommend rank failed"'
+no_place_fallback_log() {
+  ! compose logs --no-log-prefix --since 2m place 2>/dev/null | grep -F "\"requestId\":\"$FB_RID\"" | grep -qF '"message":"recommend rank failed"'
 }
-check "place log has 'recommend rank failed' with X-Request-Id from gateway" place_fallback_logged
+check "place log has no 'recommend rank failed' for $FB_RID" no_place_fallback_log
 
 # --- 지도 페이지 (spec/features/web-map-page.md "서빙") ---
 req map_index "$GW/map/"

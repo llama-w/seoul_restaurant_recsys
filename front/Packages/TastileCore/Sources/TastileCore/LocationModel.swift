@@ -13,18 +13,18 @@ public protocol LocationProvider: AnyObject {
     func currentLocation() async -> Coordinate?
 }
 
-/// 데이터가 있는 서울 범위: 위도 37.42~37.70, 경도 126.76~127.19 (경계 포함).
-public func isInSeoul(_ c: Coordinate) -> Bool {
-    (37.42...37.70).contains(c.lat) && (126.76...127.19).contains(c.lng)
+/// 데이터가 있는 수도권(서울·경기·인천) 범위: 위도 36.89~38.23, 경도 125.9~127.81 (경계 포함). 백령·연평 등 먼 섬은 밖이다.
+public func isInCapitalArea(_ c: Coordinate) -> Bool {
+    (36.89...38.23).contains(c.lat) && (125.9...127.81).contains(c.lng)
 }
 
 /// 시작 위치와 내 위치 버튼. 지도는 서울시청에서 시작하고, 조건이 맞을 때만 내 위치로 옮긴다.
 @MainActor @Observable
 public final class LocationModel {
     public static let zoom: Double = 15
-    public static let outsideSeoulNotice = "지금은 서울만 볼 수 있어요"
+    public static let outsideAreaNotice = "지금은 서울·경기·인천만 볼 수 있어요"
 
-    /// 서울 밖일 때 한 번 보여 줄 문구
+    /// 수도권 밖일 때 한 번 보여 줄 문구
     public private(set) var notice: String?
     /// 권한이 거부된 채로 버튼을 눌렀을 때 설정으로 가는 안내
     public private(set) var showsSettingsPrompt = false
@@ -42,8 +42,8 @@ public final class LocationModel {
         self.timeout = timeout
     }
 
-    /// 앱을 켤 때 한 번: 권한을 묻고, 허용이면 [timeout] 안에 받은 서울 안 위치로 옮긴다.
-    /// 거부·시간 초과·서울 밖이면 그대로(시청), 서울 밖이면 안내. 기다리는 동안 사용자가 움직였으면 끼어들지 않는다.
+    /// 앱을 켤 때 한 번: 권한을 묻고, 허용이면 [timeout] 안에 받은 수도권 안 위치로 옮긴다.
+    /// 거부·시간 초과·수도권 밖이면 그대로(시청), 수도권 밖이면 안내. 기다리는 동안 사용자가 움직였으면 끼어들지 않는다.
     public func start() async {
         guard !started else { return }
         started = true
@@ -67,8 +67,8 @@ public final class LocationModel {
     public func dismissSettingsPrompt() { showsSettingsPrompt = false }
 
     private func apply(_ here: Coordinate) {
-        guard isInSeoul(here) else {
-            notice = Self.outsideSeoulNotice
+        guard isInCapitalArea(here) else {
+            notice = Self.outsideAreaNotice
             return
         }
         map.showMyLocation(here)

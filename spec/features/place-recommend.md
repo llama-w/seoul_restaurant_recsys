@@ -5,6 +5,8 @@
 - 상태: 승인 (2026-11-12)
 - 선행: [place-bbox-search.md](place-bbox-search.md) (bbox 후보 조회, 인기순 정의), 계약 [contracts/openapi/recommend-internal.yml](../../contracts/openapi/recommend-internal.yml)
 
+> **2026-12-11**: 기본 추천은 [place-taste-recommend.md](place-taste-recommend.md)(취향 + 거리 + 평판, place 안에서 끝남)로 바뀌었다. 이 문서의 recommend 호출·폴백·`applyRanking`은 설정 `place.recommend.engine=als`(환경변수 `PLACE_RECOMMEND_ENGINE`)일 때만 쓴다. `engine=taste`(기본)는 recommend를 부르지 않는다. 두 방식 모두 후보 5000곳은 리뷰 수가 같으면 **화면 가운데에서 가까운 순**으로 고른다(전에는 `id` 순). `/places`(bbox 조회·타일)의 순서는 그대로 `id` 순이다.
+
 ## 목적
 지도 화면(bbox) 안의 음식점을 유저 취향 순으로 돌려준다. place가 PostGIS로 후보를 고르고 recommend에 정렬을 맡기며, 신규 유저·비로그인·recommend 장애일 때는 place의 인기순으로 응답한다. 4일차 완료 기준 "화면 기준 개인화 추천 동작".
 
@@ -65,7 +67,8 @@
 }
 ```
 - `items` 원소는 bbox 조회와 같은 모양(`PlaceResponse` 재사용). 점수는 내리지 않는다
-- `strategy`: `als`(개인화) | `popularity`(비로그인, 신규 유저, recommend 장애). 장애 여부는 응답에 구분하지 않고 로그로만 남긴다
+- `strategy`: `als`(개인화) | `popularity`(비로그인, 신규 유저, recommend 장애) | `preference`(12일차, 인기순 바탕에 최애 음식을 2:1로 섞음). 장애 여부는 응답에 구분하지 않고 로그로만 남긴다
+- 음식 취향 반영(싫은 음식 제외, 리뷰 5건 미만 최애 2:1)은 [user-onboarding.md](user-onboarding.md) "추천에 반영"을 따른다. 최애가 후보 상한 밖에 있어도 나오도록 최애 소분류만 `limit`개를 따로 불러와 합친다. 화면에 최애가 하나도 없으면 `strategy`는 바뀌지 않는다
 
 | 상태 | errorCode | 조건 |
 |---|---|---|

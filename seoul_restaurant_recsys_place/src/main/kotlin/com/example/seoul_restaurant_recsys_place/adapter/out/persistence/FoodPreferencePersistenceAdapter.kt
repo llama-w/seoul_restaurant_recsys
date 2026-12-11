@@ -1,0 +1,95 @@
+package com.example.seoul_restaurant_recsys_place.adapter.out.persistence
+
+import com.example.seoul_restaurant_recsys_place.application.port.out.FoodPreferencePort
+import com.example.seoul_restaurant_recsys_place.application.port.out.StoredTaste
+import com.example.seoul_restaurant_recsys_place.application.port.out.TasteSignals
+import com.example.seoul_restaurant_recsys_place.domain.FoodPreference
+import com.example.seoul_restaurant_recsys_place.domain.MyReview
+import org.slf4j.LoggerFactory
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.stereotype.Repository
+import java.sql.ResultSet
+
+/** user_food_preference (text[] 두 개). 배열은 쉼표로 이은 문자열로 넘긴다 (음식 코드에 쉼표가 없다). */
+@Repository
+class FoodPreferencePersistenceAdapter(
+    private val jdbc: JdbcClient,
+) : FoodPreferencePort {
+
+    private val log = LoggerFactory.getLogger(javaClass)
+
+    override fun find(userId: Long): FoodPreference? =
+        jdbc.sql("SELECT likes, dislikes FROM user_food_preference WHERE user_id = :id")
+            .param("id", userId)
+            .query { rs, _ -> preferenceOf(rs) }
+            .optional()
+            .orElse(null)
+
+    override fun save(userId: Long, preference: FoodPreference) {
+        jdbc.sql(
+            """
+            INSERT INTO user_food_preference (user_id, likes, dislikes, updated_at)
+            VALUES (:id, string_to_array(CAST(:likes AS text), ','), string_to_array(CAST(:dislikes AS text), ','), now())
+            ON CONFLICT (user_id) DO UPDATE
+               SET likes = EXCLUDED.likes, dislikes = EXCLUDED.dislikes, updated_at = EXCLUDED.updated_at
+            """.trimIndent()
+        )
+            .param("id", userId)
+            .param("likes", preference.likes.joinToString(","))
+            .param("dislikes", preference.dislikes.joinToString(","))
+            .update()
+    }
+
+    // 추천마다 부르므로 한 번에 읽는다. 리뷰는 upTo 건까지만 센다 (idx_review_user_created)
+    override fun findWithReviewCount(userId: Long, reviewCountUpTo: Int): StoredTaste = try {
+        jdbc.sql(
+            """
+            SELECT p.likes,
+                   p.dislikes,
+                   (SELECT count(*) FROM (SELECT 1 FROM review WHERE user_id = :id LIMIT :upTo) mine) AS review_count
+            FROM (SELECT 1) one
+            LEFT JOIN user_food_preference p ON p.user_id = :id
+            """.trimIndent()
+        )
+            .param("id", userId)
+            .param("upTo", reviewCountUpTo)
+            .query { rs, _ -> StoredTaste(rs.getArray("likes")?.let { preferenceOf(rs) }, rs.getInt("review_count")) }
+            .single()
+    } catch (e: Exception) {
+        warnReadFailed(e)
+        throw e
+    }
+
+    // 추천마다 부른다. 내 리뷰는 uq_review_user_restaurant (user_id, restaurant_id) 로 찾고 가게는 PK 로 붙인다
+    override fun findTasteSignals(userId: Long): TasteSignals = try {
+        val preference = find(userId)
+        val reviews = jdbc.sql(
+            """
+            SELECT v.restaurant_id, r.raw_category, v.rating
+            FROM review v
+            JOIN restaurant r ON r.id = v.restaurant_id
+            WHERE v.user_id = :id
+            """.trimIndent()
+        )
+            .param("id", userId)
+            .query { rs, _ -> MyReview(rs.getLong("restaurant_id"), rs.getString("raw_category"), rs.getInt("rating")) }
+            .list()
+        TasteSignals(preference, reviews)
+    } catch (e: Exception) {
+        warnReadFailed(e)
+        throw e
+    }
+
+    private fun warnReadFailed(e: Exception) {
+        log.atWarn()
+            .setMessage("food preference read failed")
+            .addKeyValue("reason", "${e.javaClass.simpleName}: ${e.message}")
+            .log()
+    }
+
+    private fun preferenceOf(rs: ResultSet) = FoodPreference(codes(rs, "likes"), codes(rs, "dislikes"))
+
+    @Suppress("UNCHECKED_CAST")
+    private fun codes(rs: ResultSet, column: String): List<String> =
+        (rs.getArray(column).array as Array<String>).toList()
+}

@@ -38,7 +38,14 @@ class SearchPlacesServiceTest {
 
         override fun categoryExists(code: String) = code in categories
 
-        override fun findActiveInBbox(bbox: BoundingBox, categoryCode: String?, limit: Int): List<PlaceSummary> {
+        override fun findActiveInBbox(
+            bbox: BoundingBox,
+            categoryCode: String?,
+            limit: Int,
+            excludedRawCategories: Set<String>,
+            onlyRawCategories: Set<String>?,
+            nearCenterFirst: Boolean,
+        ): List<PlaceSummary> {
             searchCalls++
             lastBbox = bbox
             lastCategory = categoryCode

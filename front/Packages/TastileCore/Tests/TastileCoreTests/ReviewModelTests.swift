@@ -91,6 +91,17 @@ struct ReviewModelTests {
         #expect(rig.reviewedSignals == 0)
     }
 
+    @Test func expiredTokenIsRefreshedAndTheReviewIsSentOnceMore() async {
+        let rig = Rig(place: place, token: "old")
+        rig.api.refreshHandler = { _ in TokenPair(accessToken: "new", refreshToken: "r2") }
+        rig.api.reviewHandler = { token in if token == "old" { throw APIError.authExpired } }
+        rig.model.rating = 4
+        #expect(await rig.model.submit() == .reviewed)
+        #expect(rig.api.reviewCalls.map(\.2) == ["old", "new"])
+        #expect(rig.reviewedSignals == 1)
+        #expect(rig.session.isLoggedIn)
+    }
+
     @Test func loggedOutGoesToLoginWithoutCallingTheServer() async {
         let rig = Rig(place: place, token: nil)
         rig.model.rating = 3

@@ -42,6 +42,47 @@ public enum Requests {
         post(base, "/api/v1/auth/kakao/token", KakaoCode(code: code, verifier: verifier))
     }
 
+    public static func refresh(base: URL, refreshToken: String) -> URLRequest {
+        post(base, "/api/v1/auth/refresh", RefreshBody(refreshToken: refreshToken))
+    }
+
+    public static func me(base: URL, token: String) -> URLRequest {
+        var r = URLRequest(url: URL(string: base.absoluteString + "/api/v1/auth/me")!)
+        r.httpMethod = "GET"
+        authorize(&r, token)
+        return r
+    }
+
+    public static func updateNickname(base: URL, nickname: String, token: String) -> URLRequest {
+        var r = post(base, "/api/v1/auth/me", NicknameBody(nickname: nickname))
+        r.httpMethod = "PATCH"
+        authorize(&r, token)
+        return r
+    }
+
+    public static func foodTypes(base: URL) -> URLRequest {
+        var r = URLRequest(url: URL(string: base.absoluteString + "/api/v1/places/food-types")!)
+        r.httpMethod = "GET"
+        return r
+    }
+
+    public static func preferences(base: URL, token: String) -> URLRequest {
+        var r = URLRequest(url: URL(string: base.absoluteString + "/api/v1/places/preferences")!)
+        r.httpMethod = "GET"
+        authorize(&r, token)
+        return r
+    }
+
+    public static func savePreferences(base: URL, likes: [String], dislikes: [String], token: String) -> URLRequest {
+        var r = post(base, "/api/v1/places/preferences", PreferencesBody(likes: likes, dislikes: dislikes))
+        r.httpMethod = "PUT"
+        authorize(&r, token)
+        return r
+    }
+
+    private struct RefreshBody: Encodable { let refreshToken: String }
+    private struct NicknameBody: Encodable { let nickname: String }
+    private struct PreferencesBody: Encodable { let likes: [String]; let dislikes: [String] }
     private struct Credentials: Encodable { let email: String; let password: String }
     private struct KakaoCode: Encodable { let code: String; let verifier: String }
 

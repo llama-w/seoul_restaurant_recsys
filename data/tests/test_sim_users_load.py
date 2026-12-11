@@ -7,7 +7,7 @@ import pytest
 
 from seed_restaurants.generator import generate_restaurants
 from sim_users import loader, source
-from sim_users.__main__ import build_dataset, parse_args, run_load, run_purge
+from sim_users.__main__ import build_dataset, main, parse_args, run_load, run_purge
 from sim_users.events import RestaurantRef
 from sim_users.generator import generate_personas
 
@@ -86,7 +86,9 @@ def test_schema_and_persona_load_are_idempotent_and_roundtrip(rc_url):
     assert scalar(rc_url, "SELECT count(*) FROM sim.persona") == 5
 
     load(rc_url, 5, seed=2)
-    expected = generate_personas(5, 2, 1_000_000)[0]
+    expected = generate_personas(
+        5, 2, 1_000_000, anchors=[(r.lng, r.lat) for r in REFS]
+    )[0]
     with psycopg.connect(rc_url) as conn:
         pref, tier = conn.execute(
             "SELECT category_pref, price_tier FROM sim.persona WHERE user_id = 1000000"
@@ -244,3 +246,58 @@ def test_missing_interaction_table_hints_alembic(rc_url):
         loader.InteractionTableMissingError, match="alembic upgrade head"
     ):
         load(rc_url, 3)
+
+
+# --- purge 하위 명령 (spec/features/place-taste-recommend.md "정리") ---
+def test_purge_command_without_yes_only_counts_and_deletes_nothing(rc_url, capsys):
+    insert_foreign(rc_url, [5])
+    load(rc_url, 20)
+    before = scalar(rc_url, "SELECT count(*) FROM interaction")
+    reviews = scalar(
+        rc_url,
+        "SELECT count(*) FROM interaction WHERE user_id >= 1000000 AND event_type = 'REVIEW'",
+    )
+
+    main(["purge"], rc_url=rc_url)
+
+    out = capsys.readouterr().out
+    assert f"리뷰 {reviews}건" in out
+    assert "--yes" in out
+    assert scalar(rc_url, "SELECT count(*) FROM interaction") == before
+    assert scalar(rc_url, "SELECT count(*) FROM sim.persona") == 20
+
+
+def test_purge_command_with_yes_removes_only_ids_from_one_million_and_sim(
+    rc_url, capsys
+):
+    # 실제 회원(100만 미만)과 명부 밖이어도 100만 이상인 가짜 기록
+    insert_foreign(rc_url, [5, 999_999, 1_000_000, 3_000_000])
+    load(rc_url, 20, start_id=1_000_001)
+    reviews = scalar(
+        rc_url,
+        "SELECT count(*) FROM interaction WHERE user_id >= 1000000 AND event_type = 'REVIEW'",
+    )
+    others = scalar(
+        rc_url,
+        "SELECT count(*) FROM interaction WHERE user_id >= 1000000 AND event_type <> 'REVIEW'",
+    )
+
+    main(["purge", "--yes"], rc_url=rc_url)
+
+    assert f"리뷰 {reviews}건, 클릭·방문 {others}건" in capsys.readouterr().out
+    assert sorted(
+        r[0]
+        for r in psycopg.connect(rc_url)
+        .execute("SELECT user_id FROM interaction")
+        .fetchall()
+    ) == [5, 999_999]
+    assert scalar(rc_url, "SELECT to_regclass('sim.persona')") is None
+
+
+def test_purge_command_twice_is_harmless(rc_url, capsys):
+    insert_foreign(rc_url, [5])
+    main(["purge", "--yes"], rc_url=rc_url)
+    main(["purge", "--yes"], rc_url=rc_url)
+
+    assert scalar(rc_url, "SELECT count(*) FROM interaction") == 1
+    assert "sim 스키마 없음" in capsys.readouterr().out

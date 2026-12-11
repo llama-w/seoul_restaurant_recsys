@@ -1,0 +1,115 @@
+package com.example.seoul_restaurant_recsys_place.domain
+
+import kotlin.math.cos
+import kotlin.math.sqrt
+
+/** 내가 쓴 리뷰 한 건 (취향 계산용). [rawCategory]는 그 가게의 소분류코드. */
+data class MyReview(val restaurantId: Long, val rawCategory: String?, val rating: Int)
+
+/**
+ * 음식 종류(32개)별 취향 점수 -1~1 (spec/features/place-taste-recommend.md "추천 방식").
+ * 최애 +3, 리뷰 5점 +3 / 4점 +2 / 3점 0 / 1~2점 -3 을 더해 -6~6으로 자르고 6으로 나눈다.
+ * 같은 업종(음식 목록의 종류)의 다른 음식에는 자른 양수의 절반을 더한다.
+ */
+class TasteProfile private constructor(
+    private val byRawCategory: Map<String, Double>,
+    /** 점수가 양수인 음식 자체의 소분류 (업종 절반으로 양수가 된 것은 빼고). 후보 상한 밖에서 따로 불러온다 */
+    val favoredRawCategories: Set<String>,
+    /** 1~2점을 준 가게. 추천에서 뺀다 */
+    val lowRatedIds: Set<Long>,
+    /** 싫어하는 음식의 소분류. 후보에서 뺀다 */
+    val dislikedRawCategories: Set<String>,
+) {
+    /** 점수가 0이 아닌 음식이 하나도 없다 (싫어하는 음식만 있어도 취향 없음). */
+    val isEmpty: Boolean = byRawCategory.values.none { it != 0.0 }
+
+    fun scoreOf(rawCategory: String?): Double = rawCategory?.let { byRawCategory[it] } ?: 0.0
+
+    companion object {
+        private const val FAVORITE_POINTS = 3
+        private const val CAP = 6.0
+        private const val SAME_GROUP_SHARE = 0.5
+
+        val NONE = of(null, emptyList())
+
+        fun of(preference: FoodPreference?, reviews: List<MyReview>): TasteProfile {
+            val typeByRaw = FoodCatalog.groups.flatMap { g -> g.types.flatMap { t -> t.rawCategories.map { it to t } } }.toMap()
+            val points = HashMap<String, Int>()
+            preference?.likes?.forEach { points.merge(it, FAVORITE_POINTS, Int::plus) }
+            reviews.forEach { r -> r.rawCategory?.let(typeByRaw::get)?.let { points.merge(it.code, reviewPoints(r.rating), Int::plus) } }
+            val own = points.mapValues { (_, p) -> p.toDouble().coerceIn(-CAP, CAP) }
+
+            val byRaw = HashMap<String, Double>()
+            FoodCatalog.groups.forEach { group ->
+                group.types.forEach { type ->
+                    val shared = group.types.filter { it != type }.sumOf { maxOf(own[it.code] ?: 0.0, 0.0) } * SAME_GROUP_SHARE
+                    val score = ((own[type.code] ?: 0.0) + shared).coerceIn(-CAP, CAP) / CAP
+                    type.rawCategories.forEach { byRaw[it] = score }
+                }
+            }
+            return TasteProfile(
+                byRawCategory = byRaw,
+                favoredRawCategories = FoodCatalog.rawCategoriesOf(own.filterValues { it > 0 }.keys),
+                lowRatedIds = reviews.filter { it.rating <= 2 }.map { it.restaurantId }.toSet(),
+                dislikedRawCategories = FoodCatalog.rawCategoriesOf(preference?.dislikes.orEmpty()),
+            )
+        }
+
+        private fun reviewPoints(rating: Int): Int = when (rating) {
+            5 -> 3
+            4 -> 2
+            3 -> 0
+            else -> -3
+        }
+    }
+}
+
+private const val TASTE_WEIGHT = 0.6
+private const val CLOSENESS_WEIGHT = 0.25
+private const val REPUTATION_WEIGHT = 0.15
+private const val REPUTATION_PRIOR = 5
+
+/**
+ * 화면 가운데에서의 가까움: 가운데 1, 모서리 0, 그보다 멀면 0.
+ * bbox 는 최소 < 최대라 모서리 거리는 0보다 크다. 경도 1도는 위도 1도보다 짧으므로 경도 차에 가운데 위도의 cos 를 곱한다.
+ */
+fun closeness(place: PlaceSummary, bbox: BoundingBox): Double {
+    val centerLat = (bbox.minLat + bbox.maxLat) / 2
+    val k = cos(Math.toRadians(centerLat))
+    val corner = distance((bbox.maxLng - bbox.minLng) / 2 * k, (bbox.maxLat - bbox.minLat) / 2)
+    val d = distance((place.lng - (bbox.minLng + bbox.maxLng) / 2) * k, place.lat - centerLat)
+    return (1 - d / corner).coerceAtLeast(0.0)
+}
+
+private fun distance(dx: Double, dy: Double) = sqrt(dx * dx + dy * dy)
+
+/** 평판: 리뷰가 있으면 평균 별점 / 5 × 리뷰 수 / (리뷰 수 + 5), 없으면 0. */
+fun reputation(place: PlaceSummary): Double {
+    val avg = place.ratingAvg ?: return 0.0
+    if (place.reviewCount <= 0) return 0.0
+    return avg / 5 * place.reviewCount / (place.reviewCount + REPUTATION_PRIOR)
+}
+
+/**
+ * 취향 + 거리 추천 순서.
+ * - 취향 없음: 평판 → 가까운 순, POPULARITY
+ * - 취향 있음: 1~2점 가게를 빼고 `0.6 취향 + 0.25 가까움 + 0.15 평판` 순으로 놓은 뒤,
+ *   취향이 양수인 가게와 나머지를 2:1로 번갈아 놓는다. PREFERENCE
+ * 같은 점수면 가까운 순, 그다음 id 순이다.
+ */
+fun rankByTaste(candidates: List<PlaceSummary>, bbox: BoundingBox, taste: TasteProfile): Pair<RankingStrategy, List<PlaceSummary>> {
+    if (taste.isEmpty) {
+        val order = compareByDescending<PlaceSummary> { reputation(it) }.thenByDescending { closeness(it, bbox) }.thenBy { it.id }
+        return RankingStrategy.POPULARITY to candidates.sortedWith(order)
+    }
+    val scored = candidates.filter { it.id !in taste.lowRatedIds }.map { place ->
+        val near = closeness(place, bbox)
+        Scored(place, TASTE_WEIGHT * taste.scoreOf(place.rawCategory) + CLOSENESS_WEIGHT * near + REPUTATION_WEIGHT * reputation(place), near)
+    }
+    val ordered = scored.sortedWith(compareByDescending<Scored> { it.score }.thenByDescending { it.closeness }.thenBy { it.place.id })
+        .map { it.place }
+    val favored = ordered.filter { taste.scoreOf(it.rawCategory) > 0 }.mapTo(HashSet()) { it.id }
+    return RankingStrategy.PREFERENCE to interleave(ordered) { it.id in favored }
+}
+
+private class Scored(val place: PlaceSummary, val score: Double, val closeness: Double)
