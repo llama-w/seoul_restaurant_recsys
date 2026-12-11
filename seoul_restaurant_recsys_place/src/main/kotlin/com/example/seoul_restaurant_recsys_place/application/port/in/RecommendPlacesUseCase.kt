@@ -11,6 +11,8 @@ data class RecommendPlacesQuery(
     val limit: Int = SearchPlacesQuery.DEFAULT_LIMIT,
     /** 없으면 비로그인으로 보고 인기순. */
     val userId: Long? = null,
+    /** 업종 코드 1개. 없으면 모든 업종. */
+    val category: String? = null,
 ) {
     init {
         if (limit !in 1..SearchPlacesQuery.MAX_LIMIT) {

@@ -11,8 +11,8 @@ public actor APIClient: TastileAPI {
         self.session = session
     }
 
-    public func recommend(bounds: Bounds, token: String?) async throws -> RecommendResult {
-        let data = try await send(Requests.recommend(base: baseURL, bounds: bounds, token: token))
+    public func recommend(bounds: Bounds, category: String?, token: String?) async throws -> RecommendResult {
+        let data = try await send(Requests.recommend(base: baseURL, bounds: bounds, category: category, token: token))
         return try decode(RecommendResult.self, data)
     }
 

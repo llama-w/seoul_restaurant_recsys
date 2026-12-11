@@ -20,6 +20,8 @@ struct MapScreen: View {
                 mapLayer(size: geo.size)
                 VStack(spacing: DesignTokens.Space.sm) {
                     ChipRow(active: model.activeChip)
+                    CategoryRow(selected: model.selectedCategory) { model.selectCategory($0) }
+                        .padding(.horizontal, -DesignTokens.Space.md)
                     banners
                     Spacer()
                 }
@@ -114,6 +116,47 @@ private struct ChipRow: View {
             .background(isActive ? DesignTokens.warmOrange : DesignTokens.surfaceLowest, in: Capsule())
             .shadow(color: DesignTokens.onSurface.opacity(0.10), radius: 8, y: 4)
             .accessibilityAddTraits(isActive ? .isSelected : [])
+    }
+}
+
+/// 업종 줄: 가로로 밀어 하나만 고른다. 위 표시 칩(캡슐, 눌러도 아무 일 없음)과 달리 테두리 있는 버튼이다.
+private struct CategoryRow: View {
+    let selected: String?
+    let onSelect: (String?) -> Void
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: DesignTokens.Space.sm) {
+                item("전체", code: nil)
+                ForEach(CategoryLabel.codes, id: \.self) { code in
+                    item(CategoryLabel.label(for: code), code: code)
+                }
+            }
+        }
+        .contentMargins(.horizontal, DesignTokens.Space.md, for: .scrollContent)
+    }
+
+    private func item(_ title: String, code: String?) -> some View {
+        let isSelected = selected == code
+        return Button {
+            // 고른 업종을 다시 누르면 모델이 전체로 돌린다. 이미 전체일 때 `전체`는 다시 부르지 않는다
+            if code != nil || selected != nil { onSelect(code) }
+        } label: {
+            Text(title)
+                .font(.footnote.weight(isSelected ? .bold : .medium))
+                .foregroundStyle(isSelected ? Color.white : DesignTokens.onSurface)
+                .padding(.horizontal, 14).frame(height: 32)
+                .background(isSelected ? DesignTokens.onSurface : DesignTokens.surfaceLowest,
+                            in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
+                .overlay(RoundedRectangle(cornerRadius: DesignTokens.Radius.card)
+                    .stroke(isSelected ? Color.clear : DesignTokens.outlineVariant, lineWidth: 1))
+                // 보이는 높이는 32pt, 탭 영역은 44pt
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(code == nil ? "전체 업종" : title)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 

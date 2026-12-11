@@ -18,6 +18,11 @@ struct RequestTests {
         #expect(r.value(forHTTPHeaderField: "Authorization") == nil)
     }
 
+    @Test func recommendWithCategoryAddsQueryParameter() {
+        let r = Requests.recommend(base: base, bounds: bounds, category: "JAPANESE", token: nil)
+        #expect(r.url?.absoluteString == "http://localhost:9000/api/v1/places/recommend?bbox=126.97,37.56,126.99,37.57&limit=20&category=JAPANESE")
+    }
+
     @Test func recommendWithTokenSendsBearer() {
         let r = Requests.recommend(base: base, bounds: bounds, token: "t")
         #expect(r.value(forHTTPHeaderField: "Authorization") == "Bearer t")

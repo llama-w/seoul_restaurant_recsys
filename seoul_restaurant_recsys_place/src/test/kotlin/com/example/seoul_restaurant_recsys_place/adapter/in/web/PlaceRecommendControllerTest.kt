@@ -3,6 +3,7 @@ package com.example.seoul_restaurant_recsys_place.adapter.`in`.web
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.RecommendPlacesQuery
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.RecommendPlacesResult
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.RecommendPlacesUseCase
+import com.example.seoul_restaurant_recsys_place.application.port.`in`.UnknownCategoryException
 import com.example.seoul_restaurant_recsys_place.domain.BoundingBox
 import com.example.seoul_restaurant_recsys_place.domain.PlaceSummary
 import com.example.seoul_restaurant_recsys_place.domain.RankingStrategy
@@ -27,6 +28,7 @@ class PlaceRecommendControllerTest {
 
         override fun recommend(query: RecommendPlacesQuery): RecommendPlacesResult {
             lastQuery = query
+            if (query.category == "NOPE") throw UnknownCategoryException("NOPE")
             return RecommendPlacesResult(
                 RankingStrategy.ALS,
                 listOf(PlaceSummary(101, "예시식당", "KOREAN", 37.5665, 126.978, 120, 4.35)),
@@ -126,5 +128,32 @@ class PlaceRecommendControllerTest {
             status { isOk() }
             header { string("X-Request-Id", "r-1") }
         }
+    }
+
+    @Test
+    fun `category를 주면 그대로 유스케이스에 넘기고, 없으면 null`() {
+        mockMvc.get("/api/v1/places/recommend?bbox=$validBbox&category=CAFE") { header("X-User-Id", "7") }
+            .andExpect { status { isOk() } }
+        assertEquals("CAFE", useCase.lastQuery!!.category)
+
+        mockMvc.get("/api/v1/places/recommend?bbox=$validBbox").andExpect { status { isOk() } }
+        assertNull(useCase.lastQuery!!.category)
+    }
+
+    @Test
+    fun `없는 category는 400 PLACE_INVALID_CATEGORY`() {
+        mockMvc.get("/api/v1/places/recommend?bbox=$validBbox&category=NOPE").andExpect {
+            status { isBadRequest() }
+            jsonPath("$.code") { value(400) }
+            jsonPath("$.result.errorCode") { value("PLACE_INVALID_CATEGORY") }
+        }
+    }
+
+    @Test
+    fun `X-User-Id 오류가 category 오류보다 먼저다`() {
+        mockMvc.get("/api/v1/places/recommend?bbox=$validBbox&category=NOPE") { header("X-User-Id", "abc") }.andExpect {
+            jsonPath("$.result.errorCode") { value("PLACE_INVALID_USER_ID") }
+        }
+        assertNull(useCase.lastQuery)
     }
 }

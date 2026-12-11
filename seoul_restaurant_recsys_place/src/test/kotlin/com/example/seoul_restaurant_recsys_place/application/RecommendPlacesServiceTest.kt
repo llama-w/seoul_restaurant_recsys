@@ -2,6 +2,7 @@ package com.example.seoul_restaurant_recsys_place.application
 
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.InvalidLimitException
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.RecommendPlacesQuery
+import com.example.seoul_restaurant_recsys_place.application.port.`in`.UnknownCategoryException
 import com.example.seoul_restaurant_recsys_place.application.port.out.PlaceQueryPort
 import com.example.seoul_restaurant_recsys_place.application.port.out.RankingPort
 import com.example.seoul_restaurant_recsys_place.application.service.RecommendPlacesService
@@ -20,11 +21,16 @@ class RecommendPlacesServiceTest {
 
     private fun place(id: Long) = PlaceSummary(id, "p$id", "KOREAN", 37.55, 127.0, 0, null)
 
-    private class FakeQueryPort(private val result: List<PlaceSummary>) : PlaceQueryPort {
+    private class FakeQueryPort(
+        private val result: List<PlaceSummary>,
+        private val categories: Set<String> = setOf("KOREAN", "CAFE"),
+    ) : PlaceQueryPort {
         var lastCategory: String? = "unset"
         var lastLimit: Int? = null
-        override fun categoryExists(code: String) = true
+        var findCalls = 0
+        override fun categoryExists(code: String) = code in categories
         override fun findActiveInBbox(bbox: BoundingBox, categoryCode: String?, limit: Int): List<PlaceSummary> {
+            findCalls++
             lastCategory = categoryCode
             lastLimit = limit
             return result
@@ -119,5 +125,49 @@ class RecommendPlacesServiceTest {
     fun `limit은 1~200이어야 한다`() {
         assertFailsWith<InvalidLimitException> { RecommendPlacesQuery(bbox, 0, null) }
         assertFailsWith<InvalidLimitException> { RecommendPlacesQuery(bbox, 201, null) }
+    }
+
+    @Test
+    fun `category를 주면 후보 조회에 그 업종을 넘기고 recommend에 그 후보만 넘긴다`() {
+        val query = FakeQueryPort(listOf(place(4), place(8)))
+        val ranking = FakeRankingPort(Ranking(RankingStrategy.ALS, listOf(8, 4)))
+        val result = service(query, ranking).recommend(RecommendPlacesQuery(bbox, 50, 7, "CAFE"))
+
+        assertEquals("CAFE", query.lastCategory)
+        assertEquals(500, query.lastLimit)
+        assertEquals(listOf(4L, 8L), ranking.lastIds)
+        assertEquals(RankingStrategy.ALS, result.strategy)
+        assertEquals(listOf(8L, 4L), result.items.map { it.id })
+    }
+
+    @Test
+    fun `category를 줘도 비로그인이면 popularity`() {
+        val ranking = FakeRankingPort()
+        val result = service(FakeQueryPort(listOf(place(4))), ranking).recommend(RecommendPlacesQuery(bbox, 50, null, "CAFE"))
+
+        assertEquals(0, ranking.calls)
+        assertEquals(RankingStrategy.POPULARITY, result.strategy)
+    }
+
+    @Test
+    fun `없는 category나 빈 값이면 UnknownCategoryException이고 후보 조회와 recommend를 하지 않는다`() {
+        listOf("NOPE", "").forEach { code ->
+            val query = FakeQueryPort(listOf(place(1)))
+            val ranking = FakeRankingPort()
+            assertFailsWith<UnknownCategoryException> {
+                service(query, ranking).recommend(RecommendPlacesQuery(bbox, 50, 7, code))
+            }
+            assertEquals(0, query.findCalls)
+            assertEquals(0, ranking.calls)
+        }
+    }
+
+    @Test
+    fun `그 업종 후보가 없으면 recommend를 호출하지 않고 빈 결과`() {
+        val ranking = FakeRankingPort()
+        val result = service(FakeQueryPort(emptyList()), ranking).recommend(RecommendPlacesQuery(bbox, 50, 7, "CAFE"))
+
+        assertEquals(0, ranking.calls)
+        assertEquals(emptyList(), result.items)
     }
 }
