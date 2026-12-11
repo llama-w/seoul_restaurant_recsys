@@ -4,21 +4,65 @@ import TastileCore
 import UIKit
 #endif
 
-/// 내 정보: 로그인 상태(이메일, "카카오 계정으로 로그인됨" 또는 "붙여넣은 토큰"), 로그아웃. 디버그 빌드에서만 "개발자" 영역.
+/// 내 정보: 로그인 상태(이메일, "카카오 계정으로 로그인됨" 또는 "붙여넣은 토큰"), 로그아웃,
+/// 닉네임과 "음식 취향 바꾸기"(user-onboarding.md). 디버그 빌드에서만 "개발자" 영역.
 struct MyInfoScreen: View {
     let session: SessionModel
+    let profile: ProfileModel
     let api: APIClient
     let onLogin: () -> Void
+
+    @State private var editingNickname = false
+    @State private var nicknameDraft = ""
 
     var body: some View {
         NavigationStack {
             List {
                 Section { account }
+                if session.isLoggedIn { tasteSection }
                 #if DEBUG
                 DeveloperSection(session: session, api: api)
                 #endif
             }
             .navigationTitle("내 정보")
+            .task(id: session.revision) { await profile.load() }
+            .alert("닉네임 바꾸기", isPresented: $editingNickname) {
+                TextField("2~12자", text: $nicknameDraft)
+                    .accessibilityIdentifier("myinfo.nicknameField")
+                Button("저장") { Task { _ = await profile.saveNickname(nicknameDraft) } }
+                Button("취소", role: .cancel) {}
+            } message: {
+                Text("실명이나 연락처는 쓰지 마세요")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var tasteSection: some View {
+        Section {
+            HStack {
+                VStack(alignment: .leading, spacing: DesignTokens.Space.xs) {
+                    Text("닉네임").font(.footnote).foregroundStyle(DesignTokens.onSurfaceVariant)
+                    Text(profile.nickname ?? "-").foregroundStyle(DesignTokens.onSurface)
+                        .accessibilityIdentifier("myinfo.nickname")
+                }
+                Spacer()
+                Button("바꾸기") {
+                    nicknameDraft = profile.nickname ?? ""
+                    editingNickname = true
+                }
+                .buttonStyle(.bordered).tint(DesignTokens.primary)
+                .disabled(profile.nickname == nil)
+                .accessibilityIdentifier("myinfo.editNickname")
+            }
+            if let message = profile.nicknameMessage {
+                Text(message).font(.footnote).foregroundStyle(DesignTokens.error)
+                    .accessibilityIdentifier("myinfo.nicknameMessage")
+            }
+            NavigationLink("음식 취향 바꾸기") { TasteEditScreen(model: profile) }
+                .accessibilityIdentifier("myinfo.taste")
+        } footer: {
+            Text("닉네임은 내 정보에만 보여요")
         }
     }
 

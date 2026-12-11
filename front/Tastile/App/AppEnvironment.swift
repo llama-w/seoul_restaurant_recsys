@@ -9,6 +9,8 @@ final class AppEnvironment {
     let session: SessionModel
     let map: MapModel
     let location: LocationModel
+    let onboarding: OnboardingModel
+    let profile: ProfileModel
     let naver = NaverAuth()
 
     init() {
@@ -19,5 +21,9 @@ final class AppEnvironment {
         session = SessionModel(api: api, tokens: tokens, webAuth: WebAuthSession())
         map = MapModel(api: api, session: session)
         location = LocationModel(map: map, provider: CoreLocationProvider())
+        // 온보딩을 마치거나 취향을 바꾸면 지도를 다시 불러 바로 반영한다
+        let map = map
+        onboarding = OnboardingModel(api: api, session: session, onFinished: { map.reload() })
+        profile = ProfileModel(api: api, session: session, onTasteSaved: { map.reload() })
     }
 }
