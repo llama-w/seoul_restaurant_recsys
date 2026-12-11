@@ -86,7 +86,9 @@ def test_schema_and_persona_load_are_idempotent_and_roundtrip(rc_url):
     assert scalar(rc_url, "SELECT count(*) FROM sim.persona") == 5
 
     load(rc_url, 5, seed=2)
-    expected = generate_personas(5, 2, 1_000_000)[0]
+    expected = generate_personas(
+        5, 2, 1_000_000, anchors=[(r.lng, r.lat) for r in REFS]
+    )[0]
     with psycopg.connect(rc_url) as conn:
         pref, tier = conn.execute(
             "SELECT category_pref, price_tier FROM sim.persona WHERE user_id = 1000000"

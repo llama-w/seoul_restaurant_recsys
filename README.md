@@ -205,7 +205,7 @@ docker compose --env-file .env.dev --profile app up -d --build --wait
 #   또는 (cd data && uv run python -m seed_restaurants --count 12000 --seed 42)
 
 # 3. 합성 유저/이벤트 적재 (rc DB). 1 이후여야 interaction 테이블이 있다
-(cd data && uv run python -m sim_users --users 10000 --seed 42 --end 2026-10-01)
+(cd data && uv run python -m sim_users --users 20000 --seed 42 --end 2026-10-01)
 
 # 4. 학습 -> Redis에 벡터, rc:model:current 전환
 docker compose --env-file .env.dev --profile app run --rm recommend \
