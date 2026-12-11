@@ -8,15 +8,6 @@ struct NaverMapView: UIViewRepresentable {
     static let seoulCityHall = Coordinate(lat: 37.5665, lng: 126.9780)
     static let startZoom: Double = 15
 
-    /// 처음 카메라 중심. 디버그 빌드에서는 캡처용 실행 인자 `-tastile.start "lat,lng"`로 바꿀 수 있다.
-    static var startCenter: Coordinate {
-        #if DEBUG
-        let parts = UserDefaults.standard.string(forKey: "tastile.start")?.split(separator: ",").compactMap { Double($0) }
-        if let parts, parts.count == 2 { return Coordinate(lat: parts[0], lng: parts[1]) }
-        #endif
-        return seoulCityHall
-    }
-
     let items: [PlaceSummary]
     let selectedId: Int?
     /// 접힌 시트 높이: 지도의 가려지는 아래쪽 영역
@@ -30,7 +21,7 @@ struct NaverMapView: UIViewRepresentable {
         let map = NMFMapView()
         map.isRotateGestureEnabled = false
         map.isTiltGestureEnabled = false
-        let start = Self.startCenter
+        let start = Self.seoulCityHall
         map.moveCamera(NMFCameraUpdate(scrollTo: NMGLatLng(lat: start.lat, lng: start.lng), zoomTo: Self.startZoom))
         map.contentInset = UIEdgeInsets(top: 0, left: 0, bottom: bottomInset, right: 0)
         context.coordinator.attach(to: map)

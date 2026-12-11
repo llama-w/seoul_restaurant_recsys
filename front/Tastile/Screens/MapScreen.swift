@@ -7,12 +7,7 @@ struct MapScreen: View {
     let naver: NaverAuth
 
     static let collapsedSheetHeight: CGFloat = 200
-    #if DEBUG
-    // 캡처용: `simctl launch ... -tastile.sheetExpanded YES`
-    @State private var expanded = UserDefaults.standard.bool(forKey: "tastile.sheetExpanded")
-    #else
     @State private var expanded = false
-    #endif
 
     var body: some View {
         GeometryReader { geo in

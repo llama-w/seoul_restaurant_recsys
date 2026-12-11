@@ -17,10 +17,5 @@ final class AppEnvironment {
         let tokens = KeychainTokenStore()
         session = SessionModel(api: api, tokens: tokens, webAuth: WebAuthSession())
         map = MapModel(api: api, session: session)
-        #if DEBUG
-        // 캡처용 (실행 인자라 저장되지 않는다): `simctl launch ... -tastile.devToken <JWT> -tastile.category JAPANESE`
-        if let token = UserDefaults.standard.string(forKey: "tastile.devToken") { session.pasteDevToken(token) }
-        if let code = UserDefaults.standard.string(forKey: "tastile.category") { map.selectCategory(code) }
-        #endif
     }
 }
