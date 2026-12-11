@@ -301,7 +301,7 @@ private struct LocateButton: View {
     }
 }
 
-/// 지도 위에 잠깐 보이는 문구 ("리뷰를 남겼어요", "지금은 서울만 볼 수 있어요")
+/// 지도 위에 잠깐 보이는 문구 ("리뷰를 남겼어요", "지금은 서울·경기·인천만 볼 수 있어요")
 private struct Toast: View {
     let text: String
     let identifier: String

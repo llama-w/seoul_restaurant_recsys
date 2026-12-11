@@ -59,9 +59,9 @@ public final class MapModel {
     public var sheetTitle: String {
         guard let code = loadedCategory else {
             switch strategy {
-            case .als?, .preference?: return "내 취향 서울 맛집 20"
-            case .popularity?: return "인기 서울 맛집 20"
-            default: return "서울 맛집"
+            case .als?, .preference?: return "내 취향 맛집 20"
+            case .popularity?: return "인기 맛집 20"
+            default: return "맛집"
             }
         }
         let name = CategoryLabel.label(for: code)

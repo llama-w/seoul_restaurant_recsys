@@ -101,7 +101,9 @@ def build_dataset(
     days: int,
     end: datetime,
 ) -> tuple[list[Persona], list[Interaction]]:
-    personas = generate_personas(users, seed, start_id)
+    personas = generate_personas(
+        users, seed, start_id, anchors=[(r.lng, r.lat) for r in refs]
+    )
     # 두 생성기가 같은 난수열을 공유하지 않도록 이벤트 시드를 분리한다
     interactions = generate_interactions(
         personas, refs, seed + 1, mean_events=mean_events, end=end, days=days

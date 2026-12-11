@@ -46,40 +46,49 @@ data class LocationResult(
     val place: PlaceSummary? = null,
 )
 
-/** 이름에 검색어가 든 가게 수와 그 좌표의 중앙값. */
-data class PlaceCluster(val count: Int, val lat: Double, val lng: Double)
+/** 이름에 검색어가 든 가게 수, 그 좌표의 중앙값, 중앙값에서 [STATION_RADIUS_METERS] 안에 있는 가게 수. */
+data class PlaceCluster(val count: Int, val lat: Double, val lng: Double, val nearby: Int = count)
 
-enum class AreaKind { GU, DONG, ROAD }
+/** SI는 시·군, GU는 구, DONG은 동·가·읍·면, ROAD는 도로명. */
+enum class AreaKind { SI, GU, DONG, ROAD }
 
-/** `구`, `구 동`(지번), `구 도로명`(도로명) 단위로 묶은 가게 수와 좌표 중앙값. */
+/**
+ * 시·군, 구, 동·읍·면, 도로명 단위로 묶은 가게 수와 좌표 중앙값.
+ * 제목: 서울은 `구 동`, 인천은 `인천 구 동`, 경기는 `시 구 동`처럼 상위 지역을 붙여 같은 이름을 나눈다.
+ */
 data class AreaGroup(val kind: AreaKind, val title: String, val count: Int, val lat: Double, val lng: Double)
 
 /** 같은 주소(도로명 또는 지번)의 가게 수와 좌표 중앙값. */
 data class AddressGroup(val address: String, val count: Int, val lat: Double, val lng: Double)
 
 const val STATION_MIN_PLACES = 5
+const val STATION_RADIUS_METERS = 2000.0
 const val MAX_AREA_RESULTS = 4
 const val MAX_ADDRESS_RESULTS = 4
 const val MAX_LOCATION_RESULTS = 10
 const val STATION_SUBTITLE = "근처"
 
-/** 이름에 역 이름이 든 가게가 [STATION_MIN_PLACES]곳 이상일 때만 역으로 본다. */
+/**
+ * 이름에 역 이름이 든 가게가 [STATION_MIN_PLACES]곳 이상이고, 그 절반 이상이 중앙값 [STATION_RADIUS_METERS] 안에
+ * 모여 있을 때만 역으로 본다 (같은 이름의 역이 여러 곳이면 중앙값이 엉뚱한 곳이 될 수 있다).
+ */
 fun stationResult(stationName: String, cluster: PlaceCluster): LocationResult? =
-    if (cluster.count < STATION_MIN_PLACES) {
+    if (cluster.count < STATION_MIN_PLACES || cluster.nearby * 2 < cluster.count) {
         null
     } else {
         LocationResult(LocationType.STATION, stationName, STATION_SUBTITLE, cluster.lat, cluster.lng)
     }
 
-/** 구 이름과 같으면 그 구 1개, 아니면 동·도로명 묶음을 가게 많은 순(같으면 이름순) 최대 [MAX_AREA_RESULTS]개. */
+/**
+ * 시·군·구 이름과 같으면 그 시·군·구만(같은 이름이 여러 지역이면 모두), 아니면 동·도로명 묶음.
+ * 가게 많은 순(같으면 이름순) 최대 [MAX_AREA_RESULTS]개.
+ */
 fun areaResults(groups: List<AreaGroup>): List<LocationResult> {
-    val gu = groups.firstOrNull { it.kind == AreaKind.GU }
-    val picked = if (gu != null) {
-        listOf(gu)
-    } else {
-        groups.sortedWith(compareByDescending<AreaGroup> { it.count }.thenBy { it.title }).take(MAX_AREA_RESULTS)
-    }
-    return picked.map { LocationResult(LocationType.AREA, it.title, null, it.lat, it.lng) }
+    val exact = groups.filter { it.kind == AreaKind.SI || it.kind == AreaKind.GU }
+    return exact.ifEmpty { groups }
+        .sortedWith(compareByDescending<AreaGroup> { it.count }.thenBy { it.title })
+        .take(MAX_AREA_RESULTS)
+        .map { LocationResult(LocationType.AREA, it.title, null, it.lat, it.lng) }
 }
 
 /** 같은 주소는 이미 하나로 묶여 온다. 가게 많은 순(같으면 주소순) 최대 [MAX_ADDRESS_RESULTS]개. */

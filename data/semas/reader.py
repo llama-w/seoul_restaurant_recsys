@@ -79,3 +79,9 @@ def parse_rows(
 def read_csv(path: Path, stats: ReadStats) -> Iterator[Restaurant]:
     with open(path, encoding="utf-8-sig", newline="") as f:
         yield from parse_rows(csv.DictReader(f), stats)
+
+
+def read_csvs(paths: Iterable[Path], stats: ReadStats) -> Iterator[Restaurant]:
+    """여러 파일을 하나의 스냅샷으로 이어 읽는다."""
+    for path in paths:
+        yield from read_csv(path, stats)

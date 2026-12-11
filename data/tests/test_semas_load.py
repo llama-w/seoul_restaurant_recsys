@@ -1,6 +1,8 @@
+import pytest
+
 from seed_restaurants.generator import Restaurant, generate_restaurants
 from seed_restaurants.loader import upsert_restaurants
-from semas.load import load
+from semas.load import MassDeactivationError, load
 
 
 def semas(source_id, name="식당", lng=127.0, lat=37.5, **kwargs):
@@ -53,7 +55,7 @@ def test_loading_the_same_rows_twice_is_idempotent(conn):
 def test_rows_missing_from_the_new_snapshot_are_deactivated(conn):
     load(conn, [semas("A1"), semas("A2")])
 
-    report = load(conn, [semas("A1")])
+    report = load(conn, [semas("A1")], allow_mass_deactivate=True)
 
     assert report.deactivated == 1
     assert active(conn) == {"A1": True, "A2": False}
@@ -61,7 +63,7 @@ def test_rows_missing_from_the_new_snapshot_are_deactivated(conn):
 
 def test_deactivated_rows_are_reactivated_when_they_reappear(conn):
     load(conn, [semas("A1"), semas("A2")])
-    load(conn, [semas("A1")])
+    load(conn, [semas("A1")], allow_mass_deactivate=True)
 
     load(conn, [semas("A1"), semas("A2")])
 
@@ -96,3 +98,44 @@ def test_loads_in_multiple_batches(conn):
 
     assert report.loaded == 25
     assert conn.execute("SELECT count(*) FROM restaurant").fetchone()[0] == 25
+
+
+def test_loading_only_part_of_the_snapshot_fails_and_changes_nothing(conn):
+    load(conn, [semas(f"S{i}") for i in range(8)] + [semas("G1"), semas("G2")])
+    before = conn.execute(
+        "SELECT source_id, is_active, updated_at FROM restaurant ORDER BY source_id"
+    ).fetchall()
+
+    with pytest.raises(MassDeactivationError):
+        load(conn, [semas("G1"), semas("G2"), semas("G3", name="새 가게")])
+
+    after = conn.execute(
+        "SELECT source_id, is_active, updated_at FROM restaurant ORDER BY source_id"
+    ).fetchall()
+    assert after == before
+
+
+def test_new_rows_do_not_count_toward_the_previously_active_base(conn):
+    load(conn, [semas(f"S{i}") for i in range(4)])
+    new_rows = [semas(f"N{i}") for i in range(100)]
+
+    # 기존 활성 4개 중 1개(25%) 비활성화: 새 100개가 분모에 섞이면 통과해 버린다
+    with pytest.raises(MassDeactivationError):
+        load(conn, [semas("S0"), semas("S1"), semas("S2")] + new_rows)
+
+
+def test_allow_mass_deactivate_lets_a_large_deactivation_through(conn):
+    load(conn, [semas(f"S{i}") for i in range(10)])
+
+    report = load(conn, [semas("S0")], allow_mass_deactivate=True)
+
+    assert report.deactivated == 9
+    assert active(conn)["S1"] is False
+
+
+def test_a_small_deactivation_within_20_percent_passes(conn):
+    load(conn, [semas(f"S{i}") for i in range(10)])
+
+    report = load(conn, [semas(f"S{i}") for i in range(8)])
+
+    assert report.deactivated == 2
