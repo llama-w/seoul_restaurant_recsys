@@ -27,7 +27,8 @@ class PlacePersistenceAdapter(
                    ST_Y(r.geom) AS lat,
                    ST_X(r.geom) AS lng,
                    COALESCE(s.review_count, 0) AS review_count,
-                   s.rating_avg
+                   s.rating_avg,
+                   r.road_address
             FROM restaurant r
             LEFT JOIN restaurant_stat s ON s.restaurant_id = r.id
             WHERE r.is_active
@@ -52,6 +53,7 @@ class PlacePersistenceAdapter(
                     lng = rs.getDouble("lng"),
                     reviewCount = rs.getInt("review_count"),
                     ratingAvg = rs.getBigDecimal("rating_avg")?.toDouble(),
+                    roadAddress = rs.getString("road_address"),
                 )
             }
             .list()

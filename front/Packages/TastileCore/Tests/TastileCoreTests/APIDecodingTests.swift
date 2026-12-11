@@ -52,4 +52,14 @@ struct APIDecodingTests {
         let t = try decodeEnvelope(TokenPair.self, from: data)
         #expect(t == TokenPair(accessToken: "a", refreshToken: "r"))
     }
+
+    /// (2026-12-11) 주소가 있으면 문자열, null이면 nil, 필드가 없는 옛 응답도 디코딩한다
+    @Test func roadAddressIsOptional() throws {
+        let r = try decodeRecommend(body(strategy: "popularity", items: [
+            item(1, extra: ",\"roadAddress\":\"서울특별시 중구 세종대로 110\""),
+            item(2, extra: ",\"roadAddress\":null"),
+            item(3),
+        ]))
+        #expect(r.items.map(\.roadAddress) == ["서울특별시 중구 세종대로 110", nil, nil])
+    }
 }

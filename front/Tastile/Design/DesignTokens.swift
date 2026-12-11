@@ -31,6 +31,8 @@ enum DesignTokens {
         static let chip: CGFloat = 999
         static let sheet: CGFloat = 24
         static let card: CGFloat = 12
+        /// 상세·리뷰 쓰기의 카드 (rounded.lg)
+        static let panel: CGFloat = 16
     }
 
     enum Motion {

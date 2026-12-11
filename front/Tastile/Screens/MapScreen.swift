@@ -1,23 +1,57 @@
 import SwiftUI
 import TastileCore
 
+/// 지도 탭: 지도 홈 → 식당 상세 → 리뷰 쓰기 (같은 NavigationStack이라 뒤로 가면 지도·선택·시트 상태가 그대로다).
 struct MapScreen: View {
+    enum Route: Hashable {
+        case detail(PlaceSummary)
+        case review(PlaceSummary)
+    }
+
     let model: MapModel
     let session: SessionModel
     let naver: NaverAuth
+    let api: TastileAPI
+    /// 로그인 화면을 띄운다 (닫히면 이 스택의 화면 그대로 돌아온다)
+    let onLogin: () -> Void
 
     static let collapsedSheetHeight: CGFloat = 200
-    #if DEBUG
-    // 캡처용: `simctl launch ... -tastile.sheetExpanded YES`
-    @State private var expanded = UserDefaults.standard.bool(forKey: "tastile.sheetExpanded")
-    #else
+    /// 지도 위 칩·업종 줄이 가리는 높이 (상단 안전 영역 아래). 고른 핀을 이 아래로 옮긴다
+    static let overlayHeight: CGFloat = 110
     @State private var expanded = false
-    #endif
+    @State private var path: [Route] = []
 
     var body: some View {
+        NavigationStack(path: $path) {
+            home
+                .toolbar(.hidden, for: .navigationBar)
+                .navigationDestination(for: Route.self) { route in
+                    switch route {
+                    case .detail(let place):
+                        PlaceDetailScreen(place: place, showsMap: naver.showsMap) { writeReview(place) }
+                    case .review(let place):
+                        ReviewWriteScreen(model: ReviewModel(place: place, api: api, session: session,
+                                                             onReviewed: { [model] in model.reviewed() })) { outcome in
+                            switch outcome {
+                            case .reviewed: path = []
+                            case .loginRequired: onLogin()
+                            }
+                        }
+                    }
+                }
+        }
+    }
+
+    /// 비로그인이면 로그인 화면으로 (로그인하면 이 상세로 돌아온다)
+    private func writeReview(_ place: PlaceSummary) {
+        if session.isLoggedIn { path.append(.review(place)) } else { onLogin() }
+    }
+
+    private var home: some View {
         GeometryReader { geo in
+            let sheetHeight = expanded ? geo.size.height * 0.62 : Self.collapsedSheetHeight
             ZStack(alignment: .bottom) {
-                mapLayer(size: geo.size)
+                mapLayer(size: geo.size, sheetHeight: sheetHeight, topInset: geo.safeAreaInsets.top)
                 VStack(spacing: DesignTokens.Space.sm) {
                     ChipRow(active: model.activeChip)
                     CategoryRow(selected: model.selectedCategory) { model.selectCategory($0) }
@@ -27,9 +61,24 @@ struct MapScreen: View {
                 }
                 .padding(.horizontal, DesignTokens.Space.md)
                 .padding(.top, DesignTokens.Space.sm)
-                PlaceSheet(model: model, expanded: $expanded,
-                           height: expanded ? geo.size.height * 0.62 : Self.collapsedSheetHeight)
+                if let toast = model.toast {
+                    Toast(text: toast)
+                        .padding(.bottom, sheetHeight + DesignTokens.Space.sm)
+                        .transition(.opacity)
+                        .task {
+                            // 화면 전환으로 작업이 취소되면 닫지 않는다 (지도로 돌아오면 다시 2초)
+                            do {
+                                try await Task.sleep(for: .seconds(2))
+                                model.dismissToast()
+                            } catch {}
+                        }
+                }
+                PlaceSheet(model: model, expanded: $expanded, height: sheetHeight) { item in
+                    model.select(placeId: item.id)
+                    path.append(.detail(item))
+                }
             }
+            .animation(.easeOut(duration: DesignTokens.Motion.fast), value: model.toast)
         }
         // 로그인·로그아웃·토큰 변경 뒤 새 상태로 다시 불러온다 (탭이 가려져 있어도)
         // 탭이 가려져 있을 때는 onChange가 오지 않을 수 있어 지도 탭으로 돌아올 때도 확인한다
@@ -38,12 +87,13 @@ struct MapScreen: View {
     }
 
     @ViewBuilder
-    private func mapLayer(size: CGSize) -> some View {
+    private func mapLayer(size: CGSize, sheetHeight: CGFloat, topInset: CGFloat) -> some View {
         if naver.showsMap {
             NaverMapView(
                 items: model.items, selectedId: model.selectedPlaceId,
                 bottomInset: Self.collapsedSheetHeight,
-                onIdle: { model.cameraIdle(bounds: $0) },
+                coveredTop: topInset + Self.overlayHeight, coveredBottom: sheetHeight,
+                onIdle: { model.cameraIdle(bounds: $0, movedForSelection: $1) },
                 onSelect: { id in
                     model.select(placeId: id)
                     withAnimation(.easeOut(duration: DesignTokens.Motion.sheet)) { expanded = true }
@@ -157,6 +207,19 @@ private struct CategoryRow: View {
         .buttonStyle(.plain)
         .accessibilityLabel(code == nil ? "전체 업종" : title)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// 리뷰 등록 뒤 "리뷰를 남겼어요"
+private struct Toast: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+            .padding(.horizontal, DesignTokens.Space.md).padding(.vertical, DesignTokens.Space.sm + 2)
+            .background(DesignTokens.onSurface.opacity(0.9), in: Capsule())
+            .accessibilityIdentifier("map.toast")
     }
 }
 

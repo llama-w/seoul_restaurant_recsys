@@ -12,8 +12,8 @@ import tools.jackson.databind.json.JsonMapper
 import java.time.Duration
 
 /**
- * 타일 캐시 (Redis). 키 `place:tile:v1:{z}:{x}:{y}`, 값은 [PlaceSummary] 목록 JSON.
- * 응답 항목 형식이 바뀌면 `v2`로 올려 옛 값을 자연 만료시킨다.
+ * 타일 캐시 (Redis). 키 `place:tile:v2:{z}:{x}:{y}`, 값은 [PlaceSummary] 목록 JSON.
+ * 응답 항목 형식이 바뀌면 버전을 올려 옛 값을 자연 만료시킨다 (v2: 2026-12-11 `roadAddress` 추가).
  * Redis 오류는 WARN 로그 후 [TileCacheUnavailableException]으로 바꿔 서비스가 우회(BYPASS)하게 한다.
  */
 @Component
@@ -53,6 +53,6 @@ class RedisTileCacheAdapter(
     companion object {
         private val PLACES = object : TypeReference<List<PlaceSummary>>() {}
 
-        fun key(tile: Tile) = "place:tile:v1:${tile.z}:${tile.x}:${tile.y}"
+        fun key(tile: Tile) = "place:tile:v2:${tile.z}:${tile.x}:${tile.y}"
     }
 }

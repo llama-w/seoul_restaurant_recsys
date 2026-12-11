@@ -1,0 +1,149 @@
+import SwiftUI
+import TastileCore
+
+/// 리뷰 쓰기: 전체 평점(별 1~5, 필수) + 선택 본문. 항목별 평점·태그는 API가 없어 그리지 않는다.
+struct ReviewWriteScreen: View {
+    @State private var model: ReviewModel
+    @State private var showsContent = false
+    /// 등록됨 → 지도로, 로그인 필요 → 로그인 화면
+    let onOutcome: (ReviewModel.Outcome) -> Void
+
+    init(model: ReviewModel, onOutcome: @escaping (ReviewModel.Outcome) -> Void) {
+        _model = State(initialValue: model)
+        self.onOutcome = onOutcome
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: DesignTokens.Space.md) {
+                header
+                ratingCard
+                contentSection
+                Text("작성자는 표시되지 않아요")
+                    .font(.footnote).foregroundStyle(DesignTokens.onSurfaceVariant)
+                    .accessibilityIdentifier("review.anonymousNote")
+                if let message = model.message {
+                    Text(message).font(.footnote).foregroundStyle(DesignTokens.error)
+                        .accessibilityIdentifier("review.message")
+                }
+                submitButton
+            }
+            .padding(DesignTokens.Space.md)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .background(DesignTokens.background.ignoresSafeArea())
+        .navigationTitle("리뷰 쓰기")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var header: some View {
+        HStack(spacing: DesignTokens.Space.md) {
+            RankBadge(rank: model.place.rank)
+            VStack(alignment: .leading, spacing: DesignTokens.Space.xs) {
+                Text(model.place.name).font(.headline).foregroundStyle(DesignTokens.onSurface)
+                Text(subtitle).font(.footnote).foregroundStyle(DesignTokens.onSurfaceVariant).lineLimit(1)
+            }
+            Spacer()
+        }
+        .modifier(Panel())
+    }
+
+    private var subtitle: String {
+        let category = CategoryLabel.label(for: model.place.category)
+        guard let address = model.place.roadAddress else { return category }
+        return "\(category) · \(address)"
+    }
+
+    private var ratingCard: some View {
+        VStack(spacing: DesignTokens.Space.sm) {
+            Text("전체 평점").font(.headline).foregroundStyle(DesignTokens.onSurface)
+            Text(ReviewModel.caption(for: model.rating))
+                .font(.subheadline).foregroundStyle(model.rating == nil ? DesignTokens.onSurfaceVariant : DesignTokens.primary)
+                .accessibilityIdentifier("review.caption")
+            HStack(spacing: DesignTokens.Space.sm) {
+                ForEach(1...5, id: \.self) { value in
+                    let on = value <= (model.rating ?? 0)
+                    Button { model.rating = value } label: {
+                        Image(systemName: on ? "star.fill" : "star")
+                            .font(.title)
+                            .foregroundStyle(on ? DesignTokens.starAmber : DesignTokens.outlineVariant)
+                            .frame(width: 44, height: 44)
+                    }
+                    .accessibilityLabel("\(value)점")
+                    .accessibilityIdentifier("review.star.\(value)")
+                    .accessibilityAddTraits(model.rating == value ? .isSelected : [])
+                }
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .modifier(Panel())
+    }
+
+    private var contentSection: some View {
+        VStack(alignment: .leading, spacing: DesignTokens.Space.sm) {
+            Button {
+                withAnimation(.easeOut(duration: DesignTokens.Motion.fast)) { showsContent.toggle() }
+            } label: {
+                HStack {
+                    Text("상세 리뷰 더 쓰기 (선택)").font(.subheadline.weight(.semibold))
+                    Spacer()
+                    Image(systemName: showsContent ? "chevron.up" : "chevron.down")
+                }
+                .foregroundStyle(DesignTokens.onSurface)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("review.toggleContent")
+            if showsContent {
+                ZStack(alignment: .topLeading) {
+                    if model.content.isEmpty {
+                        Text("원하시면 음식이나 분위기에 대한 한줄평을 남겨주세요.")
+                            .font(.body).foregroundStyle(DesignTokens.onSurfaceVariant)
+                            .padding(.horizontal, 5).padding(.vertical, 8)
+                            .allowsHitTesting(false)
+                    }
+                    TextEditor(text: $model.content)
+                        .font(.body).foregroundStyle(DesignTokens.onSurface)
+                        .scrollContentBackground(.hidden)
+                        .frame(minHeight: 120)
+                        .accessibilityIdentifier("review.content")
+                }
+                .padding(DesignTokens.Space.sm)
+                .background(DesignTokens.surfaceLowest, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
+                .overlay(RoundedRectangle(cornerRadius: DesignTokens.Radius.card)
+                    .stroke(model.isOverLimit ? DesignTokens.error : DesignTokens.outlineVariant))
+                Text(model.countText)
+                    .font(.system(.caption, design: .monospaced))
+                    .foregroundStyle(model.isOverLimit ? DesignTokens.error : DesignTokens.onSurfaceVariant)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .accessibilityIdentifier("review.count")
+            }
+        }
+        .modifier(Panel())
+    }
+
+    private var submitButton: some View {
+        Button {
+            Task {
+                if let outcome = await model.submit() { onOutcome(outcome) }
+            }
+        } label: {
+            Text("평점 등록하기").font(.body.weight(.semibold)).foregroundStyle(.white)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .background(model.canSubmit ? DesignTokens.primary : DesignTokens.outlineVariant,
+                            in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
+        }
+        .disabled(!model.canSubmit)
+        .accessibilityIdentifier("review.submit")
+    }
+}
+
+private struct Panel: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .padding(DesignTokens.Space.md)
+            .background(DesignTokens.surfaceLowest, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.panel))
+            .overlay(RoundedRectangle(cornerRadius: DesignTokens.Radius.panel).stroke(DesignTokens.outlineVariant))
+    }
+}

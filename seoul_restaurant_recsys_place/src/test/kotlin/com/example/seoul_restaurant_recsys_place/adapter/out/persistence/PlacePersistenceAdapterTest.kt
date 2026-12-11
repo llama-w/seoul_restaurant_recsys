@@ -39,11 +39,13 @@ class PlacePersistenceAdapterTest {
         active: Boolean = true,
         reviewCount: Int? = null,
         ratingAvg: Double? = null,
+        roadAddress: String? = null,
     ): Long {
         val id = jdbc.sql(
             """
-            INSERT INTO restaurant (source, source_id, name, category_code, geom, is_active)
-            VALUES ('test', :sourceId, :name, :category, ST_SetSRID(ST_MakePoint(:lng, :lat), 4326), :active)
+            INSERT INTO restaurant (source, source_id, name, category_code, geom, is_active, road_address, jibun_address)
+            VALUES ('test', :sourceId, :name, :category, ST_SetSRID(ST_MakePoint(:lng, :lat), 4326), :active,
+                    :roadAddress, '지번 주소')
             RETURNING id
             """.trimIndent()
         )
@@ -53,6 +55,7 @@ class PlacePersistenceAdapterTest {
             .param("lng", lng)
             .param("lat", lat)
             .param("active", active)
+            .param("roadAddress", roadAddress)
             .query(Long::class.java)
             .single()
         if (reviewCount != null) {
@@ -135,6 +138,17 @@ class PlacePersistenceAdapterTest {
         assertEquals(37.55, place.lat, 1e-9)
         assertEquals(12, place.reviewCount)
         assertEquals(4.35, place.ratingAvg!!, 1e-9)
+    }
+
+    @Test
+    fun `도로명 주소를 매핑하고 없으면 지번 주소로 대신하지 않고 null`() {
+        insertRestaurant("주소있음", 127.0, 37.51, reviewCount = 2, roadAddress = "서울특별시 중구 세종대로 110")
+        insertRestaurant("주소없음", 127.0, 37.52, reviewCount = 1)
+
+        val byName = adapter.findActiveInBbox(bbox, null, 50).associateBy { it.name }
+
+        assertEquals("서울특별시 중구 세종대로 110", byName.getValue("주소있음").roadAddress)
+        assertNull(byName.getValue("주소없음").roadAddress)
     }
 
     @Test
