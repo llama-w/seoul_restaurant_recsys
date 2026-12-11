@@ -10,9 +10,13 @@ struct NaverMapView: UIViewRepresentable {
 
     let items: [PlaceSummary]
     let selectedId: Int?
-    /// 접힌 시트 높이: 지도의 가려지는 아래쪽 영역
+    /// 접힌 시트 높이: 지도의 가려지는 아래쪽 영역 (추천 bbox에서 뺀다)
     let bottomInset: CGFloat
-    let onIdle: (Bounds) -> Void
+    /// 지금 가려진 위(칩)·아래(시트, 펼치면 커진다) 높이. 고른 핀이 이 사이에 보이게 카메라를 옮긴다
+    let coveredTop: CGFloat
+    let coveredBottom: CGFloat
+    /// (보이는 경계, 고른 핀을 보이게 하려고 앱이 옮긴 이동인지)
+    let onIdle: (Bounds, Bool) -> Void
     let onSelect: (Int) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -36,6 +40,7 @@ struct NaverMapView: UIViewRepresentable {
             map.contentInset = UIEdgeInsets(top: 0, left: 0, bottom: bottomInset, right: 0)
         }
         c.sync(items: items, selectedId: selectedId, on: map)
+        c.keepVisible(items.first { $0.id == selectedId }, coveredTop: coveredTop, coveredBottom: coveredBottom, on: map)
     }
 
     static func dismantleUIView(_ map: NMFMapView, coordinator: Coordinator) {
@@ -43,18 +48,49 @@ struct NaverMapView: UIViewRepresentable {
     }
 
     final class Coordinator: NSObject, NMFMapViewCameraDelegate {
-        var onIdle: ((Bounds) -> Void)?
+        /// 고른 핀을 보이게 하는 카메라 이동의 `reason` (SDK 값 0, -1, -2, -3과 겹치지 않게)
+        static let selectionReason: Int32 = 100
+        private static let margin: CGFloat = 24
+
+        var onIdle: ((Bounds, Bool) -> Void)?
         var onSelect: ((Int) -> Void)?
         private var markers: [Int: NMFMarker] = [:]
         private var signatures: [Int: String] = [:]
+        /// 마지막 카메라 이동이 선택 때문인지 (사용자 제스처 등 다른 이동이 오면 거짓)
+        private var movingForSelection = false
+        /// 같은 선택·같은 가림 높이에 대해 한 번만 옮긴다
+        private var lastFocus: (id: Int, top: CGFloat, bottom: CGFloat)?
 
         func attach(to map: NMFMapView) { map.addCameraDelegate(delegate: self) }
 
-        func mapViewCameraIdle(_ mapView: NMFMapView) { reportBounds(mapView) }
+        func mapView(_ mapView: NMFMapView, cameraWillChangeByReason reason: Int, animated: Bool) {
+            movingForSelection = reason == Int(Self.selectionReason)
+        }
 
-        func reportBounds(_ map: NMFMapView) {
-            let b = map.contentBounds
-            onIdle?(Bounds(west: b.southWestLng, south: b.southWestLat, east: b.northEastLng, north: b.northEastLat))
+        func mapViewCameraIdle(_ mapView: NMFMapView) {
+            let b = mapView.contentBounds
+            let bounds = Bounds(west: b.southWestLng, south: b.southWestLat, east: b.northEastLng, north: b.northEastLat)
+            let forSelection = movingForSelection
+            movingForSelection = false
+            onIdle?(bounds, forSelection)
+        }
+
+        /// 고른 핀이 위 칩과 아래 시트 사이에 없으면 그 가운데로 카메라를 옮긴다.
+        func keepVisible(_ item: PlaceSummary?, coveredTop: CGFloat, coveredBottom: CGFloat, on map: NMFMapView) {
+            guard let item else { lastFocus = nil; return }
+            if let f = lastFocus, f.id == item.id, f.top == coveredTop, f.bottom == coveredBottom { return }
+            lastFocus = (item.id, coveredTop, coveredBottom)
+            let size = map.bounds.size
+            let top = coveredTop + Self.margin
+            let bottom = size.height - coveredBottom - Self.margin
+            guard size.width > 0, bottom > top else { return }
+            let p = map.projection.point(from: NMGLatLng(lat: item.lat, lng: item.lng))
+            if (top...bottom).contains(p.y) && (Self.margin...(size.width - Self.margin)).contains(p.x) { return }
+            let update = NMFCameraUpdate(scrollBy: CGPoint(x: p.x - size.width / 2, y: p.y - (top + bottom) / 2))
+            update.animation = .easeOut
+            update.animationDuration = DesignTokens.Motion.sheet
+            update.reason = Self.selectionReason
+            map.moveCamera(update)
         }
 
         func sync(items: [PlaceSummary], selectedId: Int?, on map: NMFMapView) {
