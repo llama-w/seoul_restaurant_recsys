@@ -16,10 +16,12 @@ struct MapScreen: View {
     let onLogin: () -> Void
 
     static let collapsedSheetHeight: CGFloat = 200
-    /// 지도 위 칩·업종 줄이 가리는 높이 (상단 안전 영역 아래). 고른 핀을 이 아래로 옮긴다
-    static let overlayHeight: CGFloat = 110
+    /// 지도 위 검색창·칩·업종 줄이 가리는 높이 (상단 안전 영역 아래). 고른 핀을 이 아래로 옮긴다
+    static let overlayHeight: CGFloat = 140
     @State private var expanded = false
     @State private var path: [Route] = []
+    /// 검색 화면 (열 때마다 새 모델: 지난 검색어를 남기지 않는다)
+    @State private var search: SearchModel?
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -42,6 +44,13 @@ struct MapScreen: View {
         }
     }
 
+    /// 검색 결과: 그 위치로 지도를 옮기고(멈추면 추천을 한 번 부른다), 가게면 상세도 연다. 고른 업종은 그대로다.
+    private func open(_ item: SearchItem) {
+        search = nil
+        model.moveTo(item.coordinate, zoom: item.type.zoom, byUser: true)
+        if let place = item.place { path.append(.detail(place)) }
+    }
+
     /// 비로그인이면 로그인 화면으로 (로그인하면 이 상세로 돌아온다)
     private func writeReview(_ place: PlaceSummary) {
         if session.isLoggedIn { path.append(.review(place)) } else { onLogin() }
@@ -53,6 +62,7 @@ struct MapScreen: View {
             ZStack(alignment: .bottom) {
                 mapLayer(size: geo.size, sheetHeight: sheetHeight, topInset: geo.safeAreaInsets.top)
                 VStack(spacing: DesignTokens.Space.sm) {
+                    SearchBar { search = SearchModel(api: api) }
                     ChipRow(active: model.activeChip)
                     CategoryRow(selected: model.selectedCategory) { model.selectCategory($0) }
                         .padding(.horizontal, -DesignTokens.Space.md)
@@ -62,7 +72,7 @@ struct MapScreen: View {
                 .padding(.horizontal, DesignTokens.Space.md)
                 .padding(.top, DesignTokens.Space.sm)
                 if let toast = model.toast {
-                    Toast(text: toast)
+                    Toast(text: toast, identifier: "map.toast")
                         .padding(.bottom, sheetHeight + DesignTokens.Space.sm)
                         .transition(.opacity)
                         .task {
@@ -80,6 +90,12 @@ struct MapScreen: View {
             }
             .animation(.easeOut(duration: DesignTokens.Motion.fast), value: model.toast)
         }
+        .fullScreenCover(isPresented: Binding(get: { search != nil }, set: { if !$0 { search = nil } })) {
+            if let search {
+                SearchScreen(model: search, onSelect: open, onClose: { self.search = nil })
+            }
+        }
+
         // 로그인·로그아웃·토큰 변경 뒤 새 상태로 다시 불러온다 (탭이 가려져 있어도)
         // 탭이 가려져 있을 때는 onChange가 오지 않을 수 있어 지도 탭으로 돌아올 때도 확인한다
         .onChange(of: session.revision) { model.reloadIfSessionChanged() }
@@ -93,6 +109,7 @@ struct MapScreen: View {
                 items: model.items, selectedId: model.selectedPlaceId,
                 bottomInset: Self.collapsedSheetHeight,
                 coveredTop: topInset + Self.overlayHeight, coveredBottom: sheetHeight,
+                cameraRequest: model.cameraRequest,
                 onIdle: { model.cameraIdle(bounds: $0, movedForSelection: $1) },
                 onSelect: { id in
                     model.select(placeId: id)
@@ -103,13 +120,16 @@ struct MapScreen: View {
             NoMapView(status: naver.status)
                 .onAppear { loadFallback(size) }
                 .onChange(of: size) { _, new in loadFallback(new) }
+                .onChange(of: model.cameraRequest) { _, new in loadFallback(size, center: new?.center, zoom: new?.zoom) }
         }
     }
 
-    /// 지도가 없어도 서울시청 기준 기본 경계로 목록이 동작한다.
-    private func loadFallback(_ size: CGSize) {
+    /// 지도가 없어도 서울시청(또는 마지막 카메라 요청) 기준 경계로 목록이 동작한다.
+    private func loadFallback(_ size: CGSize, center: Coordinate? = nil, zoom: Double? = nil) {
         guard size.width > 0, size.height > 0 else { return }
-        let bounds = boundsAround(center: NaverMapView.seoulCityHall, zoom: NaverMapView.startZoom,
+        let request = model.cameraRequest
+        let bounds = boundsAround(center: center ?? request?.center ?? NaverMapView.seoulCityHall,
+                                  zoom: zoom ?? request?.zoom ?? NaverMapView.startZoom,
                                   width: size.width, height: size.height - Self.collapsedSheetHeight)
         model.reload(bounds: bounds)
     }
@@ -157,11 +177,11 @@ private struct ChipRow: View {
         }
     }
 
-    /// 표시 전용: 눌러도 아무 일 없다 (버튼이 아니다).
+    /// 표시 전용: 눌러도 아무 일 없다 (버튼이 아니다). 지도 위를 덜 가리게 작게 둔다.
     private func chip(_ title: String, isActive: Bool) -> some View {
         Text(title)
-            .font(.subheadline.weight(.semibold))
-            .padding(.horizontal, DesignTokens.Space.md).padding(.vertical, DesignTokens.Space.sm)
+            .font(.caption.weight(.semibold))
+            .padding(.horizontal, 10).padding(.vertical, DesignTokens.Space.xs)
             .foregroundStyle(isActive ? Color.white : DesignTokens.onSurfaceVariant)
             .background(isActive ? DesignTokens.warmOrange : DesignTokens.surfaceLowest, in: Capsule())
             .shadow(color: DesignTokens.onSurface.opacity(0.10), radius: 8, y: 4)
@@ -210,16 +230,40 @@ private struct CategoryRow: View {
     }
 }
 
-/// 리뷰 등록 뒤 "리뷰를 남겼어요"
+/// 지도 맨 위 검색창 모양의 버튼: 누르면 검색 화면이 열린다.
+private struct SearchBar: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: DesignTokens.Space.sm) {
+                Image(systemName: "magnifyingglass").foregroundStyle(DesignTokens.onSurfaceVariant)
+                Text("주소, 역, 가게 검색").foregroundStyle(DesignTokens.onSurfaceVariant)
+                Spacer()
+            }
+            .font(.subheadline)
+            .padding(.horizontal, DesignTokens.Space.md).frame(height: 44)
+            .background(DesignTokens.surfaceLowest, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
+            .shadow(color: DesignTokens.onSurface.opacity(0.10), radius: 8, y: 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("주소, 역, 가게 검색")
+        .accessibilityIdentifier("map.search")
+    }
+}
+
+/// 지도 위에 잠깐 보이는 문구 ("리뷰를 남겼어요")
 private struct Toast: View {
     let text: String
+    let identifier: String
 
     var body: some View {
         Text(text)
             .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
             .padding(.horizontal, DesignTokens.Space.md).padding(.vertical, DesignTokens.Space.sm + 2)
             .background(DesignTokens.onSurface.opacity(0.9), in: Capsule())
-            .accessibilityIdentifier("map.toast")
+            .accessibilityIdentifier(identifier)
     }
 }
 

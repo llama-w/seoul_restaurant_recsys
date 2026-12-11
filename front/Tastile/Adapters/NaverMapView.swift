@@ -15,6 +15,8 @@ struct NaverMapView: UIViewRepresentable {
     /// 지금 가려진 위(칩)·아래(시트, 펼치면 커진다) 높이. 고른 핀이 이 사이에 보이게 카메라를 옮긴다
     let coveredTop: CGFloat
     let coveredBottom: CGFloat
+    /// 앱이 요청한 카메라 이동 (검색 결과, 내 위치). `id`가 바뀔 때만 옮긴다
+    let cameraRequest: MapModel.CameraRequest?
     /// (보이는 경계, 고른 핀을 보이게 하려고 앱이 옮긴 이동인지)
     let onIdle: (Bounds, Bool) -> Void
     let onSelect: (Int) -> Void
@@ -36,6 +38,7 @@ struct NaverMapView: UIViewRepresentable {
         let c = context.coordinator
         c.onIdle = onIdle
         c.onSelect = onSelect
+        c.follow(cameraRequest, on: map)
         if map.contentInset.bottom != bottomInset {
             map.contentInset = UIEdgeInsets(top: 0, left: 0, bottom: bottomInset, right: 0)
         }
@@ -50,10 +53,13 @@ struct NaverMapView: UIViewRepresentable {
     final class Coordinator: NSObject, NMFMapViewCameraDelegate {
         /// 고른 핀을 보이게 하는 카메라 이동의 `reason` (SDK 값 0, -1, -2, -3과 겹치지 않게)
         static let selectionReason: Int32 = 100
+        /// 검색 결과·내 위치로 옮기는 이동의 `reason` (멈추면 추천을 한 번 부른다)
+        static let requestReason: Int32 = 101
         private static let margin: CGFloat = 24
 
         var onIdle: ((Bounds, Bool) -> Void)?
         var onSelect: ((Int) -> Void)?
+        private var lastRequestId: Int?
         private var markers: [Int: NMFMarker] = [:]
         private var signatures: [Int: String] = [:]
         /// 마지막 카메라 이동이 선택 때문인지 (사용자 제스처 등 다른 이동이 오면 거짓)
@@ -65,6 +71,18 @@ struct NaverMapView: UIViewRepresentable {
 
         func mapView(_ mapView: NMFMapView, cameraWillChangeByReason reason: Int, animated: Bool) {
             movingForSelection = reason == Int(Self.selectionReason)
+        }
+
+        /// 새 카메라 요청이면 그 위치·줌으로 옮긴다 (멈춘 뒤 `onIdle`이 한 번 불린다).
+        func follow(_ request: MapModel.CameraRequest?, on map: NMFMapView) {
+            guard let request, request.id != lastRequestId else { return }
+            lastRequestId = request.id
+            let update = NMFCameraUpdate(
+                scrollTo: NMGLatLng(lat: request.center.lat, lng: request.center.lng), zoomTo: request.zoom)
+            update.animation = .easeOut
+            update.animationDuration = DesignTokens.Motion.sheet
+            update.reason = Self.requestReason
+            map.moveCamera(update)
         }
 
         func mapViewCameraIdle(_ mapView: NMFMapView) {
