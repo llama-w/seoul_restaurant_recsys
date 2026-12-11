@@ -13,6 +13,8 @@ public func decodeEnvelope<T: Decodable>(_ type: T.Type, from data: Data) throws
 public enum Strategy: Equatable, Sendable, Decodable {
     case als
     case popularity
+    /// 인기순 바탕에 최애 음식을 섞었다 (user-onboarding.md). 화면에는 "내 취향 추천"
+    case preference
     case unknown(String)
 
     public init(from decoder: Decoder) throws {
@@ -20,6 +22,7 @@ public enum Strategy: Equatable, Sendable, Decodable {
         switch raw {
         case "als": self = .als
         case "popularity": self = .popularity
+        case "preference": self = .preference
         default: self = .unknown(raw)
         }
     }
@@ -105,5 +108,68 @@ public struct TokenPair: Equatable, Sendable, Decodable {
     public init(accessToken: String, refreshToken: String) {
         self.accessToken = accessToken
         self.refreshToken = refreshToken
+    }
+}
+
+/// `GET/PATCH /api/v1/auth/me` (user-onboarding.md). 닉네임은 본인의 내 정보에만 보인다.
+public struct UserProfile: Equatable, Sendable, Decodable {
+    public let id: Int
+    public let nickname: String
+
+    public init(id: Int, nickname: String) {
+        self.id = id
+        self.nickname = nickname
+    }
+}
+
+public struct FoodType: Equatable, Hashable, Sendable, Decodable {
+    public let code: String
+    public let name: String
+
+    public init(code: String, name: String) {
+        self.code = code
+        self.name = name
+    }
+}
+
+public struct FoodTypeGroup: Equatable, Sendable, Decodable {
+    public let name: String
+    public let items: [FoodType]
+
+    public init(name: String, items: [FoodType]) {
+        self.name = name
+        self.items = items
+    }
+}
+
+/// `GET /api/v1/places/food-types`. `featured`는 처음 보여 줄 음식 코드 (보여 줄 순서).
+public struct FoodTypes: Equatable, Sendable, Decodable {
+    public let featured: [String]
+    public let groups: [FoodTypeGroup]
+
+    public init(featured: [String], groups: [FoodTypeGroup]) {
+        self.featured = featured
+        self.groups = groups
+    }
+
+    public var all: [FoodType] { groups.flatMap(\.items) }
+
+    /// 처음 보여 줄 음식 (`featured` 순서, 목록에 없는 코드는 건너뛴다)
+    public var featuredTypes: [FoodType] {
+        let byCode = Dictionary(all.map { ($0.code, $0) }, uniquingKeysWith: { first, _ in first })
+        return featured.compactMap { byCode[$0] }
+    }
+}
+
+/// `GET/PUT /api/v1/places/preferences`
+public struct FoodPreferences: Equatable, Sendable, Decodable {
+    public let onboarded: Bool
+    public let likes: [String]
+    public let dislikes: [String]
+
+    public init(onboarded: Bool, likes: [String], dislikes: [String]) {
+        self.onboarded = onboarded
+        self.likes = likes
+        self.dislikes = dislikes
     }
 }

@@ -49,7 +49,7 @@
 - 로그인: `POST /api/v1/auth/login` → `accessToken`, `refreshToken`을 **Keychain**에 저장(`kSecClassGenericPassword`, `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`). 앱을 다시 켜도 로그인 상태 유지
 - 가입: `POST /api/v1/auth/signup` 201 → 같은 이메일·비밀번호로 바로 로그인. `409 AUTH_EMAIL_TAKEN`, `400 AUTH_INVALID_EMAIL/PASSWORD`는 입력 칸 아래 메시지(서버 `message` 대신 `errorCode`별 고정 한국어 문구)
 - 로그인 실패 `401 AUTH_INVALID_CREDENTIALS`는 "이메일 또는 비밀번호가 맞지 않아요" (로그아웃 분기와 구분)
-- **토큰 만료**: 아무 요청이 `401 GATEWAY_INVALID_TOKEN`을 받으면 Keychain 토큰을 지우고 로그아웃 상태로 바꾸고, "다시 로그인해 주세요" 배너를 보인다. 지도 추천은 토큰 없이 한 번 다시 불러 화면이 비지 않게 한다(→ `popularity`). 리프레시는 하지 않는다 (결정 Q6)
+- **토큰 만료**: 아무 요청이 `401 GATEWAY_INVALID_TOKEN`을 받으면 Keychain 토큰을 지우고 로그아웃 상태로 바꾸고, "다시 로그인해 주세요" 배너를 보인다. 지도 추천은 토큰 없이 한 번 다시 불러 화면이 비지 않게 한다(→ `popularity`). 리프레시는 하지 않는다 (결정 Q6). **12일차 [user-onboarding.md](user-onboarding.md) "로그인 자동 유지"로 대체**: 리프레시 토큰이 있으면 `/auth/refresh`를 한 번만(동시 요청이 여럿이어도) 부르고 원래 요청을 다시 보낸다. 갱신이 401이면 위처럼 로그아웃
 - 개발 토큰 붙여넣기(디버그 빌드의 내 정보 > 개발자): 합성 유저(`issue_dev_token --sub 1000000`) 토큰을 액세스 토큰으로만 저장(리프레시 없음). 표시 이름 "붙여넣은 토큰". 15분 뒤 만료되면 위 401 분기
 - 로그아웃: Keychain 토큰 삭제 → 지도 다시 불러오기. 서버 로그아웃 API는 없다 (R1)
 
