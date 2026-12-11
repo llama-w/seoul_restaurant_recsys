@@ -64,12 +64,14 @@
 
 ## auth (DB: `auth`)
 ### users
-`id`, `email` UNIQUE NULL 허용, `password_hash` NULL 허용, `is_synthetic` boolean, `created_at`
+`id`, `email` UNIQUE NULL 허용, `password_hash` NULL 허용, `nickname` varchar(12) NOT NULL, `is_synthetic` boolean, `created_at`
+- `nickname`(12일차, [user-onboarding](../features/user-onboarding.md)): 계정을 만들 때 서버가 자동으로 넣는다(`배고픈 고양이 27`, 겹치면 다시 뽑음). 기존 계정은 마이그레이션 `0003`이 채웠다. 유일 인덱스 `uq_users_nickname_lower (lower(nickname))`로 대소문자 무시 유일
 - 합성 유저도 여기에 넣는다 (`password_hash = NULL`, `is_synthetic = true`). 실제/합성 유저가 하나의 ID 공간을 쓰므로 충돌이 없다.
 - 카카오 유저는 `email`·`password_hash`가 모두 NULL이다 (11일차, [auth-kakao-login](../features/auth-kakao-login.md)). 이메일 로그인은 항상 실패한다.
 
 ### refresh_token
 `id`, `user_id` FK → users, `token_hash`, `expires_at`, `revoked_at`
+- 로그인(이메일·카카오)과 갱신 때 그 유저의 만료된 행(`expires_at <= now`)을 지운다 ([user-onboarding](../features/user-onboarding.md))
 
 ### user_identity (11일차, 카카오 로그인)
 `id`, `user_id` FK → users (CASCADE), `provider`(`kakao`), `provider_user_id`(카카오 회원번호), `created_at`

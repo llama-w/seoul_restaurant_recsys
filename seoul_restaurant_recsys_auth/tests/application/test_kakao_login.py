@@ -244,3 +244,18 @@ async def test_state_cannot_be_used_as_login_code():
 
     with pytest.raises(InvalidKakaoCodeError):
         await world.token.execute(state, VERIFIER)
+
+
+async def test_token_deletes_only_this_users_expired_refresh_tokens():
+    world = World(FakeKakaoClient(member_id=777))
+    login_code = await world.login_code()
+    user_id = world.identities.identities[(KAKAO_PROVIDER, "777")]
+    await world.tokens.add(user_id, "expired-mine", NOW - timedelta(seconds=1))
+    await world.tokens.add(user_id + 1, "expired-other", NOW - timedelta(seconds=1))
+
+    pair = await world.token.execute(login_code, VERIFIER)
+
+    assert set(world.tokens.tokens) == {
+        "expired-other",
+        hash_refresh_token(pair.refresh_token),
+    }

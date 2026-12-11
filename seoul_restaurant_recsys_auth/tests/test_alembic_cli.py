@@ -25,4 +25,4 @@ def test_alembic_cli_runs_from_the_project_root_with_settings_url(database_url):
     )
 
     assert result.returncode == 0, result.stderr
-    assert "0002 (head)" in result.stdout + result.stderr
+    assert "0003 (head)" in result.stdout + result.stderr
