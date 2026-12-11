@@ -13,6 +13,7 @@ data class PlaceResponse(
     val lng: Double,
     val reviewCount: Int,
     val ratingAvg: Double?,
+    val roadAddress: String?,
 ) {
     companion object {
         fun from(place: PlaceSummary) = PlaceResponse(
@@ -23,6 +24,7 @@ data class PlaceResponse(
             lng = place.lng,
             reviewCount = place.reviewCount,
             ratingAvg = place.ratingAvg,
+            roadAddress = place.roadAddress,
         )
     }
 }

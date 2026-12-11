@@ -27,7 +27,7 @@ if [ "$SCENARIO" = recommend ]; then
 else
   MODEL_RUN_ID=$(compose exec -T redis redis-cli GET rc:model:current | tr -d '\r')
   # 캐시 전/후 비교: 시작 전에 타일 캐시를 비운다 (warmup 에서 채워지는 것은 허용)
-  compose exec -T redis sh -c "redis-cli --scan --pattern 'place:tile:v1:*' | xargs -r redis-cli DEL >/dev/null"
+  compose exec -T redis sh -c "redis-cli --scan --pattern 'place:tile:v2:*' | xargs -r redis-cli DEL >/dev/null"
 fi
 
 # 측정 조건 (결과 JSON 의 conditions)

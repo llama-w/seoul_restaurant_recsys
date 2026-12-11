@@ -12,7 +12,7 @@ sh loadtest/run.sh recommend 30 vt-on      # testid 에 표시를 붙인다: rec
 ```
 - k6는 compose `loadtest` profile 컨테이너(`grafana/k6`)로 돌고 대상은 `http://gateway:8000`이다. 호스트에 k6를 설치하지 않는다
 - `recommend`는 실행마다 `issue_tokens.sh`가 토큰 50개를 `loadtest/.tokens.json`(gitignore, TTL 15분)에 새로 쓴다. 학습 전이면 "학습 먼저" 안내와 함께 1로 끝난다
-- `tiles`는 시작 전에 Redis `place:tile:v1:*`를 지운다
+- `tiles`는 시작 전에 Redis `place:tile:v2:*`를 지운다
 - 종료 코드 99는 임계값(에러율 1% 미만, 체크 99% 초과) 실패 표시다. 실행은 끝까지 간다
 - 긴 측정은 잠자기 방지: `caffeinate -dis sh loadtest/run.sh ...` (macOS)
 

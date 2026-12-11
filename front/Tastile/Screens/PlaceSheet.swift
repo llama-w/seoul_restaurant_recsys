@@ -1,11 +1,12 @@
 import SwiftUI
 import TastileCore
 
-/// 하단 시트: 접힘(제목 + 1~2개) / 펼침. 핀 선택 → 그 항목으로 스크롤·강조, 항목 탭 → 핀 강조.
+/// 하단 시트: 접힘(제목 + 1~2개) / 펼침. 핀 선택 → 그 항목으로 스크롤·강조, 항목 탭 → 핀 강조 + 상세.
 struct PlaceSheet: View {
     let model: MapModel
     @Binding var expanded: Bool
     let height: CGFloat
+    let onOpen: (PlaceSummary) -> Void
 
     var body: some View {
         VStack(spacing: 0) {
@@ -26,7 +27,10 @@ struct PlaceSheet: View {
                         ForEach(model.items) { item in
                             PlaceRow(item: item, selected: item.id == model.selectedPlaceId)
                                 .id(item.id)
-                                .onTapGesture { model.select(placeId: item.id) }
+                                .onTapGesture { onOpen(item) }
+                                .accessibilityElement(children: .combine)
+                                .accessibilityAddTraits(.isButton)
+                                .accessibilityIdentifier("place.row.\(item.rank)")
                         }
                     }
                 }

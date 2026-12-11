@@ -140,7 +140,7 @@ components:
         candidateIds:
           description: 인기순으로 정렬된 후보 음식점 ID. 중복 불가.
           type: array
-          maxItems: 1000
+          maxItems: 5000
           uniqueItems: true
           items:
             type: integer
