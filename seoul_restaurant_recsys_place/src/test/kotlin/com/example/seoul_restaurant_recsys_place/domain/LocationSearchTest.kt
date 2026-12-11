@@ -70,6 +70,39 @@ class LocationSearchRulesTest {
     }
 
     @Test
+    fun `이름이 든 가게의 절반 이상이 중앙값 2km 안에 없으면 역 결과가 없다`() {
+        assertNull(stationResult("신촌역", PlaceCluster(10, 37.5, 127.0, nearby = 4)))
+    }
+
+    @Test
+    fun `중앙값 2km 안에 절반이 모여 있으면 역 결과를 낸다`() {
+        val station = stationResult("수원역", PlaceCluster(10, 37.266, 127.0, nearby = 5))
+
+        assertEquals("수원역", station?.title)
+    }
+
+    @Test
+    fun `시 이름과 같으면 그 시를 동 도로명보다 먼저 낸다`() {
+        val groups = listOf(
+            area(AreaKind.DONG, "수원시 팔달구 매산로1가", 900),
+            area(AreaKind.SI, "수원시", 15792),
+        )
+
+        assertEquals(listOf("수원시"), areaResults(groups).map { it.title })
+    }
+
+    @Test
+    fun `같은 이름의 구가 여러 지역에 있으면 모두 가게 많은 순으로 낸다`() {
+        val groups = listOf(
+            area(AreaKind.GU, "인천 중구", 2000),
+            area(AreaKind.DONG, "중구 을지로3가", 229),
+            area(AreaKind.GU, "중구", 6000),
+        )
+
+        assertEquals(listOf("중구", "인천 중구"), areaResults(groups).map { it.title })
+    }
+
+    @Test
     fun `구 이름과 같으면 구 1개만 낸다`() {
         val groups = listOf(
             area(AreaKind.DONG, "마포구 서교동", 1916),

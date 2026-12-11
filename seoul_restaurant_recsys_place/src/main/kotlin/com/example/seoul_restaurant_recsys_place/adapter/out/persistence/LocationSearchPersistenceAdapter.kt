@@ -8,12 +8,13 @@ import com.example.seoul_restaurant_recsys_place.domain.MAX_ADDRESS_RESULTS
 import com.example.seoul_restaurant_recsys_place.domain.MAX_AREA_RESULTS
 import com.example.seoul_restaurant_recsys_place.domain.PlaceCluster
 import com.example.seoul_restaurant_recsys_place.domain.PlaceSummary
+import com.example.seoul_restaurant_recsys_place.domain.STATION_RADIUS_METERS
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
 
 /**
  * 이름·주소 검색. 모든 조건에 `LIKE '%검색어%'`를 두어 trigram GIN 인덱스(V4)로 후보를 줄인 뒤 세부 조건을 건다.
- * 주소 형식: 지번 `서울특별시 구 동 번지`, 도로명 `서울특별시 구 도로명 번호`.
+ * 주소 형식: 지번 `시·도 [시·군] [구] 동·가·읍·면 [리] 번지`, 도로명 `시·도 [시·군] [구] [읍·면] 도로명 번호`.
  * 묶음·정렬의 문자열 비교는 `COLLATE "C"`: DB 기본 콜레이션(en_US.utf8) 정렬이 수만 행에서 수백 ms 걸린다.
  */
 @Repository
@@ -24,37 +25,64 @@ class LocationSearchPersistenceAdapter(
     override fun findStationCluster(text: String): PlaceCluster =
         jdbc.sql(
             """
-            SELECT count(*) AS cnt,
-                   percentile_cont(0.5) WITHIN GROUP (ORDER BY ST_Y(geom)) AS lat,
-                   percentile_cont(0.5) WITHIN GROUP (ORDER BY ST_X(geom)) AS lng
-            FROM restaurant
-            WHERE is_active AND name LIKE :contains ESCAPE '\'
+            WITH c AS (
+                SELECT geom FROM restaurant
+                WHERE is_active AND name LIKE :contains ESCAPE '\'
+            ), med AS (
+                SELECT count(*) AS cnt,
+                       percentile_cont(0.5) WITHIN GROUP (ORDER BY ST_Y(geom)) AS lat,
+                       percentile_cont(0.5) WITHIN GROUP (ORDER BY ST_X(geom)) AS lng
+                FROM c
+            )
+            SELECT med.cnt, med.lat, med.lng,
+                   (SELECT count(*) FROM c
+                    WHERE ST_DWithin(c.geom::geography, ST_SetSRID(ST_MakePoint(med.lng, med.lat), 4326)::geography, :radius)
+                   ) AS nearby
+            FROM med
             """.trimIndent()
         )
             .param("contains", contains(text))
-            .query { rs, _ -> PlaceCluster(rs.getInt("cnt"), rs.getDouble("lat"), rs.getDouble("lng")) }
+            .param("radius", STATION_RADIUS_METERS)
+            .query { rs, _ ->
+                PlaceCluster(rs.getInt("cnt"), rs.getDouble("lat"), rs.getDouble("lng"), rs.getInt("nearby"))
+            }
             .single()
 
-    // 구 이름과 같으면 GU 1개를 먼저, 나머지는 가게 많은 순. 구 1개만 낼지는 도메인(areaResults)이 정한다
+    // 시·군·구 이름과 같은 묶음(SI, GU)을 먼저, 나머지는 가게 많은 순. 무엇을 낼지는 도메인(areaResults)이 정한다.
+    // 지번 주소에서 시·도, 시·군, 구, 동·가·읍·면을, 도로명 주소에서 (읍·면을 건너뛴) 도로명을 뽑는다.
+    // 제목 앞머리: 서울은 없음(`강남구 역삼동`), 광역시는 `인천 `, 도는 시·군이 맨 앞(`성남시 분당구 정자동`)
     override fun findAreaGroups(text: String): List<AreaGroup> =
         jdbc.sql(
             """
             WITH m AS (
-                SELECT split_part(jibun_address, ' ', 2) AS gu,
-                       split_part(jibun_address, ' ', 3) AS dong,
-                       split_part(road_address, ' ', 3) AS road,
+                SELECT regexp_match(jibun_address, '^(\S+) (?:(\S+[시군]) )?(?:(\S+구) )?(\S+)') AS j,
+                       regexp_match(road_address, '^\S+ (?:\S+[시군] )?(?:\S+구 )?(?:\S+[읍면] )?(\S+)') AS r,
                        geom
                 FROM restaurant
                 WHERE is_active
                   AND (jibun_address LIKE :contains ESCAPE '\' OR road_address LIKE :contains ESCAPE '\')
+            ), p AS (
+                SELECT CASE WHEN j[1] LIKE '%광역시' THEN left(j[1], -3) || ' ' ELSE '' END AS area,
+                       j[2] AS si, j[3] AS gu, j[4] AS dong, r[1] AS road, geom
+                FROM m
             ), g AS (
-                SELECT 'GU' AS kind, gu AS title, geom FROM m WHERE gu = :text
+                SELECT 'SI' AS kind, area || si AS title, geom FROM p
+                WHERE si = :text OR left(si, -1) = :text
                 UNION ALL
-                SELECT 'DONG', gu || ' ' || dong, geom FROM m
-                WHERE dong LIKE :prefix ESCAPE '\' OR (gu || ' ' || dong) LIKE :prefix ESCAPE '\'
+                SELECT 'GU', area || concat_ws(' ', si, gu), geom FROM p
+                WHERE gu = :text OR (gu IS NOT NULL AND concat_ws(' ', si, gu) = :text)
                 UNION ALL
-                SELECT 'ROAD', gu || ' ' || road, geom FROM m
-                WHERE road LIKE :prefix ESCAPE '\' OR (gu || ' ' || road) LIKE :prefix ESCAPE '\'
+                SELECT 'DONG', area || concat_ws(' ', si, gu, dong), geom FROM p
+                WHERE dong LIKE :prefix ESCAPE '\'
+                   OR concat_ws(' ', gu, dong) LIKE :prefix ESCAPE '\'
+                   OR concat_ws(' ', si, dong) LIKE :prefix ESCAPE '\'
+                   OR concat_ws(' ', si, gu, dong) LIKE :prefix ESCAPE '\'
+                UNION ALL
+                SELECT 'ROAD', area || concat_ws(' ', si, gu, road), geom FROM p
+                WHERE road LIKE :prefix ESCAPE '\'
+                   OR concat_ws(' ', gu, road) LIKE :prefix ESCAPE '\'
+                   OR concat_ws(' ', si, road) LIKE :prefix ESCAPE '\'
+                   OR concat_ws(' ', si, gu, road) LIKE :prefix ESCAPE '\'
             )
             SELECT kind,
                    title COLLATE "C" AS title,
@@ -63,7 +91,7 @@ class LocationSearchPersistenceAdapter(
                    percentile_cont(0.5) WITHIN GROUP (ORDER BY ST_X(geom)) AS lng
             FROM g
             GROUP BY kind, title COLLATE "C"
-            ORDER BY (kind = 'GU') DESC, cnt DESC, title COLLATE "C"
+            ORDER BY (kind IN ('SI', 'GU')) DESC, cnt DESC, title COLLATE "C"
             LIMIT :limit
             """.trimIndent()
         )
