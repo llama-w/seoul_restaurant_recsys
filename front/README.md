@@ -20,5 +20,5 @@ sh scripts/test.sh                         # import 검사 + xcodegen + Core swi
 CI는 없다. PR 전에 로컬에서 `scripts/test.sh`를 돌리고 결과를 PR 본문에 붙인다.
 
 ## 구조
-- `Packages/TastileCore`: Foundation(+Observation)만 import하는 로컬 SPM 패키지. 순수 함수, API 클라이언트, 상태 모델, 포트
+- `Packages/TastileCore`: Foundation(+Observation, CryptoKit)만 import하는 로컬 SPM 패키지. 순수 함수, API 클라이언트, 상태 모델, 포트
 - `Tastile/`: 앱 타깃 (어댑터 + 화면). `Config/`: xcconfig. 네이버 지도 SDK는 SPM `SPM-NMapsMap` 3.24.1 고정

@@ -2,7 +2,7 @@ import Foundation
 
 /// URLSession 기반 `TastileAPI`. 마지막 응답의 `X-Request-Id`를 보관한다 (개발자 영역에서 복사용).
 public actor APIClient: TastileAPI {
-    private let baseURL: URL
+    private nonisolated let baseURL: URL
     private let session: URLSession
     public private(set) var lastRequestId: String?
 
@@ -23,6 +23,15 @@ public actor APIClient: TastileAPI {
 
     public func signup(email: String, password: String) async throws {
         _ = try await send(Requests.signup(base: baseURL, email: email, password: password))
+    }
+
+    public nonisolated func kakaoStartURL(challenge: String) -> URL {
+        KakaoLogin.startURL(base: baseURL, challenge: challenge)
+    }
+
+    public func kakaoToken(code: String, verifier: String) async throws -> TokenPair {
+        let data = try await send(Requests.kakaoToken(base: baseURL, code: code, verifier: verifier))
+        return try decode(TokenPair.self, data)
     }
 
     public func createReview(placeId: Int, draft: ReviewDraft, token: String) async throws {

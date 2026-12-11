@@ -29,6 +29,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.llamaw.tastile
         GENERATE_INFOPLIST_FILE: NO
+        # Tastile/Assets.xcassets (원본: tastile-icon-1024.png). 로그인 화면 로고(Logo)와 같은 그림
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
       configs:
         Debug:
           INFOPLIST_FILE: Tastile/Info-Debug.plist

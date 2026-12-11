@@ -27,6 +27,11 @@ class RefreshRequest(BaseModel):
     refreshToken: str
 
 
+class KakaoTokenRequest(BaseModel):
+    code: str
+    verifier: str
+
+
 class SignupResponse(BaseModel):
     id: int
     email: str

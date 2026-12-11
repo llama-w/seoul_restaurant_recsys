@@ -1,45 +1,95 @@
 import SwiftUI
 import TastileCore
 
-/// 이메일 로그인·가입 (소셜 로그인은 2단계 B5). 성공하면 닫힌다.
+/// 카카오 로그인, 이메일 로그인·가입. 이메일은 성공하면 닫히고, 카카오는 성공하면 지도로 돌아간다.
 struct LoginScreen: View {
     let session: SessionModel
-    /// "로그인 없이 지도 둘러보기"
-    let onBrowse: () -> Void
+    /// 지도 탭으로 돌아간다 ("로그인 없이 지도 둘러보기", 카카오 로그인 성공)
+    let onShowMap: () -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var email = ""
     @State private var password = ""
     @State private var busy = false
 
+    /// Assets.xcassets 의 로고 (앱 아이콘과 같은 그림)
+    static let logoImageName = "Logo"
+
     var body: some View {
-        VStack(spacing: DesignTokens.Space.lg) {
-            HStack {
-                Button { dismiss() } label: {
-                    Image(systemName: "arrow.left").foregroundStyle(DesignTokens.onSurface)
-                        .frame(width: 40, height: 40).background(DesignTokens.surfaceLowest, in: Circle())
+        // 닫기 버튼은 스크롤 밖 상단에 고정한다: 키보드가 올라와 내용이 화면보다 길어져도 상태 표시줄 아래에 남는다
+        VStack(spacing: 0) {
+            topBar
+            GeometryReader { proxy in
+                ScrollView {
+                    VStack(spacing: DesignTokens.Space.lg) {
+                        header
+                        kakaoButton
+                        divider
+                        fields
+                        buttons
+                        Button("로그인 없이 지도 둘러보기", action: onShowMap)
+                            .font(.footnote.weight(.semibold)).foregroundStyle(DesignTokens.primary)
+                    }
+                    .padding(DesignTokens.Space.lg)
+                    .frame(maxWidth: .infinity, minHeight: proxy.size.height) // 여유가 있으면 가운데
                 }
-                .accessibilityLabel("닫기")
-                Spacer()
+                .scrollDismissesKeyboard(.interactively)
             }
-            Spacer()
-            header
-            fields
-            buttons
-            Button("로그인 없이 지도 둘러보기", action: onBrowse)
-                .font(.footnote.weight(.semibold)).foregroundStyle(DesignTokens.primary)
-            Spacer()
         }
-        .padding(DesignTokens.Space.lg)
         .background(DesignTokens.background.ignoresSafeArea())
         .onAppear { session.clearMessage() }
     }
 
+    private var topBar: some View {
+        HStack {
+            Button { dismiss() } label: {
+                Image(systemName: "arrow.left").foregroundStyle(DesignTokens.onSurface)
+                    .frame(width: 40, height: 40).background(DesignTokens.surfaceLowest, in: Circle())
+            }
+            .accessibilityLabel("닫기")
+            Spacer()
+        }
+        .padding(.horizontal, DesignTokens.Space.lg)
+        .padding(.top, DesignTokens.Space.sm)
+    }
+
     private var header: some View {
         VStack(spacing: DesignTokens.Space.sm) {
-            Image(systemName: "mappin.circle.fill").font(.system(size: 44)).foregroundStyle(DesignTokens.warmOrange)
+            Image(Self.logoImageName).resizable().frame(width: 72, height: 72)
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .accessibilityHidden(true)
             Text("Tastile").font(.largeTitle.weight(.bold)).foregroundStyle(DesignTokens.onSurface)
             Text("로그인하고 내 리뷰와 취향을 관리해보세요").font(.subheadline).foregroundStyle(DesignTokens.onSurfaceVariant)
+        }
+    }
+
+    /// 카카오 디자인 가이드: 노란 배경(#FEE500), 85% 검정 글자
+    private var kakaoButton: some View {
+        Button {
+            busy = true
+            Task {
+                let ok = await session.loginWithKakao()
+                busy = false
+                if ok { onShowMap() }
+            }
+        } label: {
+            HStack(spacing: DesignTokens.Space.sm) {
+                Image(systemName: "message.fill")
+                Text("카카오로 시작하기").font(.body.weight(.semibold))
+            }
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .foregroundStyle(Color.black.opacity(0.85))
+            .background(Color(red: 0xFE / 255, green: 0xE5 / 255, blue: 0), in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
+        }
+        .disabled(busy)
+        .accessibilityIdentifier("login.kakao")
+    }
+
+    private var divider: some View {
+        HStack(spacing: DesignTokens.Space.sm) {
+            Rectangle().fill(DesignTokens.outlineVariant).frame(height: 1)
+            Text("또는 이메일로").font(.footnote).foregroundStyle(DesignTokens.onSurfaceVariant).fixedSize()
+            Rectangle().fill(DesignTokens.outlineVariant).frame(height: 1)
         }
     }
 

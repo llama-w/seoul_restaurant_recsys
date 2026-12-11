@@ -41,4 +41,17 @@ final class KeychainTokenStoreTests: XCTestCase {
         XCTAssertNil(store.refreshToken())
         XCTAssertNil(store.email())
     }
+
+    func testKakaoFlagPersistsAndIsClearedByLogoutOrEmailLogin() {
+        let store = makeStore()
+        XCTAssertFalse(store.isKakao())
+        store.save(access: "ka", refresh: "kr", email: nil, kakao: true)
+        XCTAssertTrue(makeStore().isKakao())
+        XCTAssertNil(makeStore().email())
+        store.save(access: "a", refresh: "r", email: "a@b.com")
+        XCTAssertFalse(makeStore().isKakao())
+        store.save(access: "ka", refresh: "kr", email: nil, kakao: true)
+        store.clear()
+        XCTAssertFalse(makeStore().isKakao())
+    }
 }

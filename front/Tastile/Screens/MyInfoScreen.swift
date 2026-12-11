@@ -4,7 +4,7 @@ import TastileCore
 import UIKit
 #endif
 
-/// 내 정보: 로그인 상태(이메일 또는 "붙여넣은 토큰"), 로그아웃. 디버그 빌드에서만 "개발자" 영역.
+/// 내 정보: 로그인 상태(이메일, "카카오 계정으로 로그인됨" 또는 "붙여넣은 토큰"), 로그아웃. 디버그 빌드에서만 "개발자" 영역.
 struct MyInfoScreen: View {
     let session: SessionModel
     let api: APIClient
@@ -30,7 +30,9 @@ struct MyInfoScreen: View {
                     Text(session.displayName ?? SessionModel.pastedTokenName)
                         .font(.headline).foregroundStyle(DesignTokens.onSurface)
                         .accessibilityIdentifier("myinfo.name")
-                    Text("로그인됨").font(.footnote).foregroundStyle(DesignTokens.onSurfaceVariant)
+                    if !session.isKakao { // 카카오는 이름 자리에 이미 "로그인됨"이 있다
+                        Text("로그인됨").font(.footnote).foregroundStyle(DesignTokens.onSurfaceVariant)
+                    }
                 }
                 Spacer()
                 Button("로그아웃") { session.logout() }

@@ -5,9 +5,12 @@ import Observation
 @MainActor @Observable
 public final class SessionModel {
     public static let pastedTokenName = "붙여넣은 토큰"
+    public static let kakaoAccountName = "카카오 계정으로 로그인됨"
 
     public private(set) var isLoggedIn: Bool
     public private(set) var displayName: String?
+    /// 카카오로 로그인했으면 true (내 정보는 이메일 대신 `kakaoAccountName`)
+    public private(set) var isKakao = false
     /// 토큰 만료로 로그아웃된 뒤 "다시 로그인해 주세요" 배너
     public private(set) var reloginRequired = false
     /// 입력 칸 아래에 보일 고정 한국어 문구
@@ -17,10 +20,12 @@ public final class SessionModel {
 
     private let api: TastileAPI
     private let tokens: TokenStore
+    private let webAuth: WebAuthenticator?
 
-    public init(api: TastileAPI, tokens: TokenStore) {
+    public init(api: TastileAPI, tokens: TokenStore, webAuth: WebAuthenticator? = nil) {
         self.api = api
         self.tokens = tokens
+        self.webAuth = webAuth
         self.isLoggedIn = tokens.accessToken() != nil
         self.displayName = nil
         refreshDisplayName()
@@ -66,6 +71,49 @@ public final class SessionModel {
         return await login(email: email, password: password)
     }
 
+    /// 카카오 로그인: 로그인 창 → loginCode → verifier 와 함께 토큰 교환.
+    /// 창을 닫거나 카카오에서 취소하면 조용히 false, 그 밖의 실패는 `KakaoLogin.failureMessage`.
+    @discardableResult
+    public func loginWithKakao() async -> Bool {
+        message = nil
+        let verifier = PKCE.makeVerifier()
+        let callback: URL
+        do {
+            guard let webAuth else { throw APIError.network("로그인 창 없음") }
+            let start = api.kakaoStartURL(challenge: PKCE.challenge(for: verifier))
+            callback = try await webAuth.authenticate(url: start, callbackScheme: KakaoLogin.callbackScheme)
+        } catch is WebAuthCancelled {
+            return false
+        } catch {
+            message = KakaoLogin.failureMessage
+            return false
+        }
+        switch KakaoLogin.parseCallback(callback) {
+        case .cancelled:
+            return false
+        case .failed:
+            message = KakaoLogin.failureMessage
+            return false
+        case .code(let code):
+            return await exchangeKakao(code: code, verifier: verifier)
+        }
+    }
+
+    private func exchangeKakao(code: String, verifier: String) async -> Bool {
+        do {
+            let pair = try await api.kakaoToken(code: code, verifier: verifier)
+            tokens.save(access: pair.accessToken, refresh: pair.refreshToken, email: nil, kakao: true)
+            reloginRequired = false
+            isLoggedIn = true
+            refreshDisplayName()
+            revision += 1
+            return true
+        } catch {
+            message = KakaoLogin.failureMessage
+            return false
+        }
+    }
+
     /// 개발 토큰(디버그 빌드): 액세스 토큰만 저장, 리프레시 없음.
     public func pasteDevToken(_ token: String) {
         let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -81,6 +129,7 @@ public final class SessionModel {
         tokens.clear()
         isLoggedIn = false
         displayName = nil
+        isKakao = false
         revision += 1
     }
 
@@ -95,7 +144,8 @@ public final class SessionModel {
     public func clearMessage() { message = nil }
 
     private func refreshDisplayName() {
-        displayName = isLoggedIn ? (tokens.email() ?? Self.pastedTokenName) : nil
+        isKakao = isLoggedIn && tokens.isKakao()
+        displayName = !isLoggedIn ? nil : isKakao ? Self.kakaoAccountName : (tokens.email() ?? Self.pastedTokenName)
     }
 
     private static func message(for error: Error) -> String {

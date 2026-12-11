@@ -35,6 +35,16 @@
       "level": "INFO",
       "handlers": [],
       "propagate": true
+    },
+    "httpx": {
+      "level": "WARNING",
+      "handlers": [],
+      "propagate": true
+    },
+    "httpcore": {
+      "level": "WARNING",
+      "handlers": [],
+      "propagate": true
     }
   }
 }
