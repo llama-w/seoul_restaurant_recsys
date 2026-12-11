@@ -39,6 +39,8 @@ public final class MapModel {
     private var lastBounds: Bounds?
     /// 마지막으로 보낸 추천 요청의 토큰 (만료 분기면 nil). 세션이 바뀌었는지 판단한다.
     private var requestedToken: String?
+    /// 즐겨찾기가 바뀌어 지도로 돌아오면 다시 불러야 한다
+    private var stale = false
 
     public init(api: TastileAPI, session: SessionModel, clock: Clock = SystemClock(),
                 debounce: Duration = .milliseconds(300)) {
@@ -102,6 +104,7 @@ public final class MapModel {
     public func reload(bounds: Bounds? = nil) {
         guard let target = bounds ?? lastBounds, isUsableBounds(target) else { return }
         lastBounds = target
+        stale = false
         task?.cancel()
         task = Task { await self.load(target) }
     }
@@ -111,6 +114,15 @@ public final class MapModel {
     /// 로그인·로그아웃·토큰 변경 뒤: 마지막 요청과 토큰이 다르면 마지막 경계로 바로 다시 부른다.
     public func reloadIfSessionChanged() {
         guard lastBounds != nil, session.accessToken != requestedToken else { return }
+        reload()
+    }
+
+    /// 즐겨찾기를 바꿨을 때 (place-bookmarks.md): 지금 부르지 않고, 지도로 돌아오면(`reloadIfStale`) 한 번 부른다.
+    public func markStale() { stale = true }
+
+    /// 지도가 다시 보일 때: 즐겨찾기가 바뀌었으면 마지막 경계로 바로 다시 부른다.
+    public func reloadIfStale() {
+        guard stale else { return }
         reload()
     }
 

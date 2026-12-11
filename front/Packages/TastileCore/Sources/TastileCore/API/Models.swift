@@ -97,6 +97,11 @@ public struct RecommendResult: Equatable, Sendable, Decodable {
     }
 }
 
+/// 순위 없는 가게 목록 `{"items":[...]}` (즐겨찾기). `rank`는 0
+public struct PlaceList: Equatable, Sendable, Decodable {
+    public let items: [PlaceSummary]
+}
+
 public func decodeRecommend(_ data: Data) throws -> RecommendResult {
     try decodeEnvelope(RecommendResult.self, from: data)
 }

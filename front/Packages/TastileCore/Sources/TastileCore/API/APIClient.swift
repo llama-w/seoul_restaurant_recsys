@@ -69,6 +69,14 @@ public actor APIClient: TastileAPI {
         return try decode(FoodPreferences.self, try await send(request))
     }
 
+    public func bookmarks(token: String) async throws -> [PlaceSummary] {
+        try decode(PlaceList.self, try await send(Requests.bookmarks(base: baseURL, token: token))).items
+    }
+
+    public func setBookmark(placeId: Int, saved: Bool, token: String) async throws {
+        _ = try await send(Requests.setBookmark(base: baseURL, placeId: placeId, saved: saved, token: token))
+    }
+
     private func decode<T: Decodable>(_ type: T.Type, _ data: Data) throws -> T {
         do { return try decodeEnvelope(type, from: data) } catch { throw APIError.network("응답을 해석하지 못했어요") }
     }

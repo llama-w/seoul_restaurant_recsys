@@ -97,4 +97,20 @@ struct RequestTests {
         #expect(json["likes"] as? [String] == ["SUSHI"])
         #expect(json["dislikes"] as? [String] == [])
     }
+
+    // MARK: 즐겨찾기 (place-bookmarks.md)
+
+    @Test func bookmarkRequests() {
+        let save = Requests.setBookmark(base: base, placeId: 913, saved: true, token: "t")
+        #expect(save.httpMethod == "PUT")
+        #expect(save.url?.absoluteString == "http://localhost:9000/api/v1/places/913/bookmark")
+        #expect(save.value(forHTTPHeaderField: "Authorization") == "Bearer t")
+        let remove = Requests.setBookmark(base: base, placeId: 913, saved: false, token: "t")
+        #expect(remove.httpMethod == "DELETE")
+        #expect(remove.url?.absoluteString == "http://localhost:9000/api/v1/places/913/bookmark")
+        let list = Requests.bookmarks(base: base, token: "t")
+        #expect(list.httpMethod == "GET")
+        #expect(list.url?.absoluteString == "http://localhost:9000/api/v1/places/bookmarks")
+        #expect(list.value(forHTTPHeaderField: "Authorization") == "Bearer t")
+    }
 }

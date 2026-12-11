@@ -21,6 +21,10 @@ public protocol TastileAPI: Sendable {
     func preferences(token: String) async throws -> FoodPreferences
     /// 전체 교체. 저장하면 온보딩을 마친 것이다
     func savePreferences(likes: [String], dislikes: [String], token: String) async throws -> FoodPreferences
+    /// 내 즐겨찾기 (최근 저장 순, 문 닫은 가게는 빠진다)
+    func bookmarks(token: String) async throws -> [PlaceSummary]
+    /// `saved`면 저장(PUT), 아니면 해제(DELETE). 둘 다 이미 그 상태여도 성공
+    func setBookmark(placeId: Int, saved: Bool, token: String) async throws
 }
 
 /// 토큰 저장소 포트 (앱에서는 Keychain). `email`은 내 정보 표시용 (개발 토큰·카카오면 nil).
