@@ -451,5 +451,82 @@ struct MapModelTests {
         try? await Task.sleep(for: .milliseconds(30))
         #expect(rig.api.recommendCalls.count == 2)
     }
+
+    // ---- 지도 점 (spec/features/front-map-dots.md)
+
+    func at(_ id: Int, lat: Double = 37.5, lng: Double = 127) -> PlaceSummary {
+        PlaceSummary(id: id, name: "가게\(id)", category: "KOREAN", lat: lat, lng: lng, reviewCount: 0, ratingAvg: nil, rank: id)
+    }
+
+    func loaded(_ items: [PlaceSummary]) async -> Rig {
+        let rig = Rig()
+        rig.api.recommendHandler = { _, _ in RecommendResult(strategy: .popularity, items: items) }
+        rig.model.reload(bounds: b1)
+        await waitUntil { rig.model.items.count == items.count }
+        return rig
+    }
+
+    @Test func selectedPlaceIsDrawnOutsideTheClusters() async {
+        let rig = await loaded([at(1), at(2), at(3)])
+        #expect(rig.model.clusteredItems.map(\.id) == [1, 2, 3])
+        #expect(rig.model.selectedItem == nil)
+        rig.model.select(placeId: 2)
+        #expect(rig.model.clusteredItems.map(\.id) == [1, 3])
+        #expect(rig.model.selectedItem?.id == 2)
+    }
+
+    @Test func tappingAClusterBelowMaxZoomZoomsInTwoLevels() async {
+        let rig = await loaded([at(1), at(2)])
+        #expect(rig.model.clusterTapped(ids: [1, 2], zoom: 15, maxZoom: 21) == .zoom(to: 17))
+        #expect(rig.model.clusterTapped(ids: [1, 2], zoom: 20, maxZoom: 21) == .zoom(to: 21))
+        #expect(rig.model.listItems.map(\.id) == [1, 2])
+        #expect(!rig.model.isListNarrowed)
+    }
+
+    @Test func tappingAClusterAtMaxZoomNarrowsTheListToItsPlacesInRankOrder() async {
+        let rig = await loaded([at(1), at(2), at(3), at(4)])
+        #expect(rig.model.clusterTapped(ids: [4, 2], zoom: 21, maxZoom: 21) == .showList)
+        #expect(rig.model.listItems.map(\.id) == [2, 4])
+        #expect(rig.model.isListNarrowed)
+        // 지도 점과 고른 가게는 그대로다
+        #expect(rig.model.clusteredItems.map(\.id) == [1, 2, 3, 4])
+    }
+
+    @Test func movingTheMapBringsTheWholeListBack() async {
+        let rig = await loaded([at(1), at(2), at(3)])
+        _ = rig.model.clusterTapped(ids: [1, 2], zoom: 21, maxZoom: 21)
+        rig.model.userMovedMap()
+        #expect(rig.model.listItems.map(\.id) == [1, 2, 3])
+        #expect(!rig.model.isListNarrowed)
+    }
+
+    @Test func newResultsBringTheWholeListBack() async {
+        let rig = await loaded([at(1), at(2), at(3)])
+        _ = rig.model.clusterTapped(ids: [1, 2], zoom: 21, maxZoom: 21)
+        let next = [at(7), at(8)]
+        rig.api.recommendHandler = { _, _ in RecommendResult(strategy: .popularity, items: next) }
+        rig.model.reload()
+        await waitUntil { rig.model.items.first?.id == 7 }
+        #expect(rig.model.listItems.map(\.id) == [7, 8])
+    }
+
+    @Test func tasteChipOpensLoginOnlyForGuests() {
+        #expect(Rig().model.tasteChipNeedsLogin)
+        #expect(!Rig(token: "t").model.tasteChipNeedsLogin)
+    }
+
+    @Test func afterLoggingInFromTheTasteChipTheMapReloadsWithTheToken() async {
+        let rig = Rig()
+        rig.api.recommendHandler = { _, token in RecommendResult(strategy: token == nil ? .popularity : .preference, items: []) }
+        rig.model.reload(bounds: b1)
+        await waitUntil { rig.model.strategy == .popularity }
+        #expect(rig.model.tasteChipNeedsLogin)
+        rig.api.loginResult = .success(TokenPair(accessToken: "new", refreshToken: "r"))
+        _ = await rig.session.login(email: "a@b.com", password: "pass1234word")
+        rig.model.reloadIfSessionChanged()
+        await waitUntil { rig.model.strategy == .preference }
+        #expect(rig.api.recommendCalls.last?.1 == "new")
+        #expect(rig.api.recommendCalls.last?.0 == b1)
+    }
 }
 
