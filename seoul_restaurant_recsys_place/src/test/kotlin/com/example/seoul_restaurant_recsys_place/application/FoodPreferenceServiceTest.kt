@@ -3,6 +3,7 @@ package com.example.seoul_restaurant_recsys_place.application
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.PreferenceView
 import com.example.seoul_restaurant_recsys_place.application.port.out.FoodPreferencePort
 import com.example.seoul_restaurant_recsys_place.application.port.out.StoredTaste
+import com.example.seoul_restaurant_recsys_place.application.port.out.TasteSignals
 import com.example.seoul_restaurant_recsys_place.application.service.FoodPreferenceService
 import com.example.seoul_restaurant_recsys_place.domain.FoodPreference
 import com.example.seoul_restaurant_recsys_place.domain.InvalidPreferenceException
@@ -19,6 +20,7 @@ class FoodPreferenceServiceTest {
             saved[userId] = preference
         }
         override fun findWithReviewCount(userId: Long, reviewCountUpTo: Int) = StoredTaste(saved[userId], 0)
+        override fun findTasteSignals(userId: Long) = TasteSignals(saved[userId], emptyList())
     }
 
     @Test

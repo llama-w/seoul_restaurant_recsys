@@ -44,6 +44,7 @@ class SearchPlacesServiceTest {
             limit: Int,
             excludedRawCategories: Set<String>,
             onlyRawCategories: Set<String>?,
+            nearCenterFirst: Boolean,
         ): List<PlaceSummary> {
             searchCalls++
             lastBbox = bbox
