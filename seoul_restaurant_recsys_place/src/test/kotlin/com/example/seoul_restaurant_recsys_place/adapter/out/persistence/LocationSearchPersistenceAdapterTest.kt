@@ -284,6 +284,12 @@ class LocationSearchPersistenceAdapterTest {
         assertTrue(adapter.findAddressGroups("강남대로 396").isEmpty())
         assertEquals(0, adapter.findStationCluster("강남역").count)
     }
+
+    // 2자 검색어의 LIKE '%..%'는 generic plan 이면 trigram GIN 전체 스캔(실측 300ms)을 탄다. 매번 값으로 계획을 세운다
+    @Test
+    fun `커넥션은 검색어 값으로 매번 실행 계획을 세운다`() {
+        assertEquals("force_custom_plan", jdbc.sql("SHOW plan_cache_mode").query(String::class.java).single())
+    }
 }
 
 class EscapeLikeTest {
