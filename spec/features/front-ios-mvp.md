@@ -58,6 +58,9 @@
 - 표시: 업종 한글명, 이름, 별점(소수 1자리)·`리뷰 N개`, 위치 미리보기(높이 160pt 작은 네이버 지도, 그 음식점 핀 1개, 조작 끔), `리뷰 쓰기` 버튼
 - 비로그인 상태에서 `리뷰 쓰기`를 누르면 로그인 화면으로 보낸다
 
+- **주소 (2026-12-11 추가)**: 실제 음식점 데이터로 바뀌어 주소가 생겼다. place의 목록·추천 응답 항목에 `roadAddress`(문자열 또는 null, 없으면 지번 주소로 대신하지 않음)를 더하고 상세에 표시한다. null이면 주소 줄을 숨긴다. v1 안의 필드 추가라 기존 클라이언트는 그대로 동작한다
+- **핀 가림 (2026-12-11 추가)**: 핀이나 목록 항목을 골라 시트가 펼쳐져도, 고른 핀이 시트 위 보이는 영역에 있도록 카메라를 옮긴다. 이 카메라 이동만으로는 추천을 다시 부르지 않는다(고른 항목이 사라지지 않게)
+
 ### 리뷰 쓰기
 - 별 5개(필수, 기본 선택 없음) + "상세 리뷰 더 쓰기 (선택)" 펼침 본문. 글자 수 표시 `n / 1000` (서버 규칙과 같게 앞뒤 공백 제거 후 유니코드 코드 포인트 수)
 - 등록 버튼은 별점을 골라야 활성. 보내기 전 클라이언트 검증은 서버 규칙과 같은 순수 함수(`ReviewDraft.validate`)
@@ -121,7 +124,7 @@ front/
 | CI | **없음 — 로컬만** (결정 Q7, 2026-12-09 사용자 최종: "무조건 로컬로만"). 테스트는 개발 맥에서 `front/scripts/test.sh`(Core `swift test` + `xcodebuild test`)로 돌리고, PR 본문에 실행 결과를 붙인다. GitHub Actions에 iOS·Core 잡을 만들지 않는다 |
 
 ## API
-백엔드 변경 없음. `contracts/` 변경 없음. 앱이 쓰는 요청·응답은 각 스펙이 정본이다: [auth-signup-login.md](auth-signup-login.md), [place-recommend.md](place-recommend.md), [place-bbox-search.md](place-bbox-search.md)(`PlaceSummary` 모양, `ratingAvg` null 가능), [place-review-create.md](place-review-create.md), [gateway-kong.md](gateway-kong.md)(`401 GATEWAY_INVALID_TOKEN`, 502/503/504는 Kong 기본 형식 `{"message"}`).
+(2026-12-11) 위 `roadAddress` 추가를 빼면 백엔드 변경 없음. `contracts/` 변경 없음. 앱이 쓰는 요청·응답은 각 스펙이 정본이다: [auth-signup-login.md](auth-signup-login.md), [place-recommend.md](place-recommend.md), [place-bbox-search.md](place-bbox-search.md)(`PlaceSummary` 모양, `ratingAvg` null 가능), [place-review-create.md](place-review-create.md), [gateway-kong.md](gateway-kong.md)(`401 GATEWAY_INVALID_TOKEN`, 502/503/504는 Kong 기본 형식 `{"message"}`).
 
 ## 인수 조건
 
@@ -160,6 +163,9 @@ front/
 - [ ] Given 가입 201 Then 같은 자격으로 로그인이 이어서 1번 호출된다. 가입 409 Then 로그인 호출 없음, 문구 `이미 가입된 이메일이에요`
 - [ ] Given `ReviewModel` When 201 Then "지도 새로고침" 신호가 1번 나간다. When 409 Then 문구 `이미 리뷰를 남긴 곳이에요`, 신호 없음
 - [ ] Given `TastileCore` 소스 When `import` 문을 모으면 Then `Foundation`(+`Observation`) 외에 없다 (SwiftUI·UIKit·NMapsMap 금지. 테스트 또는 `scripts/test.sh`의 grep 검사)
+
+- [ ] (2026-12-11) Given 주소가 있는 음식점과 없는 음식점 When 목록·추천을 부르면 Then 항목에 `roadAddress`가 각각 문자열과 null로 있고, Core는 그 필드가 없는 응답도 디코딩한다
+- [ ] (2026-12-11) Given 고른 항목 때문에 카메라가 움직임 When `cameraIdle` Then 추천을 다시 부르지 않는다. 그 뒤 사용자가 지도를 움직이면 다시 부른다
 
 ### 단위 — 앱 타깃 (`xcodebuild test -scheme Tastile -destination 'platform=iOS Simulator,name=<설치된 iPhone>'`)
 - [ ] Given `KeychainTokenStore` When 저장 → 읽기 → 삭제 → 읽기 Then 같은 값 → `nil`. 새 인스턴스로 읽어도 같은 값 (앱 재시작 시 유지)

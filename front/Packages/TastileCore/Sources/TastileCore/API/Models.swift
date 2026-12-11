@@ -25,7 +25,7 @@ public enum Strategy: Equatable, Sendable, Decodable {
     }
 }
 
-public struct PlaceSummary: Equatable, Sendable, Decodable, Identifiable {
+public struct PlaceSummary: Hashable, Sendable, Decodable, Identifiable {
     public let id: Int
     public let name: String
     public let category: String
@@ -33,13 +33,15 @@ public struct PlaceSummary: Equatable, Sendable, Decodable, Identifiable {
     public let lng: Double
     public let reviewCount: Int
     public let ratingAvg: Double?
+    /// 도로명 주소 (2026-12-11 추가). 없거나 옛 응답이면 nil
+    public let roadAddress: String?
     /// 응답 순서대로 1부터 (서버 필드가 아니라 `RecommendResult`가 붙인다)
     public var rank: Int
 
-    enum CodingKeys: String, CodingKey { case id, name, category, lat, lng, reviewCount, ratingAvg }
+    enum CodingKeys: String, CodingKey { case id, name, category, lat, lng, reviewCount, ratingAvg, roadAddress }
 
     public init(id: Int, name: String, category: String, lat: Double, lng: Double,
-                reviewCount: Int, ratingAvg: Double?, rank: Int = 0) {
+                reviewCount: Int, ratingAvg: Double?, roadAddress: String? = nil, rank: Int = 0) {
         self.id = id
         self.name = name
         self.category = category
@@ -47,6 +49,7 @@ public struct PlaceSummary: Equatable, Sendable, Decodable, Identifiable {
         self.lng = lng
         self.reviewCount = reviewCount
         self.ratingAvg = ratingAvg
+        self.roadAddress = roadAddress
         self.rank = rank
     }
 
@@ -59,7 +62,8 @@ public struct PlaceSummary: Equatable, Sendable, Decodable, Identifiable {
             lat: try c.decode(Double.self, forKey: .lat),
             lng: try c.decode(Double.self, forKey: .lng),
             reviewCount: try c.decodeIfPresent(Int.self, forKey: .reviewCount) ?? 0,
-            ratingAvg: try c.decodeIfPresent(Double.self, forKey: .ratingAvg)
+            ratingAvg: try c.decodeIfPresent(Double.self, forKey: .ratingAvg),
+            roadAddress: try c.decodeIfPresent(String.self, forKey: .roadAddress)
         )
     }
 }

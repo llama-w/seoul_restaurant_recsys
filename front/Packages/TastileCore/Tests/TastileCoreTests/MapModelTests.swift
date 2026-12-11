@@ -350,4 +350,46 @@ struct MapModelTests {
         #expect(CategoryLabel.emptyMessage(for: "CAFE") == "이 지역에는 카페/디저트가 없어요")
         #expect(CategoryLabel.emptyMessage(for: "ETC") == "이 지역에는 기타가 없어요")
     }
+
+    /// (2026-12-11) 고른 핀을 보이게 하려고 앱이 옮긴 카메라는 추천을 다시 부르지 않는다. 그 뒤 사용자 이동은 부른다
+    @Test func cameraMovedForSelectionDoesNotReload() async {
+        let rig = Rig()
+        rig.model.cameraIdle(bounds: b1, movedForSelection: true)
+        try? await Task.sleep(for: .milliseconds(30))
+        rig.clock.advance(by: .seconds(1))
+        try? await Task.sleep(for: .milliseconds(30))
+        #expect(rig.api.recommendCalls.isEmpty)
+
+        rig.model.cameraIdle(bounds: b2)
+        await waitUntil { rig.clock.pendingSleepers == 1 }
+        rig.clock.advance(by: .milliseconds(300))
+        await waitUntil { rig.api.recommendCalls.count >= 1 }
+        #expect(rig.api.recommendCalls.count == 1)
+        #expect(rig.api.recommendCalls[0].0 == b2)
+    }
+
+    /// 선택 이동 뒤 바로 부르는 경우(리뷰 등록 뒤 등)는 옮겨진 화면 경계를 쓴다
+    @Test func cameraMovedForSelectionUpdatesBoundsForLaterReload() async {
+        let rig = Rig()
+        rig.model.reload(bounds: b1)
+        await waitUntil { rig.api.recommendCalls.count == 1 }
+        rig.model.cameraIdle(bounds: b2, movedForSelection: true)
+        rig.model.reload()
+        await waitUntil { rig.api.recommendCalls.count == 2 }
+        #expect(rig.api.recommendCalls[1].0 == b2)
+    }
+
+    /// 리뷰 등록 뒤: 토스트를 켜고 디바운스 없이 1번 다시 부른다
+    @Test func reviewedShowsToastAndReloadsOnce() async {
+        let rig = Rig()
+        rig.model.reload(bounds: b1)
+        await waitUntil { rig.api.recommendCalls.count == 1 }
+        rig.model.reviewed()
+        #expect(rig.model.toast == "리뷰를 남겼어요")
+        await waitUntil { rig.api.recommendCalls.count == 2 }
+        try? await Task.sleep(for: .milliseconds(30))
+        #expect(rig.api.recommendCalls.count == 2)
+        rig.model.dismissToast()
+        #expect(rig.model.toast == nil)
+    }
 }

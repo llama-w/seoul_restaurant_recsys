@@ -13,6 +13,8 @@ public final class MapModel {
     public private(set) var selectedPlaceId: Int?
     /// 고른 업종 코드 (nil = 전체). 앱을 다시 켜면 전체.
     public private(set) var selectedCategory: String?
+    /// 리뷰 등록 뒤 지도에 잠깐 보일 문구 ("리뷰를 남겼어요")
+    public private(set) var toast: String?
     /// 지금 보이는 결과를 부를 때 쓴 업종 (제목·빈 문구는 이 값을 따른다)
     private var loadedCategory: String?
 
@@ -70,9 +72,12 @@ public final class MapModel {
     }
 
     /// 카메라 이동이 끝났을 때. 쓸 수 없는 경계면 아무것도 하지 않는다.
-    public func cameraIdle(bounds: Bounds) {
+    /// `movedForSelection`: 고른 핀이 시트에 가리지 않게 앱이 옮긴 이동이면 참. 경계만 기억하고 다시 부르지 않는다
+    /// (고른 항목이 결과에서 사라지지 않게).
+    public func cameraIdle(bounds: Bounds, movedForSelection: Bool = false) {
         guard isUsableBounds(bounds) else { return }
         lastBounds = bounds
+        if movedForSelection { return }
         task?.cancel()
         task = Task { [clock, debounce] in
             do { try await clock.sleep(for: debounce) } catch { return }
@@ -97,6 +102,14 @@ public final class MapModel {
     }
 
     public func select(placeId: Int?) { selectedPlaceId = placeId }
+
+    /// 리뷰를 등록했을 때: 토스트를 켜고 바로 다시 부른다 (worker fold-in이 비동기라 바로 als가 아닐 수 있다).
+    public func reviewed() {
+        toast = "리뷰를 남겼어요"
+        reload()
+    }
+
+    public func dismissToast() { toast = nil }
 
     private func load(_ bounds: Bounds) async {
         do {

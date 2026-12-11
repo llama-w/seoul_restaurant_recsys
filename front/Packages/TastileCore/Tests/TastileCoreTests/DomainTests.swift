@@ -52,4 +52,22 @@ struct DomainTests {
         #expect(ReviewDraft.codePointCount("  가나 ") == 2)
         #expect(ReviewDraft.codePointCount("👍") == 1)
     }
+
+    /// 상세 화면의 `리뷰 N개` (천 단위 쉼표)
+    @Test func reviewCountLabel() {
+        #expect(RatingFormat.reviewCountLabel(342) == "리뷰 342개")
+        #expect(RatingFormat.reviewCountLabel(1284) == "리뷰 1,284개")
+        #expect(RatingFormat.reviewCountLabel(0) == "리뷰 0개")
+    }
+
+    /// 상세 화면 별 5개: 0.5 단위로 내림 (4.8 -> 별 4개 반, 시안과 같음)
+    @Test func starFills() {
+        typealias F = RatingFormat.StarFill
+        #expect(RatingFormat.stars(4.8) == [F.full, .full, .full, .full, .half])
+        #expect(RatingFormat.stars(4.0) == [F.full, .full, .full, .full, .empty])
+        #expect(RatingFormat.stars(4.35) == [F.full, .full, .full, .full, .empty])
+        #expect(RatingFormat.stars(0.5) == [F.half, .empty, .empty, .empty, .empty])
+        #expect(RatingFormat.stars(5.0) == [F.full, .full, .full, .full, .full])
+        #expect(RatingFormat.stars(nil) == [F.empty, .empty, .empty, .empty, .empty])
+    }
 }
