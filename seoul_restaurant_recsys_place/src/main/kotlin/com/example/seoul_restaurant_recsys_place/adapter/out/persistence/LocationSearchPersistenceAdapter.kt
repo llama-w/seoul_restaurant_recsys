@@ -50,21 +50,31 @@ class LocationSearchPersistenceAdapter(
 
     // 시·군·구 이름과 같은 묶음(SI, GU)을 먼저, 나머지는 가게 많은 순. 무엇을 낼지는 도메인(areaResults)이 정한다.
     // 지번 주소에서 시·도, 시·군, 구, 동·가·읍·면을, 도로명 주소에서 (읍·면을 건너뛴) 도로명을 뽑는다.
+    // 정규식(regexp_match)은 열마다 다시 계산돼 수 배 느려서 공백으로 나눈 배열과 끝 글자로 판단한다 (m은 한 번만 계산)
     // 제목 앞머리: 서울은 없음(`강남구 역삼동`), 광역시는 `인천 `, 도는 시·군이 맨 앞(`성남시 분당구 정자동`)
     override fun findAreaGroups(text: String): List<AreaGroup> =
         jdbc.sql(
             """
-            WITH m AS (
-                SELECT regexp_match(jibun_address, '^(\S+) (?:(\S+[시군]) )?(?:(\S+구) )?(\S+)') AS j,
-                       regexp_match(road_address, '^\S+ (?:\S+[시군] )?(?:\S+구 )?(?:\S+[읍면] )?(\S+)') AS r,
-                       geom
+            WITH m AS MATERIALIZED (
+                SELECT string_to_array(jibun_address, ' ') AS j, string_to_array(road_address, ' ') AS r, geom
                 FROM restaurant
                 WHERE is_active
                   AND (jibun_address LIKE :contains ESCAPE '\' OR road_address LIKE :contains ESCAPE '\')
+            ), a AS (
+                SELECT j, r, geom,
+                       CASE WHEN right(j[2], 1) IN ('시', '군') THEN j[2] END AS si,
+                       CASE WHEN right(j[2], 1) = '구' THEN j[2]
+                            WHEN right(j[2], 1) IN ('시', '군') AND right(j[3], 1) = '구' THEN j[3] END AS gu
+                FROM m
+            ), b AS (
+                SELECT j, r, geom, si, gu, 2 + (si IS NOT NULL)::int + (gu IS NOT NULL)::int AS k FROM a
             ), p AS (
                 SELECT CASE WHEN j[1] LIKE '%광역시' THEN left(j[1], -3) || ' ' ELSE '' END AS area,
-                       j[2] AS si, j[3] AS gu, j[4] AS dong, r[1] AS road, geom
-                FROM m
+                       si, gu,
+                       j[3 + (si IS NOT NULL AND gu IS NOT NULL)::int] AS dong,
+                       CASE WHEN right(r[k], 1) IN ('읍', '면') THEN r[k + 1] ELSE r[k] END AS road,
+                       geom
+                FROM b
             ), g AS (
                 SELECT 'SI' AS kind, area || si AS title, geom FROM p
                 WHERE si = :text OR left(si, -1) = :text
