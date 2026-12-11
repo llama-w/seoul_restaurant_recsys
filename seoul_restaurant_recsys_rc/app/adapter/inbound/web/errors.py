@@ -44,7 +44,7 @@ def register_error_handlers(app: FastAPI) -> None:
             request,
             400,
             "RECOMMEND_INVALID_CANDIDATES",
-            "candidateIds는 중복 없는 양의 정수 0~1000개여야 합니다.",
+            "candidateIds는 중복 없는 양의 정수 0~5000개여야 합니다.",
         )
 
     @app.exception_handler(RecommendUnavailableError)
