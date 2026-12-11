@@ -66,8 +66,11 @@ struct MapScreen: View {
                         .padding(.bottom, sheetHeight + DesignTokens.Space.sm)
                         .transition(.opacity)
                         .task {
-                            try? await Task.sleep(for: .seconds(2))
-                            model.dismissToast()
+                            // 화면 전환으로 작업이 취소되면 닫지 않는다 (지도로 돌아오면 다시 2초)
+                            do {
+                                try await Task.sleep(for: .seconds(2))
+                                model.dismissToast()
+                            } catch {}
                         }
                 }
                 PlaceSheet(model: model, expanded: $expanded, height: sheetHeight) { item in
