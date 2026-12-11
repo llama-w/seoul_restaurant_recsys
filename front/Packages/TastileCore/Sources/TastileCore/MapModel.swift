@@ -95,6 +95,7 @@ public final class MapModel {
     }
 
     public var sheetTitle: String {
+        if isListNarrowed { return "이 자리 가게 \(listItems.count)" } // 숫자 동그라미로 좁힌 동안
         guard let code = loadedCategory else {
             switch strategy {
             case .als?, .preference?: return "내 취향 맛집 20"

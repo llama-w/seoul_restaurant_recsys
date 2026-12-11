@@ -5,15 +5,18 @@ import java.util.UUID
 
 class InvalidReviewException(message: String) : RuntimeException(message)
 
-/** 등록할 리뷰 입력. rating은 1~5, content는 앞뒤 공백 제거 후 0~1000자(유니코드 코드 포인트, 이모지 1개 = 1자)이며 비면 null로 정규화한다. */
-class NewReview private constructor(val rating: Int, val content: String?) {
+/**
+ * 등록할 리뷰 입력. rating은 1~5, content는 앞뒤 공백 제거 후 0~1000자(유니코드 코드 포인트, 이모지 1개 = 1자)이며 비면 null로 정규화한다.
+ * tags는 선택 버튼 코드 (중복은 하나로, 모르는 코드는 오류, 없으면 빈 집합).
+ */
+class NewReview private constructor(val rating: Int, val content: String?, val tags: Set<ReviewTag>) {
 
     companion object {
         const val MIN_RATING = 1
         const val MAX_RATING = 5
         const val MAX_CONTENT_LENGTH = 1000
 
-        fun of(rating: Int?, content: String?): NewReview {
+        fun of(rating: Int?, content: String?, tags: List<String> = emptyList()): NewReview {
             if (rating == null || rating !in MIN_RATING..MAX_RATING) {
                 throw InvalidReviewException("rating은 $MIN_RATING~$MAX_RATING 사이의 정수여야 합니다.")
             }
@@ -21,7 +24,7 @@ class NewReview private constructor(val rating: Int, val content: String?) {
             if (normalized != null && normalized.codePointCount(0, normalized.length) > MAX_CONTENT_LENGTH) {
                 throw InvalidReviewException("content는 ${MAX_CONTENT_LENGTH}자 이하여야 합니다.")
             }
-            return NewReview(rating, normalized)
+            return NewReview(rating, normalized, ReviewTags.parse(tags))
         }
     }
 }

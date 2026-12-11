@@ -12,6 +12,7 @@ import com.example.seoul_restaurant_recsys_place.application.port.out.Restaurant
 import com.example.seoul_restaurant_recsys_place.domain.PlaceSummary
 import com.example.seoul_restaurant_recsys_place.domain.RankingStrategy
 import com.example.seoul_restaurant_recsys_place.domain.Review
+import com.example.seoul_restaurant_recsys_place.domain.ReviewTag
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
@@ -114,6 +115,35 @@ class ReviewControllerTest {
             jsonPath("$.result.content") { value(null as Any?) }
         }
         assertNull(useCase.lastCommand!!.review.content)
+    }
+
+    @Test
+    fun `tags를 고르면 중복을 하나로 쳐서 넘기고, tags가 없거나 null이거나 빈 배열이면 빈 집합`() {
+        postReview(body = """{"rating":5,"tags":["SOLO","VALUE","SOLO"]}""").andExpect { status { isCreated() } }
+        assertEquals(setOf(ReviewTag.SOLO, ReviewTag.VALUE), useCase.lastCommand!!.review.tags)
+
+        listOf("""{"rating":5}""", """{"rating":5,"tags":null}""", """{"rating":5,"tags":[]}""").forEach { body ->
+            useCase.lastCommand = null
+            postReview(body = body).andExpect { status { isCreated() } }
+            assertEquals(emptySet(), useCase.lastCommand!!.review.tags, body)
+        }
+    }
+
+    @Test
+    fun `모르는 tags 코드나 배열이 아닌 tags는 400 PLACE_INVALID_REVIEW이고 저장을 부르지 않는다`() {
+        listOf(
+            """{"rating":5,"tags":["NOISY"]}""",
+            """{"rating":5,"tags":["SOLO","solo"]}""",
+            """{"rating":5,"tags":"SOLO"}""",
+            """{"rating":5,"tags":[1]}""",
+            """{"rating":5,"tags":[null]}""",
+        ).forEach { body ->
+            postReview(body = body).andExpect {
+                status { isBadRequest() }
+                jsonPath("$.result.errorCode") { value("PLACE_INVALID_REVIEW") }
+            }
+        }
+        assertNull(useCase.lastCommand)
     }
 
     @Test

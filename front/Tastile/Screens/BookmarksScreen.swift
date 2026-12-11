@@ -25,7 +25,7 @@ struct BookmarksScreen: View {
                 .navigationDestination(for: Route.self) { route in
                     switch route {
                     case .detail(let place):
-                        PlaceDetailScreen(place: place, showsMap: naver.showsMap, bookmarks: bookmarks, onLogin: onLogin) {
+                        PlaceDetailScreen(place: place, api: api, showsMap: naver.showsMap, bookmarks: bookmarks, onLogin: onLogin) {
                             if session.isLoggedIn { path.append(.review(place)) } else { onLogin() }
                         }
                     case .review(let place):

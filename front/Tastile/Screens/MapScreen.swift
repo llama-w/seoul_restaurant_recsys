@@ -33,7 +33,7 @@ struct MapScreen: View {
                 .navigationDestination(for: Route.self) { route in
                     switch route {
                     case .detail(let place):
-                        PlaceDetailScreen(place: place, showsMap: naver.showsMap, bookmarks: bookmarks, onLogin: onLogin) {
+                        PlaceDetailScreen(place: place, api: api, showsMap: naver.showsMap, bookmarks: bookmarks, onLogin: onLogin) {
                             writeReview(place)
                         }
                     case .review(let place):

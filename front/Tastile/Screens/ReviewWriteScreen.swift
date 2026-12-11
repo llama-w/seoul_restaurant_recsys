@@ -1,7 +1,7 @@
 import SwiftUI
 import TastileCore
 
-/// 리뷰 쓰기: 음식 별점(1~5, 3점에서 시작) + 선택 본문. 항목별 평점·태그는 API가 없어 그리지 않는다.
+/// 리뷰 쓰기: 음식 별점(1~5, 3점에서 시작) + 선택 버튼(0~5개, place-review-tags.md) + 선택 본문.
 /// 별점마다 추천에 생기는 일을 보여 주고, 5점은 등록 전에 한 번 묻는다 (front-map-dots.md "별점 기본 3점").
 struct ReviewWriteScreen: View {
     @State private var model: ReviewModel
@@ -19,6 +19,7 @@ struct ReviewWriteScreen: View {
             VStack(alignment: .leading, spacing: DesignTokens.Space.md) {
                 header
                 ratingCard
+                tagsCard
                 contentSection
                 Text("작성자는 표시되지 않아요")
                     .font(.footnote).foregroundStyle(DesignTokens.onSurfaceVariant)
@@ -35,6 +36,8 @@ struct ReviewWriteScreen: View {
         .background(DesignTokens.background.ignoresSafeArea())
         .navigationTitle("리뷰 쓰기")
         .navigationBarTitleDisplayMode(.inline)
+        // 화면이 길어 탭 막대가 등록 버튼을 가린다. 쓰는 동안만 숨기고 뒤로 가면 다시 보인다 (place-review-tags.md)
+        .toolbar(.hidden, for: .tabBar)
         .alert(ReviewModel.fiveStarTitle, isPresented: Binding(
             get: { model.asksFiveStars }, set: { if !$0 { model.keepEditing() } })
         ) {
@@ -100,6 +103,34 @@ struct ReviewWriteScreen: View {
         }
         .frame(maxWidth: .infinity)
         .modifier(Panel())
+    }
+
+    private var tagsCard: some View {
+        VStack(alignment: .leading, spacing: DesignTokens.Space.sm) {
+            Text(ReviewModel.tagsTitle).font(.subheadline.weight(.semibold)).foregroundStyle(DesignTokens.onSurface)
+                .accessibilityIdentifier("review.tagsTitle")
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: DesignTokens.Space.sm)],
+                      alignment: .leading, spacing: DesignTokens.Space.sm) {
+                ForEach(ReviewTag.allCases, id: \.self) { tag in tagButton(tag) }
+            }
+        }
+        .modifier(Panel())
+    }
+
+    private func tagButton(_ tag: ReviewTag) -> some View {
+        let selected = model.tags.contains(tag)
+        return Button { model.toggle(tag) } label: {
+            Text(tag.label).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .foregroundStyle(selected ? Color.white : DesignTokens.onSurface)
+                .background(selected ? DesignTokens.warmOrange : DesignTokens.surfaceLowest,
+                            in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
+                .overlay(RoundedRectangle(cornerRadius: DesignTokens.Radius.card)
+                    .stroke(selected ? DesignTokens.warmOrange : DesignTokens.outlineVariant))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("review.tag.\(tag.rawValue)")
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private var contentSection: some View {

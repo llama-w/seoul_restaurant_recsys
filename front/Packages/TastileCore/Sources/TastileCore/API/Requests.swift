@@ -24,9 +24,17 @@ public enum Requests {
     }
 
     public static func createReview(base: URL, placeId: Int, draft: ReviewDraft, token: String) -> URLRequest {
-        struct Body: Encodable { let rating: Int; let content: String? }
-        var r = post(base, "/api/v1/places/\(placeId)/reviews", Body(rating: draft.rating, content: draft.content))
+        struct Body: Encodable { let rating: Int; let content: String?; let tags: [String] }
+        let body = Body(rating: draft.rating, content: draft.content, tags: draft.tags.map(\.rawValue))
+        var r = post(base, "/api/v1/places/\(placeId)/reviews", body)
         authorize(&r, token)
+        return r
+    }
+
+    /// 가게의 선택 버튼 개수 (로그인 불필요)
+    public static func reviewTags(base: URL, placeId: Int) -> URLRequest {
+        var r = URLRequest(url: URL(string: base.absoluteString + "/api/v1/places/\(placeId)/review-tags")!)
+        r.httpMethod = "GET"
         return r
     }
 
