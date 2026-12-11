@@ -10,6 +10,7 @@ from sim_users.__main__ import (
     NoRestaurantsError,
     build_dataset,
     parse_args,
+    parse_purge_args,
     run_load,
     run_purge,
 )
@@ -218,3 +219,15 @@ def test_purge_never_connects_to_place():
 def test_restaurant_ref_row_column_order_is_id_category_lng_lat():
     ref = RestaurantRef(12, "CAFE", 127.02, 37.51)
     assert loader.restaurant_ref_row(ref) == (12, "CAFE", 127.02, 37.51)
+
+
+# --- purge 하위 명령 ---
+def test_purge_command_defaults_to_dry_run_and_yes_confirms():
+    assert parse_purge_args([]).yes is False
+    assert parse_purge_args(["--yes"]).yes is True
+
+
+def test_purge_command_rejects_load_arguments():
+    with pytest.raises(SystemExit) as e:
+        parse_purge_args(["--users", "3"])
+    assert e.value.code == 2
