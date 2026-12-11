@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// 리뷰 쓰기 상태. 별점(필수) + 선택 본문을 서버 규칙(`ReviewDraft.validate`)으로 검증해 보낸다.
+/// 리뷰 쓰기 상태. 별점(필수) + 선택 버튼 + 선택 본문을 서버 규칙(`ReviewDraft.validate`)으로 검증해 보낸다.
 /// 별점이 5점에 쏠리지 않게 3점에서 시작하고, 5점은 보내기 전에 한 번 묻는다 (front-map-dots.md "별점 기본 3점").
 @MainActor @Observable
 public final class ReviewModel {
@@ -11,6 +11,8 @@ public final class ReviewModel {
     public let place: PlaceSummary
     public var rating: Int? = 3
     public var content = ""
+    /// 고른 선택 버튼 (처음에는 아무것도 없다, place-review-tags.md)
+    public private(set) var tags: Set<ReviewTag> = []
     /// 등록 버튼 아래 고정 한국어 문구
     public private(set) var message: String?
     public private(set) var isSubmitting = false
@@ -39,6 +41,7 @@ public final class ReviewModel {
 
     public static let ratingTitle = "음식은 어땠나요?"
     public static let ratingHint = "별점에 따라 내 추천이 달라져요"
+    public static let tagsTitle = "해당하는 것만 골라 주세요 (선택)"
     public static let fiveStarTitle = "나의 소울 음식점인가요?"
     public static let fiveStarMessage = "5점은 정말 아끼는 곳에만 남겨 주세요"
     public static let fiveStarConfirm = "네, 소울 음식점이에요"
@@ -67,6 +70,11 @@ public final class ReviewModel {
         }
     }
 
+    /// 버튼을 누르면 고르고, 다시 누르면 푼다
+    public func toggle(_ tag: ReviewTag) {
+        if tags.contains(tag) { tags.remove(tag) } else { tags.insert(tag) }
+    }
+
     /// 등록 버튼. 5점이면 보내지 않고 확인 창을 띄운다 (`confirmFiveStars` / `keepEditing`).
     public func submit() async -> Outcome? {
         guard !isSubmitting, !asksFiveStars else { return nil }
@@ -93,7 +101,7 @@ public final class ReviewModel {
         message = nil
         let draft: ReviewDraft
         do {
-            draft = try ReviewDraft.validate(rating: rating, content: content)
+            draft = try ReviewDraft.validate(rating: rating, content: content, tags: tags)
         } catch {
             message = "평점과 내용을 확인해 주세요"
             return nil

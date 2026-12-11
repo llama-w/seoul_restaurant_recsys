@@ -150,6 +150,16 @@ final class FakeAPI: TastileAPI, @unchecked Sendable {
         try await bookmarkHandler?(placeId, saved)
     }
 
+    // MARK: 리뷰 선택 버튼 (place-review-tags.md)
+
+    var reviewTagsResult: Result<[ReviewTagCount], APIError> = .success([])
+    private(set) var reviewTagsCalls: [Int] = []
+
+    func reviewTags(placeId: Int) async throws -> [ReviewTagCount] {
+        lock.withLock { reviewTagsCalls.append(placeId) }
+        return try reviewTagsResult.get()
+    }
+
     /// 종류 2개, 음식 5개, 먼저 보일 3개
     static let sampleFoodTypes = FoodTypes(
         featured: ["PORK", "SUSHI", "CAFE"],
