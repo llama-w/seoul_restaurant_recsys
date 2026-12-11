@@ -7,6 +7,7 @@ import com.example.seoul_restaurant_recsys_place.application.port.`in`.InvalidUs
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.UnknownCategoryException
 import com.example.seoul_restaurant_recsys_place.application.port.out.DuplicateReviewException
 import com.example.seoul_restaurant_recsys_place.application.port.out.RestaurantNotFoundException
+import com.example.seoul_restaurant_recsys_place.domain.BookmarkLimitException
 import com.example.seoul_restaurant_recsys_place.domain.InvalidBoundingBoxException
 import com.example.seoul_restaurant_recsys_place.domain.InvalidLocationQueryException
 import com.example.seoul_restaurant_recsys_place.domain.InvalidPreferenceException
@@ -70,6 +71,9 @@ class ApiExceptionHandler : ResponseEntityExceptionHandler() {
     @ExceptionHandler(DuplicateReviewException::class)
     fun duplicateReview(e: DuplicateReviewException) =
         error(HttpStatus.CONFLICT, "PLACE_REVIEW_DUPLICATE", "이미 리뷰를 남긴 음식점입니다.")
+
+    @ExceptionHandler(BookmarkLimitException::class)
+    fun bookmarkLimit(e: BookmarkLimitException) = error(HttpStatus.CONFLICT, "PLACE_BOOKMARK_LIMIT", e.message)
 
     @ExceptionHandler(Exception::class)
     fun unexpected(e: Exception): ResponseEntity<Any> {

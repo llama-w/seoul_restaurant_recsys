@@ -432,4 +432,24 @@ struct MapModelTests {
         rig.model.dismissToast()
         #expect(rig.model.toast == nil)
     }
+
+    // MARK: 즐겨찾기를 바꾼 뒤 지도로 돌아오면 다시 부른다 (place-bookmarks.md)
+
+    @Test func staleMapReloadsOnceWhenShownAgain() async {
+        let rig = Rig(token: "tok")
+        rig.model.reload(bounds: b1)
+        await waitUntil { rig.api.recommendCalls.count == 1 }
+        rig.model.reloadIfStale()
+        try? await Task.sleep(for: .milliseconds(30))
+        #expect(rig.api.recommendCalls.count == 1) // 바뀐 것이 없으면 부르지 않는다
+
+        rig.model.markStale()
+        rig.model.reloadIfStale()
+        await waitUntil { rig.api.recommendCalls.count == 2 }
+        #expect(rig.api.recommendCalls[1].0 == b1)
+        rig.model.reloadIfStale()
+        try? await Task.sleep(for: .milliseconds(30))
+        #expect(rig.api.recommendCalls.count == 2)
+    }
 }
+

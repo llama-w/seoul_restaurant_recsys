@@ -23,6 +23,14 @@ struct APIDecodingTests {
         #expect(r.items[0].name == "가게10")
     }
 
+    @Test func decodesBookmarkListWithoutRanks() throws {
+        let list = try decodeEnvelope(PlaceList.self, from: Data("""
+        {"code":200,"result":{"items":[\(item(5)),\(item(2))]}}
+        """.utf8))
+        #expect(list.items.map(\.id) == [5, 2])
+        #expect(list.items.allSatisfy { !$0.hasRank })
+    }
+
     @Test func decodesPreference() throws {
         let r = try decodeRecommend(body(strategy: "preference", items: [item(1)]))
         #expect(r.strategy == .preference)

@@ -72,7 +72,7 @@ class RecommendPlacesService(
     /** 취향을 못 읽으면(DB 오류) 추천을 실패시키지 않고 취향 없이 간다. 어댑터가 WARN 로그를 남긴다 (여기는 방어선) */
     private fun loadTasteProfile(userId: Long): TasteProfile = try {
         val signals = foodPreferencePort.findTasteSignals(userId)
-        TasteProfile.of(signals.preference, signals.reviews)
+        TasteProfile.of(signals.preference, signals.reviews, signals.bookmarks)
     } catch (_: Exception) {
         TasteProfile.NONE
     }

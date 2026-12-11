@@ -132,6 +132,24 @@ final class FakeAPI: TastileAPI, @unchecked Sendable {
         return FoodPreferences(onboarded: true, likes: likes, dislikes: dislikes)
     }
 
+    // MARK: 즐겨찾기 (place-bookmarks.md)
+
+    var bookmarksResult: Result<[PlaceSummary], APIError> = .success([])
+    private(set) var bookmarkListTokens: [String] = []
+    /// (placeId, saved) 를 받는다. 없으면 성공
+    var bookmarkHandler: (@Sendable (Int, Bool) async throws -> Void)?
+    private(set) var bookmarkCalls: [(placeId: Int, saved: Bool, token: String)] = []
+
+    func bookmarks(token: String) async throws -> [PlaceSummary] {
+        lock.withLock { bookmarkListTokens.append(token) }
+        return try bookmarksResult.get()
+    }
+
+    func setBookmark(placeId: Int, saved: Bool, token: String) async throws {
+        lock.withLock { bookmarkCalls.append((placeId, saved, token)) }
+        try await bookmarkHandler?(placeId, saved)
+    }
+
     /// 종류 2개, 음식 5개, 먼저 보일 3개
     static let sampleFoodTypes = FoodTypes(
         featured: ["PORK", "SUSHI", "CAFE"],

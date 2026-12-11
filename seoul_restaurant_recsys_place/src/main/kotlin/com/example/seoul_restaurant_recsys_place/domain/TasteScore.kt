@@ -6,9 +6,13 @@ import kotlin.math.sqrt
 /** 내가 쓴 리뷰 한 건 (취향 계산용). [rawCategory]는 그 가게의 소분류코드. */
 data class MyReview(val restaurantId: Long, val rawCategory: String?, val rating: Int)
 
+/** 내 즐겨찾기 한 곳 (취향 계산용). [rawCategory]는 그 가게의 소분류코드. */
+data class MyBookmark(val restaurantId: Long, val rawCategory: String?)
+
 /**
  * 음식 종류(32개)별 취향 점수 -1~1 (spec/features/place-taste-recommend.md "추천 방식").
- * 최애 +3, 리뷰 5점 +3 / 4점 +2 / 3점 0 / 1~2점 -3 을 더해 -6~6으로 자르고 6으로 나눈다.
+ * 최애 +3, 리뷰 5점 +3 / 4점 +2 / 3점 0 / 1~2점 -3, 즐겨찾기 +2 를 더해 -6~6으로 자르고 6으로 나눈다.
+ * 즐겨찾기한 가게에 내 리뷰가 있으면 리뷰 점수만 쓴다 (spec/features/place-bookmarks.md "추천에 반영").
  * 같은 업종(음식 목록의 종류)의 다른 음식에는 자른 양수의 절반을 더한다.
  */
 class TasteProfile private constructor(
@@ -27,16 +31,20 @@ class TasteProfile private constructor(
 
     companion object {
         private const val FAVORITE_POINTS = 3
+        private const val BOOKMARK_POINTS = 2
         private const val CAP = 6.0
         private const val SAME_GROUP_SHARE = 0.5
 
         val NONE = of(null, emptyList())
 
-        fun of(preference: FoodPreference?, reviews: List<MyReview>): TasteProfile {
+        fun of(preference: FoodPreference?, reviews: List<MyReview>, bookmarks: List<MyBookmark> = emptyList()): TasteProfile {
             val typeByRaw = FoodCatalog.groups.flatMap { g -> g.types.flatMap { t -> t.rawCategories.map { it to t } } }.toMap()
             val points = HashMap<String, Int>()
             preference?.likes?.forEach { points.merge(it, FAVORITE_POINTS, Int::plus) }
             reviews.forEach { r -> r.rawCategory?.let(typeByRaw::get)?.let { points.merge(it.code, reviewPoints(r.rating), Int::plus) } }
+            val reviewedIds = reviews.mapTo(HashSet()) { it.restaurantId }
+            bookmarks.filter { it.restaurantId !in reviewedIds }
+                .forEach { b -> b.rawCategory?.let(typeByRaw::get)?.let { points.merge(it.code, BOOKMARK_POINTS, Int::plus) } }
             val own = points.mapValues { (_, p) -> p.toDouble().coerceIn(-CAP, CAP) }
 
             val byRaw = HashMap<String, Double>()

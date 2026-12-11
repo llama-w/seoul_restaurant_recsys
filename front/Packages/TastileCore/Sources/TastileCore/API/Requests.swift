@@ -80,6 +80,21 @@ public enum Requests {
         return r
     }
 
+    public static func bookmarks(base: URL, token: String) -> URLRequest {
+        var r = URLRequest(url: URL(string: base.absoluteString + "/api/v1/places/bookmarks")!)
+        r.httpMethod = "GET"
+        authorize(&r, token)
+        return r
+    }
+
+    /// 본문 없음. 저장은 PUT, 해제는 DELETE
+    public static func setBookmark(base: URL, placeId: Int, saved: Bool, token: String) -> URLRequest {
+        var r = URLRequest(url: URL(string: base.absoluteString + "/api/v1/places/\(placeId)/bookmark")!)
+        r.httpMethod = saved ? "PUT" : "DELETE"
+        authorize(&r, token)
+        return r
+    }
+
     private struct RefreshBody: Encodable { let refreshToken: String }
     private struct NicknameBody: Encodable { let nickname: String }
     private struct PreferencesBody: Encodable { let likes: [String]; let dislikes: [String] }
