@@ -38,6 +38,9 @@ public struct PlaceSummary: Hashable, Sendable, Decodable, Identifiable {
     /// 응답 순서대로 1부터 (서버 필드가 아니라 `RecommendResult`가 붙인다)
     public var rank: Int
 
+    /// 추천 목록에서 온 가게인지 (검색 결과로 연 가게는 순위가 없다: 0)
+    public var hasRank: Bool { rank > 0 }
+
     enum CodingKeys: String, CodingKey { case id, name, category, lat, lng, reviewCount, ratingAvg, roadAddress }
 
     public init(id: Int, name: String, category: String, lat: Double, lng: Double,

@@ -6,9 +6,12 @@ import com.example.seoul_restaurant_recsys_place.application.port.`in`.GetTileUs
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.RecommendPlacesQuery
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.RecommendPlacesResult
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.RecommendPlacesUseCase
+import com.example.seoul_restaurant_recsys_place.application.port.`in`.SearchLocationsUseCase
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.SearchPlacesQuery
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.SearchPlacesUseCase
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.TileResult
+import com.example.seoul_restaurant_recsys_place.domain.LocationQuery
+import com.example.seoul_restaurant_recsys_place.domain.LocationResult
 import com.example.seoul_restaurant_recsys_place.domain.PlaceSummary
 import com.example.seoul_restaurant_recsys_place.domain.RankingStrategy
 import com.example.seoul_restaurant_recsys_place.domain.Review
@@ -33,7 +36,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-@WebMvcTest(controllers = [PlaceController::class, PlaceRecommendController::class, TileController::class, ReviewController::class])
+@WebMvcTest(
+    controllers = [PlaceController::class, PlaceRecommendController::class, TileController::class, ReviewController::class, LocationSearchController::class],
+)
 @Import(RequestLoggingTest.FakeConfig::class)
 @ExtendWith(OutputCaptureExtension::class)
 class RequestLoggingTest {
@@ -43,6 +48,11 @@ class RequestLoggingTest {
         @Bean
         fun fakeSearch() = object : SearchPlacesUseCase {
             override fun search(query: SearchPlacesQuery) = listOf(PlaceSummary(1, "a", "KOREAN", 37.5, 127.0, 0, null))
+        }
+
+        @Bean
+        fun fakeLocationSearch() = object : SearchLocationsUseCase {
+            override fun search(query: LocationQuery) = emptyList<LocationResult>()
         }
 
         @Bean
@@ -132,5 +142,22 @@ class RequestLoggingTest {
         assertEquals(400, line.get("status").intValue())
         assertEquals("INFO", line.get("level").asString())
         assertEquals("/api/v1/places", line.get("path").asString())
+    }
+
+    @Test
+    fun `주소 검색 로그에는 경로만 있고 검색어는 어느 줄에도 없다`(output: CapturedOutput) {
+        mockMvc.get("/api/v1/places/search") {
+            param("q", "비밀검색어 396")
+            header("X-Request-Id", "r-search")
+        }
+        mockMvc.get("/api/v1/places/search") {
+            param("q", "비")
+            header("X-Request-Id", "r-search-400")
+        }
+
+        assertEquals("/api/v1/places/search", completed(output, "r-search").get("path").asString())
+        assertEquals(400, completed(output, "r-search-400").get("status").intValue())
+        assertFalse(output.out.contains("비밀검색어"))
+        assertFalse(output.out.contains("q="))
     }
 }

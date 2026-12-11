@@ -4,6 +4,8 @@ import Foundation
 public protocol TastileAPI: Sendable {
     /// `category`는 업종 코드 1개 (nil = 전체)
     func recommend(bounds: Bounds, category: String?, token: String?) async throws -> RecommendResult
+    /// 주소·역·가게 검색 (로그인 불필요). `query`는 정규화된 2~50자
+    func search(query: String) async throws -> [SearchItem]
     func login(email: String, password: String) async throws -> TokenPair
     func signup(email: String, password: String) async throws
     /// 카카오 로그인 창에서 열 주소 (API 기준 주소 + start)

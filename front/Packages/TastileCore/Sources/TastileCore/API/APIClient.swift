@@ -16,6 +16,11 @@ public actor APIClient: TastileAPI {
         return try decode(RecommendResult.self, data)
     }
 
+    public func search(query: String) async throws -> [SearchItem] {
+        let data = try await send(Requests.search(base: baseURL, query: query))
+        return try decode(SearchResult.self, data).items
+    }
+
     public func login(email: String, password: String) async throws -> TokenPair {
         let data = try await send(Requests.login(base: baseURL, email: email, password: password))
         return try decode(TokenPair.self, data)

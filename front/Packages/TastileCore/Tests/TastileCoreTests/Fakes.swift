@@ -40,11 +40,19 @@ final class FakeAPI: TastileAPI, @unchecked Sendable {
     private(set) var loginCalls: [(String, String)] = []
     private(set) var signupCalls: [(String, String)] = []
     private(set) var reviewCalls: [(Int, ReviewDraft, String)] = []
+    var searchHandler: (@Sendable (String) async throws -> [SearchItem])?
+    private(set) var searchCalls: [String] = []
 
     func recommend(bounds: Bounds, category: String?, token: String?) async throws -> RecommendResult {
         lock.withLock { recommendCalls.append((bounds, token)); recommendCategories.append(category) }
         if let h = recommendHandler { return try await h(bounds, token) }
         return RecommendResult(strategy: .popularity, items: [])
+    }
+
+    func search(query: String) async throws -> [SearchItem] {
+        lock.withLock { searchCalls.append(query) }
+        if let h = searchHandler { return try await h(query) }
+        return []
     }
 
     func login(email: String, password: String) async throws -> TokenPair {

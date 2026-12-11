@@ -6,6 +6,13 @@ import Observation
 public final class MapModel {
     public enum Chip: Equatable, Sendable { case personalized, popular }
 
+    /// 앱이 지도에 요청한 카메라 이동 (검색 결과, 내 위치). 같은 곳이라도 `id`가 바뀌면 다시 옮긴다.
+    public struct CameraRequest: Equatable, Sendable {
+        public let id: Int
+        public let center: Coordinate
+        public let zoom: Double
+    }
+
     public private(set) var items: [PlaceSummary] = []
     public private(set) var strategy: Strategy?
     /// 5xx·연결 실패 배너 ("추천을 불러오지 못했어요"). 직전 결과는 지우지 않는다.
@@ -15,6 +22,12 @@ public final class MapModel {
     public private(set) var selectedCategory: String?
     /// 리뷰 등록 뒤 지도에 잠깐 보일 문구 ("리뷰를 남겼어요")
     public private(set) var toast: String?
+    /// 지도 어댑터가 따라 옮길 마지막 카메라 요청. 옮긴 뒤 멈추면 `cameraIdle`로 추천을 한 번 부른다.
+    public private(set) var cameraRequest: CameraRequest?
+    /// 파란 점으로 보일 내 위치 (저장하거나 서버로 보내지 않는다)
+    public private(set) var myLocation: Coordinate?
+    /// 사용자가 지도를 직접 움직였거나 검색 결과로 옮겼는지 (시작 위치가 끼어들지 않게)
+    public private(set) var hasUserMoved = false
     /// 지금 보이는 결과를 부를 때 쓴 업종 (제목·빈 문구는 이 값을 따른다)
     private var loadedCategory: String?
 
@@ -102,6 +115,18 @@ public final class MapModel {
     }
 
     public func select(placeId: Int?) { selectedPlaceId = placeId }
+
+    /// 지도를 `center`, `zoom`으로 옮겨 달라고 요청한다. 여기서는 부르지 않고, 옮긴 뒤 멈춘 `cameraIdle`이 한 번 부른다.
+    /// `byUser`: 검색 결과처럼 사용자가 고른 이동이면 참 (시작 위치가 이후에 끼어들지 않는다).
+    public func moveTo(_ center: Coordinate, zoom: Double, byUser: Bool) {
+        if byUser { hasUserMoved = true }
+        cameraRequest = CameraRequest(id: (cameraRequest?.id ?? 0) + 1, center: center, zoom: zoom)
+    }
+
+    /// 사용자가 손으로 지도를 움직이기 시작했을 때 (지도 어댑터가 알린다)
+    public func userMovedMap() { hasUserMoved = true }
+
+    public func showMyLocation(_ coordinate: Coordinate) { myLocation = coordinate }
 
     /// 리뷰를 등록했을 때: 토스트를 켜고 바로 다시 부른다 (worker fold-in이 비동기라 바로 als가 아닐 수 있다).
     public func reviewed() {
