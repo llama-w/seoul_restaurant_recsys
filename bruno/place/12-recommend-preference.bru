@@ -1,0 +1,26 @@
+meta {
+  name: 12. 취향 반영 추천 (최애 SUSHI → preference)
+  type: http
+  seq: 12
+}
+
+get {
+  url: {{placeUrl}}/api/v1/places/recommend?bbox={{bbox}}&limit=20
+  body: none
+  auth: none
+}
+
+headers {
+  X-User-Id: 8999999002
+}
+
+docs {
+  10번으로 최애 `SUSHI`, 싫은 `CAFE`를 저장한 리뷰 0건 유저. 인기순을 초밥과 나머지로 나눠 2:1로 놓고 `strategy=preference`, 카페(I21201)는 빠진다.
+}
+
+tests {
+  test("200 preference", () => {
+    expect(res.status).to.equal(200);
+    expect(res.body.result.strategy).to.equal("preference");
+  });
+}

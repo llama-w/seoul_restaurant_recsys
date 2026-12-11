@@ -30,4 +30,13 @@ class ApplyRankingTest {
     fun `같은 ID가 두 번 나와도 결과에는 한 번만 나온다`() {
         assertEquals(listOf(b, a, c), applyRanking(listOf(a, b, c), listOf(2, 1, 2, 1)))
     }
+
+    @Test
+    fun `두 후보 목록을 합치면 중복 없이 인기순, 동률은 id 순`() {
+        fun p(id: Long, reviews: Int) = PlaceSummary(id, "p$id", "KOREAN", 37.5, 127.0, reviews, null)
+
+        val merged = mergeByPopularity(listOf(p(1, 9), p(2, 5)), listOf(p(7, 6), p(2, 5), p(3, 5)))
+
+        assertEquals(listOf(1L, 7L, 2L, 3L), merged.map { it.id })
+    }
 }

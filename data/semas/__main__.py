@@ -31,7 +31,8 @@ def main() -> None:
         raise SystemExit(str(e)) from e
     print(
         f"읽음 {stats.read}, 음식 {stats.food}, 적재 {report.loaded}, "
-        f"좌표 오류로 건너뜀 {stats.skipped_coord}, 미매핑(ETC) 경고 {stats.unmapped}, "
+        f"좌표 오류로 건너뜀 {stats.skipped_coord}, 제외 업종 {stats.excluded}, "
+        f"미매핑(ETC) 경고 {stats.unmapped}, "
         f"폐업 처리 {report.deactivated}, 합성 비활성화 {report.retired_synthetic}"
     )
 

@@ -28,6 +28,7 @@ class RefreshService:
             raise InvalidRefreshTokenError
 
         await self._tokens.revoke(stored.id, now)
+        await self._tokens.delete_expired(stored.user_id, now)
         access = self._issuer.issue_access_token(stored.user_id)
         new_refresh = self._issuer.generate_refresh_token()
         await self._tokens.add(

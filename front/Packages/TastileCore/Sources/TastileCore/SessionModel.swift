@@ -1,7 +1,8 @@
 import Foundation
 import Observation
 
-/// 로그인 상태. 토큰은 `TokenStore`(앱에서는 Keychain)에만 둔다. 리프레시는 하지 않는다 (스펙 Q6).
+/// 로그인 상태. 토큰은 `TokenStore`(앱에서는 Keychain)에만 둔다.
+/// 액세스 토큰이 만료되면 `authorized`가 리프레시 토큰으로 한 번만 갱신한다 (user-onboarding.md, front-ios-mvp Q6 대체).
 @MainActor @Observable
 public final class SessionModel {
     public static let pastedTokenName = "붙여넣은 토큰"
@@ -21,6 +22,8 @@ public final class SessionModel {
     private let api: TastileAPI
     private let tokens: TokenStore
     private let webAuth: WebAuthenticator?
+    /// 진행 중인 갱신 (동시 요청이 여럿이어도 하나만). 끝나면 nil
+    private var refreshTask: Task<Result<String, Error>, Never>?
 
     public init(api: TastileAPI, tokens: TokenStore, webAuth: WebAuthenticator? = nil) {
         self.api = api
@@ -137,6 +140,56 @@ public final class SessionModel {
     public func expire() {
         logout()
         reloginRequired = true
+    }
+
+    /// 로그인 토큰으로 `call`을 부른다. `401 GATEWAY_INVALID_TOKEN`(`authExpired`)이면 리프레시 토큰으로 한 번만 갱신하고
+    /// (동시 요청이 여럿이어도 갱신은 한 번) 새 토큰으로 한 번 다시 보낸다.
+    /// - 갱신이 거절되거나(4xx) 리프레시 토큰이 없거나 다시 보낸 요청도 401이면: 로그아웃 + 배너, `authExpired`를 던진다
+    /// - 갱신이 네트워크·5xx 오류면: 토큰을 지우지 않고 그 오류를 던진다
+    /// - 갱신 중 로그아웃하면: 갱신 결과를 버리고 `CancellationError`
+    public func authorized<T>(_ call: (String?) async throws -> T) async throws -> T {
+        let token = tokens.accessToken()
+        do {
+            return try await call(token)
+        } catch APIError.authExpired {
+            guard let token else { throw APIError.authExpired }
+            let fresh = try await freshToken(replacing: token)
+            do {
+                return try await call(fresh)
+            } catch APIError.authExpired {
+                if tokens.accessToken() == fresh { expire() }
+                throw APIError.authExpired
+            }
+        }
+    }
+
+    private func freshToken(replacing used: String) async throws -> String {
+        if let refreshTask { return try await refreshTask.value.get() }
+        guard let current = tokens.accessToken() else { throw APIError.authExpired } // 이미 로그아웃됨
+        if current != used { return current } // 다른 요청이 이미 갱신했다
+        guard let refresh = tokens.refreshToken() else {
+            expire()
+            throw APIError.authExpired
+        }
+        let task = Task { await self.performRefresh(refresh, revision: revision) }
+        refreshTask = task
+        return try await task.value.get()
+    }
+
+    private func performRefresh(_ refresh: String, revision started: Int) async -> Result<String, Error> {
+        defer { refreshTask = nil }
+        do {
+            let pair = try await api.refresh(refreshToken: refresh)
+            guard revision == started else { return .failure(CancellationError()) }
+            tokens.save(access: pair.accessToken, refresh: pair.refreshToken, email: tokens.email(), kakao: tokens.isKakao())
+            return .success(pair.accessToken)
+        } catch APIError.client {
+            guard revision == started else { return .failure(CancellationError()) }
+            expire()
+            return .failure(APIError.authExpired)
+        } catch {
+            return .failure(error)
+        }
     }
 
     public func dismissReloginBanner() { reloginRequired = false }

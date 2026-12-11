@@ -15,6 +15,12 @@ class TokenPair:
     expires_in: int
 
 
+@dataclass(frozen=True)
+class Me:
+    id: int
+    nickname: str
+
+
 class SignupUseCase(Protocol):
     async def execute(self, email: str, password: str) -> SignupResult: ...
 
@@ -43,3 +49,11 @@ class KakaoCallbackUseCase(Protocol):
 
 class KakaoTokenUseCase(Protocol):
     async def execute(self, code: str, verifier: str) -> TokenPair: ...
+
+
+class GetMeUseCase(Protocol):
+    async def execute(self, user_id: int) -> Me: ...
+
+
+class UpdateNicknameUseCase(Protocol):
+    async def execute(self, user_id: int, nickname: str) -> Me: ...

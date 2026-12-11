@@ -1,0 +1,28 @@
+meta {
+  name: 9. 로그인 토큰으로 내 정보
+  type: http
+  seq: 9
+}
+
+get {
+  url: {{gatewayUrl}}/api/v1/auth/me
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{gwAccessToken}}
+  X-User-Id: {{userId}}
+}
+
+docs {
+  `/api/v1/auth/me`는 places 처럼 선택 JWT 검증을 거친다. 클라이언트가 보낸 `X-User-Id`는 gateway 가 지우고 토큰의 sub 로 다시 넣으므로
+  위조한 `X-User-Id`(합성 유저)가 아니라 로그인한 계정의 정보가 나온다. 토큰이 없으면 `401 AUTH_AUTH_REQUIRED`.
+}
+
+tests {
+  test("200 own nickname", () => {
+    expect(res.status).to.equal(200);
+    expect(res.body.result.id).to.not.equal(Number(bru.getEnvVar("userId")));
+  });
+}

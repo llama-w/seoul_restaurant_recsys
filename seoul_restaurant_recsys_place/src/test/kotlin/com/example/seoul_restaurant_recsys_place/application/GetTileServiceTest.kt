@@ -19,7 +19,13 @@ class GetTileServiceTest {
     private class FakeQuery(private val result: List<PlaceSummary>) : PlaceQueryPort {
         val calls = mutableListOf<Triple<BoundingBox, String?, Int>>()
         override fun categoryExists(code: String) = true
-        override fun findActiveInBbox(bbox: BoundingBox, categoryCode: String?, limit: Int): List<PlaceSummary> {
+        override fun findActiveInBbox(
+            bbox: BoundingBox,
+            categoryCode: String?,
+            limit: Int,
+            excludedRawCategories: Set<String>,
+            onlyRawCategories: Set<String>?,
+        ): List<PlaceSummary> {
             calls += Triple(bbox, categoryCode, limit)
             return result
         }

@@ -1,7 +1,7 @@
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
-from app.application.errors import EmailTakenError
+from app.application.errors import EmailTakenError, NicknameTakenError
 from app.application.port_out.token_issuer import AccessToken
 from app.domain.oauth import OAuthAttempt
 from app.domain.token import RefreshToken
@@ -42,16 +42,40 @@ class FakeUserRepository:
         self.users: dict[str, User] = {}
         self._next_id = 1
 
-    async def add(self, email: str, password_hash: str) -> User:
+    def _nickname_taken(self, nickname: str, except_id: int | None = None) -> bool:
+        return any(
+            u.nickname and u.nickname.casefold() == nickname.casefold()
+            for u in self.users.values()
+            if u.id != except_id
+        )
+
+    async def add(self, email: str, password_hash: str, nickname: str) -> User:
         if email in self.users:
             raise EmailTakenError(email)
-        user = User(id=self._next_id, email=email, password_hash=password_hash)
+        if self._nickname_taken(nickname):
+            raise NicknameTakenError(nickname)
+        user = User(
+            id=self._next_id,
+            email=email,
+            password_hash=password_hash,
+            nickname=nickname,
+        )
         self._next_id += 1
         self.users[email] = user
         return user
 
     async def find_by_email(self, email: str) -> User | None:
         return self.users.get(email)
+
+    async def find_by_id(self, user_id: int) -> User | None:
+        return next((u for u in self.users.values() if u.id == user_id), None)
+
+    async def update_nickname(self, user_id: int, nickname: str) -> None:
+        if self._nickname_taken(nickname, except_id=user_id):
+            raise NicknameTakenError(nickname)
+        for key, user in self.users.items():
+            if user.id == user_id:
+                self.users[key] = replace(user, nickname=nickname)
 
     def add_synthetic(self, email: str) -> User:
         user = User(id=self._next_id, email=email, password_hash=None)
@@ -77,6 +101,13 @@ class FakeRefreshTokenRepository:
 
     async def find_by_hash(self, token_hash: str) -> RefreshToken | None:
         return self.tokens.get(token_hash)
+
+    async def delete_expired(self, user_id: int, now: datetime) -> None:
+        self.tokens = {
+            k: t
+            for k, t in self.tokens.items()
+            if not (t.user_id == user_id and t.expires_at <= now)
+        }
 
     async def revoke(self, token_id: int, at: datetime) -> None:
         for key, token in self.tokens.items():
@@ -156,13 +187,33 @@ class FakeOAuthAttemptRepository:
 
 
 class FakeUserIdentityRepository:
-    def __init__(self):
+    def __init__(self, taken_nicknames: set[str] | None = None):
         self.identities: dict[tuple[str, str], int] = {}
+        self.nicknames: dict[int, str] = {}
+        self.taken_nicknames = taken_nicknames or set()
         self._next_id = 100
 
-    async def find_or_create_user(self, provider: str, provider_user_id: str) -> int:
+    async def find_or_create_user(
+        self, provider: str, provider_user_id: str, nickname: str
+    ) -> int:
         key = (provider, provider_user_id)
         if key not in self.identities:
+            if nickname in self.taken_nicknames:
+                raise NicknameTakenError(nickname)
+            self.taken_nicknames.add(nickname)
             self.identities[key] = self._next_id
+            self.nicknames[self._next_id] = nickname
             self._next_id += 1
         return self.identities[key]
+
+
+class SequenceNicknames:
+    """정해 둔 순서대로 닉네임을 내준다 (겹침 재시도 시험용)."""
+
+    def __init__(self, *nicknames: str):
+        self._nicknames = list(nicknames)
+        self.calls = 0
+
+    def __call__(self) -> str:
+        self.calls += 1
+        return self._nicknames.pop(0)

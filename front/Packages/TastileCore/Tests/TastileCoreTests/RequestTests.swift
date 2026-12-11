@@ -55,4 +55,46 @@ struct RequestTests {
         #expect(json as? [String: String] == ["email": "a@b.com", "password": "pw123456"])
         #expect(Requests.signup(base: base, email: "a@b.com", password: "pw123456").url?.path == "/api/v1/auth/signup")
     }
+
+    // MARK: 갱신·내 정보·취향 (user-onboarding.md)
+
+    @Test func refreshPostsRefreshTokenWithoutAuthorization() throws {
+        let r = Requests.refresh(base: base, refreshToken: "rt")
+        #expect(r.httpMethod == "POST")
+        #expect(r.url?.absoluteString == "http://localhost:9000/api/v1/auth/refresh")
+        #expect(r.value(forHTTPHeaderField: "Authorization") == nil)
+        #expect(try jsonBody(r)["refreshToken"] as? String == "rt")
+    }
+
+    @Test func meAndNicknameUseBearer() throws {
+        let get = Requests.me(base: base, token: "t")
+        #expect(get.httpMethod == "GET")
+        #expect(get.url?.absoluteString == "http://localhost:9000/api/v1/auth/me")
+        #expect(get.value(forHTTPHeaderField: "Authorization") == "Bearer t")
+        let patch = Requests.updateNickname(base: base, nickname: "새 닉네임", token: "t")
+        #expect(patch.httpMethod == "PATCH")
+        #expect(patch.url?.absoluteString == "http://localhost:9000/api/v1/auth/me")
+        #expect(patch.value(forHTTPHeaderField: "Authorization") == "Bearer t")
+        #expect(try jsonBody(patch)["nickname"] as? String == "새 닉네임")
+    }
+
+    @Test func foodTypesNeedNoToken() {
+        let r = Requests.foodTypes(base: base)
+        #expect(r.httpMethod == "GET")
+        #expect(r.url?.absoluteString == "http://localhost:9000/api/v1/places/food-types")
+        #expect(r.value(forHTTPHeaderField: "Authorization") == nil)
+    }
+
+    @Test func preferencesGetAndPut() throws {
+        let get = Requests.preferences(base: base, token: "t")
+        #expect(get.httpMethod == "GET")
+        #expect(get.url?.absoluteString == "http://localhost:9000/api/v1/places/preferences")
+        #expect(get.value(forHTTPHeaderField: "Authorization") == "Bearer t")
+        let put = Requests.savePreferences(base: base, likes: ["SUSHI"], dislikes: [], token: "t")
+        #expect(put.httpMethod == "PUT")
+        #expect(put.value(forHTTPHeaderField: "Authorization") == "Bearer t")
+        let json = try jsonBody(put)
+        #expect(json["likes"] as? [String] == ["SUSHI"])
+        #expect(json["dislikes"] as? [String] == [])
+    }
 }

@@ -15,6 +15,7 @@ class User:
     id: int
     email: str | None  # None 이면 소셜 로그인 유저 (카카오는 이메일을 받지 않는다)
     password_hash: str | None  # None이면 합성 유저(로그인 불가)
+    nickname: str | None = None
 
 
 def normalize_email(raw: str) -> str:

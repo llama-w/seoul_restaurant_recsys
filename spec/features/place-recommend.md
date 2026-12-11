@@ -65,7 +65,8 @@
 }
 ```
 - `items` 원소는 bbox 조회와 같은 모양(`PlaceResponse` 재사용). 점수는 내리지 않는다
-- `strategy`: `als`(개인화) | `popularity`(비로그인, 신규 유저, recommend 장애). 장애 여부는 응답에 구분하지 않고 로그로만 남긴다
+- `strategy`: `als`(개인화) | `popularity`(비로그인, 신규 유저, recommend 장애) | `preference`(12일차, 인기순 바탕에 최애 음식을 2:1로 섞음). 장애 여부는 응답에 구분하지 않고 로그로만 남긴다
+- 음식 취향 반영(싫은 음식 제외, 리뷰 5건 미만 최애 2:1)은 [user-onboarding.md](user-onboarding.md) "추천에 반영"을 따른다. 최애가 후보 상한 밖에 있어도 나오도록 최애 소분류만 `limit`개를 따로 불러와 합친다. 화면에 최애가 하나도 없으면 `strategy`는 바뀌지 않는다
 
 | 상태 | errorCode | 조건 |
 |---|---|---|
