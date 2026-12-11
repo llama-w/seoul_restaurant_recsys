@@ -17,8 +17,8 @@ class CreateReviewService(
 ) : CreateReviewUseCase {
 
     override fun create(command: CreateReviewCommand): Review {
-        // 저장(리뷰 + 통계)은 port 메서드 하나가 한 트랜잭션으로 끝낸다. 발행은 그 뒤(= 커밋 후)
-        val review = reviewWritePort.create(command.userId, command.restaurantId, command.review.rating, command.review.content)
+        // 저장(리뷰 + 통계 + 버튼)은 port 메서드 하나가 한 트랜잭션으로 끝낸다. 발행은 그 뒤(= 커밋 후). 버튼은 이벤트에 싣지 않는다
+        val review = with(command.review) { reviewWritePort.create(command.userId, command.restaurantId, rating, content, tags) }
         try {
             reviewEventPublisher.publish(ReviewCreated.of(UUID.randomUUID(), review))
         } catch (_: Exception) {

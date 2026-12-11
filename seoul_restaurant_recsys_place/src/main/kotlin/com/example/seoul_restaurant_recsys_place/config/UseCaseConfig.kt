@@ -5,6 +5,7 @@ import com.example.seoul_restaurant_recsys_place.application.port.`in`.CreateRev
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.FoodPreferenceUseCase
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.GetTileUseCase
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.RecommendPlacesUseCase
+import com.example.seoul_restaurant_recsys_place.application.port.`in`.ReviewTagUseCase
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.SearchLocationsUseCase
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.SearchPlacesUseCase
 import com.example.seoul_restaurant_recsys_place.application.port.out.BookmarkPort
@@ -13,6 +14,7 @@ import com.example.seoul_restaurant_recsys_place.application.port.out.LocationSe
 import com.example.seoul_restaurant_recsys_place.application.port.out.PlaceQueryPort
 import com.example.seoul_restaurant_recsys_place.application.port.out.RankingPort
 import com.example.seoul_restaurant_recsys_place.application.port.out.ReviewEventPublisher
+import com.example.seoul_restaurant_recsys_place.application.port.out.ReviewTagQueryPort
 import com.example.seoul_restaurant_recsys_place.application.port.out.ReviewWritePort
 import com.example.seoul_restaurant_recsys_place.application.port.out.TileCachePort
 import com.example.seoul_restaurant_recsys_place.application.service.BookmarkService
@@ -20,6 +22,7 @@ import com.example.seoul_restaurant_recsys_place.application.service.CreateRevie
 import com.example.seoul_restaurant_recsys_place.application.service.FoodPreferenceService
 import com.example.seoul_restaurant_recsys_place.application.service.GetTileService
 import com.example.seoul_restaurant_recsys_place.application.service.RecommendPlacesService
+import com.example.seoul_restaurant_recsys_place.application.service.ReviewTagService
 import com.example.seoul_restaurant_recsys_place.application.service.SearchLocationsService
 import com.example.seoul_restaurant_recsys_place.application.service.SearchPlacesService
 import org.springframework.boot.context.properties.EnableConfigurationProperties
@@ -61,6 +64,9 @@ class UseCaseConfig {
         reviewEventPublisher: ReviewEventPublisher,
         tileCachePort: TileCachePort,
     ): CreateReviewUseCase = CreateReviewService(reviewWritePort, reviewEventPublisher, tileCachePort)
+
+    @Bean
+    fun reviewTagUseCase(reviewTagQueryPort: ReviewTagQueryPort): ReviewTagUseCase = ReviewTagService(reviewTagQueryPort)
 
     @Bean
     fun getTileUseCase(placeQueryPort: PlaceQueryPort, tileCachePort: TileCachePort): GetTileUseCase =

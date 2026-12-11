@@ -2,23 +2,25 @@ package com.example.seoul_restaurant_recsys_place.adapter.out.persistence
 
 import com.example.seoul_restaurant_recsys_place.application.port.out.DuplicateReviewException
 import com.example.seoul_restaurant_recsys_place.application.port.out.RestaurantNotFoundException
+import com.example.seoul_restaurant_recsys_place.application.port.out.ReviewTagQueryPort
 import com.example.seoul_restaurant_recsys_place.application.port.out.ReviewWritePort
 import com.example.seoul_restaurant_recsys_place.domain.Review
+import com.example.seoul_restaurant_recsys_place.domain.ReviewTag
 import org.hibernate.exception.ConstraintViolationException
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Transactional
 
-/** 리뷰 insert(JPA)와 restaurant_stat 재집계 upsert(SQL)를 한 트랜잭션으로 처리한다. */
+/** 리뷰 insert(JPA), 선택 버튼 insert와 restaurant_stat 재집계 upsert(SQL)를 한 트랜잭션으로 처리한다. */
 @Repository
 class ReviewPersistenceAdapter(
     private val reviewRepository: ReviewJpaRepository,
     private val jdbc: JdbcClient,
-) : ReviewWritePort {
+) : ReviewWritePort, ReviewTagQueryPort {
 
     @Transactional
-    override fun create(userId: Long, restaurantId: Long, rating: Int, content: String?): Review {
+    override fun create(userId: Long, restaurantId: Long, rating: Int, content: String?, tags: Set<ReviewTag>): Review {
         val (lng, lat) = lockActiveRestaurant(restaurantId)
         val saved = try {
             reviewRepository.saveAndFlush(ReviewEntity(restaurantId, userId, rating.toShort(), content))
@@ -26,8 +28,41 @@ class ReviewPersistenceAdapter(
             if (isDuplicate(e)) throw DuplicateReviewException(userId, restaurantId)
             throw e
         }
+        insertTags(saved.id!!, tags)
         refreshStat(restaurantId)
         return Review(saved.id!!, saved.restaurantId, saved.userId, saved.rating.toInt(), saved.content, saved.createdAt!!, lng, lat)
+    }
+
+    override fun countTags(restaurantId: Long): Map<ReviewTag, Int> {
+        val active = jdbc.sql("SELECT is_active FROM restaurant WHERE id = :id")
+            .param("id", restaurantId)
+            .query(Boolean::class.java)
+            .optional()
+            .orElse(false)
+        if (!active) throw RestaurantNotFoundException(restaurantId)
+        // idx_review_restaurant 로 가게 리뷰를 찾고 review_tag PK 로 붙인다
+        return jdbc.sql(
+            """
+            SELECT t.tag, count(*) AS cnt
+            FROM review v
+            JOIN review_tag t ON t.review_id = v.id
+            WHERE v.restaurant_id = :id
+            GROUP BY t.tag
+            """.trimIndent()
+        )
+            .param("id", restaurantId)
+            .query { rs, _ -> ReviewTag.valueOf(rs.getString("tag")) to rs.getInt("cnt") }
+            .list()
+            .toMap()
+    }
+
+    private fun insertTags(reviewId: Long, tags: Set<ReviewTag>) {
+        tags.forEach { tag ->
+            jdbc.sql("INSERT INTO review_tag (review_id, tag) VALUES (:id, :tag)")
+                .param("id", reviewId)
+                .param("tag", tag.name)
+                .update()
+        }
     }
 
     /**

@@ -3,6 +3,7 @@ package com.example.seoul_restaurant_recsys_place.adapter.out.persistence
 import com.example.seoul_restaurant_recsys_place.TestcontainersConfig
 import com.example.seoul_restaurant_recsys_place.application.port.out.DuplicateReviewException
 import com.example.seoul_restaurant_recsys_place.application.port.out.RestaurantNotFoundException
+import com.example.seoul_restaurant_recsys_place.domain.ReviewTag
 import org.junit.jupiter.api.BeforeEach
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -43,7 +44,7 @@ class ReviewPersistenceAdapterTest {
 
     @BeforeEach
     fun cleanUp() {
-        jdbc.sql("TRUNCATE review, restaurant_stat, restaurant RESTART IDENTITY CASCADE").update()
+        jdbc.sql("TRUNCATE review_tag, review, restaurant_stat, restaurant RESTART IDENTITY CASCADE").update()
     }
 
     private fun insertRestaurant(name: String, active: Boolean = true, lng: Double = 127.0, lat: Double = 37.55): Long =
@@ -144,6 +145,71 @@ class ReviewPersistenceAdapterTest {
         }
 
         assertEquals(10 to BigDecimal("3.00"), stat(restaurantId))
+    }
+
+    private fun tagRows(): List<Pair<Long, String>> =
+        jdbc.sql("SELECT review_id, tag FROM review_tag ORDER BY review_id, tag")
+            .query { rs, _ -> rs.getLong("review_id") to rs.getString("tag") }
+            .list()
+
+    @Test
+    fun `버튼 2개와 함께 등록하면 review_tag 2행이 리뷰 id로 생긴다`() {
+        val restaurantId = insertRestaurant("a")
+
+        val review = adapter.create(42, restaurantId, 4, null, setOf(ReviewTag.SOLO, ReviewTag.VALUE))
+
+        assertEquals(listOf(review.id to "SOLO", review.id to "VALUE"), tagRows())
+    }
+
+    @Test
+    fun `버튼 없이 등록하면 review_tag 행이 없다`() {
+        val restaurantId = insertRestaurant("a")
+
+        adapter.create(42, restaurantId, 4, null, emptySet())
+
+        assertEquals(emptyList(), tagRows())
+        assertEquals(1, reviewCount())
+    }
+
+    @Test
+    fun `중복 리뷰로 실패하면 버튼도 저장되지 않는다`() {
+        val restaurantId = insertRestaurant("a")
+        adapter.create(42, restaurantId, 5, null, setOf(ReviewTag.SOLO))
+
+        assertFailsWith<DuplicateReviewException> { adapter.create(42, restaurantId, 1, null, setOf(ReviewTag.CLEAN)) }
+
+        assertEquals(listOf("SOLO"), tagRows().map { it.second })
+    }
+
+    @Test
+    fun `리뷰를 지우면 버튼도 지워진다 (ON DELETE CASCADE)`() {
+        val restaurantId = insertRestaurant("a")
+        adapter.create(42, restaurantId, 5, null, setOf(ReviewTag.SOLO))
+
+        jdbc.sql("DELETE FROM review").update()
+
+        assertEquals(emptyList(), tagRows())
+    }
+
+    @Test
+    fun `버튼별 개수는 그 가게 리뷰만 세고 없는 버튼은 싣지 않는다`() {
+        val a = insertRestaurant("a")
+        val b = insertRestaurant("b")
+        adapter.create(1, a, 5, null, setOf(ReviewTag.SOLO, ReviewTag.CLEAN))
+        adapter.create(2, a, 4, null, setOf(ReviewTag.SOLO))
+        adapter.create(3, a, 3, null, emptySet())
+        adapter.create(1, b, 5, null, setOf(ReviewTag.GROUP))
+
+        assertEquals(mapOf(ReviewTag.SOLO to 2, ReviewTag.CLEAN to 1), adapter.countTags(a))
+        assertEquals(emptyMap(), adapter.countTags(insertRestaurant("c")))
+    }
+
+    @Test
+    fun `버튼 개수 조회는 없거나 폐업한 가게면 RestaurantNotFound`() {
+        val closed = insertRestaurant("closed", active = false)
+
+        assertFailsWith<RestaurantNotFoundException> { adapter.countTags(closed) }
+        assertFailsWith<RestaurantNotFoundException> { adapter.countTags(999_999) }
     }
 
     @Test
