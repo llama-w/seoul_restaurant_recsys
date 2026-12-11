@@ -16,6 +16,7 @@ import org.springframework.test.web.servlet.post
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 @WebMvcTest(PlaceController::class)
 @Import(PlaceControllerTest.FakeConfig::class)
@@ -28,7 +29,10 @@ class PlaceControllerTest {
             lastQuery = query
             if (query.category == "NOPE") throw UnknownCategoryException("NOPE")
             if (query.category == "BOOM") throw IllegalStateException("secret internal detail")
-            return listOf(PlaceSummary(101, "예시식당", "KOREAN", 37.5665, 126.978, 120, 4.35))
+            return listOf(
+                    PlaceSummary(101, "예시식당", "KOREAN", 37.5665, 126.978, 120, 4.35, "서울특별시 중구 세종대로 110"),
+                    PlaceSummary(102, "주소없음", "KOREAN", 37.5666, 126.979, 0, null, null),
+                )
         }
     }
 
@@ -63,6 +67,7 @@ class PlaceControllerTest {
             jsonPath("$.result.items[0].lng") { value(126.978) }
             jsonPath("$.result.items[0].reviewCount") { value(120) }
             jsonPath("$.result.items[0].ratingAvg") { value(4.35) }
+            jsonPath("$.result.items[0].roadAddress") { value("서울특별시 중구 세종대로 110") }
         }
     }
 
@@ -189,5 +194,12 @@ class PlaceControllerTest {
     @Test
     fun `인증 헤더 없이도 조회할 수 있다`() {
         mockMvc.get("/api/v1/places?bbox=$validBbox").andExpect { status { isOk() } }
+    }
+
+    @Test
+    fun `roadAddress가 없는 항목도 키를 null로 내려준다`() {
+        val body = mockMvc.get("/api/v1/places?bbox=$validBbox").andReturn().response.contentAsString
+
+        assertTrue(body.contains("\"roadAddress\":null"), body)
     }
 }
