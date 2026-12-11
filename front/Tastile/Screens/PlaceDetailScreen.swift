@@ -1,23 +1,28 @@
 import SwiftUI
 import TastileCore
 
-/// 식당 상세: 목록에서 넘긴 값만 그린다 (상세 API 없음). 메뉴·사진·항목별 평점은 데이터가 없어 그리지 않는다.
+/// 식당 상세: 목록에서 넘긴 값 + 리뷰 선택 버튼 개수(place-review-tags.md). 메뉴·사진·항목별 평점은 데이터가 없어 그리지 않는다.
 struct PlaceDetailScreen: View {
     let place: PlaceSummary
+    let api: any TastileAPI
     let showsMap: Bool
     let bookmarks: BookmarkModel
     /// 비로그인이 하트를 누르면 (로그인하면 이 상세로 돌아온다)
     let onLogin: () -> Void
     let onWriteReview: () -> Void
+    /// `혼밥하기 좋아요 8명` (많은 순). 비었으면 영역을 그리지 않는다
+    @State private var tagLines: [String] = []
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: DesignTokens.Space.lg) {
                 summaryCard
+                if !tagLines.isEmpty { tags }
                 if showsMap { preview }
             }
             .padding(DesignTokens.Space.md)
         }
+        .task(id: place.id) { tagLines = await ReviewTagCount.load(api: api, placeId: place.id) }
         .background(DesignTokens.background.ignoresSafeArea())
         .navigationTitle("식당 상세")
         .navigationBarTitleDisplayMode(.inline)
@@ -76,6 +81,22 @@ struct PlaceDetailScreen: View {
         } else {
             Text(RatingFormat.ratingText(nil)).font(.subheadline).foregroundStyle(DesignTokens.onSurfaceVariant)
         }
+    }
+
+    private var tags: some View {
+        VStack(alignment: .leading, spacing: DesignTokens.Space.sm) {
+            Text("방문자들이 고른 것").font(.headline).foregroundStyle(DesignTokens.onSurface)
+            ForEach(tagLines, id: \.self) { line in
+                Label(line, systemImage: "checkmark.circle.fill")
+                    .font(.subheadline).foregroundStyle(DesignTokens.onSurface)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(DesignTokens.Space.md)
+        .background(DesignTokens.surfaceLowest, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.panel))
+        .overlay(RoundedRectangle(cornerRadius: DesignTokens.Radius.panel).stroke(DesignTokens.outlineVariant))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("detail.tags")
     }
 
     private var preview: some View {
