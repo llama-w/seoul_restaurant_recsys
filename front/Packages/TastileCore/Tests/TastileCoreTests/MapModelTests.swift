@@ -492,6 +492,15 @@ struct MapModelTests {
         #expect(rig.model.clusteredItems.map(\.id) == [1, 2, 3, 4])
     }
 
+    @Test func narrowedListTitleCountsOnlyThePlacesThere() async {
+        let rig = await loaded([at(1), at(2), at(3), at(4)])
+        let whole = rig.model.sheetTitle
+        _ = rig.model.clusterTapped(ids: [4, 2], zoom: 21, maxZoom: 21)
+        #expect(rig.model.sheetTitle == "이 자리 가게 2")
+        rig.model.userMovedMap()
+        #expect(rig.model.sheetTitle == whole)
+    }
+
     @Test func movingTheMapBringsTheWholeListBack() async {
         let rig = await loaded([at(1), at(2), at(3)])
         _ = rig.model.clusterTapped(ids: [1, 2], zoom: 21, maxZoom: 21)
