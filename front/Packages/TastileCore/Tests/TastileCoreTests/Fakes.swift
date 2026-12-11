@@ -35,12 +35,14 @@ final class FakeAPI: TastileAPI, @unchecked Sendable {
     var reviewResult: Result<Void, APIError> = .success(())
     var recommendHandler: (@Sendable (Bounds, String?) async throws -> RecommendResult)?
     private(set) var recommendCalls: [(Bounds, String?)] = []
+    /// recommendCalls 와 같은 순서로 보낸 업종 코드 (nil = 전체)
+    private(set) var recommendCategories: [String?] = []
     private(set) var loginCalls: [(String, String)] = []
     private(set) var signupCalls: [(String, String)] = []
     private(set) var reviewCalls: [(Int, ReviewDraft, String)] = []
 
-    func recommend(bounds: Bounds, token: String?) async throws -> RecommendResult {
-        lock.withLock { recommendCalls.append((bounds, token)) }
+    func recommend(bounds: Bounds, category: String?, token: String?) async throws -> RecommendResult {
+        lock.withLock { recommendCalls.append((bounds, token)); recommendCategories.append(category) }
         if let h = recommendHandler { return try await h(bounds, token) }
         return RecommendResult(strategy: .popularity, items: [])
     }

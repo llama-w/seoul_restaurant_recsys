@@ -2,7 +2,8 @@ import Foundation
 
 /// 백엔드 호출 포트. 실패는 `APIError`로 던진다.
 public protocol TastileAPI: Sendable {
-    func recommend(bounds: Bounds, token: String?) async throws -> RecommendResult
+    /// `category`는 업종 코드 1개 (nil = 전체)
+    func recommend(bounds: Bounds, category: String?, token: String?) async throws -> RecommendResult
     func login(email: String, password: String) async throws -> TokenPair
     func signup(email: String, password: String) async throws
     /// 카카오 로그인 창에서 열 주소 (API 기준 주소 + start)

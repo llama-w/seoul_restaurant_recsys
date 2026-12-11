@@ -2,9 +2,12 @@ import Foundation
 
 /// 요청 만들기 (순수). 네트워크는 `APIClient`가 한다.
 public enum Requests {
-    public static func recommend(base: URL, bounds: Bounds, limit: Int = 20, token: String?) -> URLRequest {
-        // bbox의 쉼표는 그대로 둔다 (퍼센트 인코딩하지 않는다)
-        var r = URLRequest(url: URL(string: "\(base.absoluteString)/api/v1/places/recommend?bbox=\(bboxString(bounds))&limit=\(limit)")!)
+    public static func recommend(base: URL, bounds: Bounds, limit: Int = 20, category: String? = nil,
+                                 token: String?) -> URLRequest {
+        // bbox의 쉼표는 그대로 둔다 (퍼센트 인코딩하지 않는다). 업종 코드는 영문 대문자라 인코딩이 필요 없다
+        var url = "\(base.absoluteString)/api/v1/places/recommend?bbox=\(bboxString(bounds))&limit=\(limit)"
+        if let category { url += "&category=\(category)" }
+        var r = URLRequest(url: URL(string: url)!)
         r.httpMethod = "GET"
         authorize(&r, token)
         return r

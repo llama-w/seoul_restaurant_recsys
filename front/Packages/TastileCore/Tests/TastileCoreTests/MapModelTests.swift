@@ -219,4 +219,135 @@ struct MapModelTests {
         try? await Task.sleep(for: .milliseconds(30))
         #expect(rig.api.recommendCalls.count == 2)
     }
+
+    // MARK: 업종 선택 (place-category-recommend.md)
+
+    nonisolated static func place(_ id: Int, _ category: String) -> PlaceSummary {
+        PlaceSummary(id: id, name: "가게\(id)", category: category, lat: 37.5, lng: 127, reviewCount: 3, ratingAvg: 4.0, rank: 1)
+    }
+
+    @Test func categoryListIsAllPlusElevenCodes() {
+        #expect(CategoryLabel.codes.count == 11)
+        #expect(CategoryLabel.codes.first == "KOREAN")
+        #expect(Set(CategoryLabel.codes).count == 11)
+        let rig = Rig()
+        #expect(rig.model.selectedCategory == nil)
+    }
+
+    @Test func selectingCategoryCallsOnceImmediatelyWithCategoryAndCancelsPrevious() async {
+        let rig = Rig()
+        let gate = Gate()
+        let calls = NSLock()
+        nonisolated(unsafe) var n = 0
+        rig.api.recommendHandler = { _, _ in
+            let i = calls.withLock { n += 1; return n }
+            if i == 1 {
+                await gate.wait()
+                return RecommendResult(strategy: .popularity, items: [Self.place(1, "KOREAN")])
+            }
+            return RecommendResult(strategy: .popularity, items: [Self.place(2, "JAPANESE")])
+        }
+        rig.model.reload(bounds: b1)
+        await waitUntil { rig.api.recommendCalls.count == 1 }
+
+        rig.model.selectCategory("JAPANESE")
+        // 디바운스 없이 바로: 시계를 진행하지 않아도 호출된다
+        await waitUntil { rig.model.items.map(\.id) == [2] }
+        #expect(rig.clock.pendingSleepers == 0)
+        #expect(gate.firstCancelled)
+        #expect(rig.api.recommendCalls.count == 2)
+        #expect(rig.api.recommendCalls[1].0 == b1)
+        #expect(rig.api.recommendCategories == [nil, "JAPANESE"])
+        #expect(rig.model.selectedCategory == "JAPANESE")
+        gate.open()
+        try? await Task.sleep(for: .milliseconds(30))
+        #expect(rig.model.items.map(\.id) == [2])
+    }
+
+    @Test func selectionIsKeptAfterCameraMove() async {
+        let rig = Rig()
+        rig.model.reload(bounds: b1)
+        rig.model.selectCategory("CHINESE")
+        await waitUntil { rig.api.recommendCalls.count >= 1 && rig.api.recommendCategories.last == "CHINESE" }
+        rig.model.cameraIdle(bounds: b2)
+        await waitUntil { rig.clock.pendingSleepers == 1 }
+        rig.clock.advance(by: .milliseconds(300))
+        await waitUntil { rig.api.recommendCalls.last?.0 == b2 }
+        #expect(rig.api.recommendCategories.last == "CHINESE")
+        #expect(rig.model.selectedCategory == "CHINESE")
+    }
+
+    @Test func tappingSelectedCategoryAgainGoesBackToAll() async {
+        let rig = Rig()
+        rig.model.reload(bounds: b1)
+        await waitUntil { rig.api.recommendCalls.count == 1 }
+        rig.model.selectCategory("KOREAN")
+        await waitUntil { rig.api.recommendCalls.count == 2 }
+        rig.model.selectCategory("KOREAN")
+        await waitUntil { rig.api.recommendCalls.count == 3 }
+        #expect(rig.model.selectedCategory == nil)
+        #expect(rig.api.recommendCategories == [nil, "KOREAN", nil])
+    }
+
+    @Test func selectingAllExplicitlyClearsCategory() async {
+        let rig = Rig()
+        rig.model.reload(bounds: b1)
+        rig.model.selectCategory("KOREAN")
+        await waitUntil { rig.api.recommendCategories.last == "KOREAN" }
+        rig.model.selectCategory(nil)
+        await waitUntil { rig.api.recommendCategories.count >= 2 && rig.api.recommendCategories.last == nil }
+        #expect(rig.model.selectedCategory == nil)
+    }
+
+    @Test func authExpiredFallbackKeepsCategory() async {
+        let rig = Rig(token: "tok")
+        rig.api.recommendHandler = { _, token in
+            if token != nil { throw APIError.authExpired }
+            return RecommendResult(strategy: .popularity, items: [Self.place(5, "JAPANESE")])
+        }
+        rig.model.selectCategory("JAPANESE") // 경계가 아직 없으니 부르지 않는다
+        #expect(rig.api.recommendCalls.isEmpty)
+        rig.model.reload(bounds: b1)
+        await waitUntil { rig.model.items.count == 1 }
+        #expect(rig.api.recommendCalls.map(\.1) == ["tok", nil])
+        #expect(rig.api.recommendCategories == ["JAPANESE", "JAPANESE"])
+        #expect(rig.model.selectedCategory == "JAPANESE")
+    }
+
+    @Test func titleShowsCategoryAndActualCount() async {
+        let rig = Rig()
+        rig.api.recommendHandler = { _, _ in RecommendResult(strategy: .als, items: (1...12).map { Self.place($0, "KOREAN") }) }
+        rig.model.reload(bounds: b1)
+        rig.model.selectCategory("KOREAN")
+        await waitUntil { rig.api.recommendCategories.last == "KOREAN" && rig.model.items.count == 12 }
+        try? await Task.sleep(for: .milliseconds(20))
+        #expect(rig.model.sheetTitle == "내 취향 한식 맛집 12")
+        rig.api.recommendHandler = { _, _ in RecommendResult(strategy: .popularity, items: [Self.place(1, "CAFE")]) }
+        rig.model.selectCategory("CAFE")
+        await waitUntil { rig.model.strategy == .popularity }
+        #expect(rig.model.sheetTitle == "인기 카페/디저트 맛집 1")
+        #expect(rig.model.emptyMessage == nil)
+    }
+
+    @Test func emptyResultShowsEmptyMessageAndClearsPins() async {
+        let rig = Rig()
+        rig.api.recommendHandler = { _, _ in RecommendResult(strategy: .als, items: [Self.place(1, "KOREAN")]) }
+        rig.model.reload(bounds: b1)
+        await waitUntil { rig.model.items.count == 1 }
+        #expect(rig.model.emptyMessage == nil)
+        rig.api.recommendHandler = { _, _ in RecommendResult(strategy: .als, items: []) }
+        rig.model.selectCategory("KOREAN")
+        await waitUntil { rig.model.items.isEmpty }
+        #expect(rig.model.emptyMessage == "이 지역에는 한식이 없어요")
+        rig.model.selectCategory("FASTFOOD")
+        await waitUntil { rig.model.emptyMessage == "이 지역에는 패스트푸드가 없어요" }
+        #expect(rig.model.items.isEmpty)
+    }
+
+    @Test func emptyMessageParticleFollowsFinalConsonant() {
+        #expect(CategoryLabel.emptyMessage(for: "KOREAN") == "이 지역에는 한식이 없어요")
+        #expect(CategoryLabel.emptyMessage(for: "CHICKEN") == "이 지역에는 치킨이 없어요")
+        #expect(CategoryLabel.emptyMessage(for: "CAFE") == "이 지역에는 카페/디저트가 없어요")
+        #expect(CategoryLabel.emptyMessage(for: "ETC") == "이 지역에는 기타가 없어요")
+    }
 }

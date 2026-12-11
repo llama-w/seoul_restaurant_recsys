@@ -11,6 +11,10 @@ public final class MapModel {
     /// 5xx·연결 실패 배너 ("추천을 불러오지 못했어요"). 직전 결과는 지우지 않는다.
     public private(set) var loadFailed = false
     public private(set) var selectedPlaceId: Int?
+    /// 고른 업종 코드 (nil = 전체). 앱을 다시 켜면 전체.
+    public private(set) var selectedCategory: String?
+    /// 지금 보이는 결과를 부를 때 쓴 업종 (제목·빈 문구는 이 값을 따른다)
+    private var loadedCategory: String?
 
     private let api: TastileAPI
     private let session: SessionModel
@@ -38,11 +42,31 @@ public final class MapModel {
     }
 
     public var sheetTitle: String {
-        switch strategy {
-        case .als?: "내 취향 서울 맛집 20"
-        case .popularity?: "인기 서울 맛집 20"
-        default: "서울 맛집"
+        guard let code = loadedCategory else {
+            switch strategy {
+            case .als?: return "내 취향 서울 맛집 20"
+            case .popularity?: return "인기 서울 맛집 20"
+            default: return "서울 맛집"
+            }
         }
+        let name = CategoryLabel.label(for: code)
+        switch strategy {
+        case .als?: return "내 취향 \(name) 맛집 \(items.count)"
+        case .popularity?: return "인기 \(name) 맛집 \(items.count)"
+        default: return "\(name) 맛집 \(items.count)"
+        }
+    }
+
+    /// 업종을 골랐는데 결과가 0개일 때 시트 문구 (그 밖에는 nil)
+    public var emptyMessage: String? {
+        guard let code = loadedCategory, strategy != nil, items.isEmpty else { return nil }
+        return CategoryLabel.emptyMessage(for: code)
+    }
+
+    /// 업종 줄을 눌렀을 때. 고른 업종을 다시 누르면 전체. 디바운스 없이 바로 다시 부른다.
+    public func selectCategory(_ code: String?) {
+        selectedCategory = code == selectedCategory ? nil : code
+        reload()
     }
 
     /// 카메라 이동이 끝났을 때. 쓸 수 없는 경계면 아무것도 하지 않는다.
@@ -76,8 +100,10 @@ public final class MapModel {
 
     private func load(_ bounds: Bounds) async {
         do {
-            let result = try await fetch(bounds)
+            let category = selectedCategory
+            let result = try await fetch(bounds, category: category)
             guard !Task.isCancelled else { return }
+            loadedCategory = category
             items = result.items
             strategy = result.strategy
             loadFailed = false
@@ -91,16 +117,16 @@ public final class MapModel {
     }
 
     /// 401 GATEWAY_INVALID_TOKEN이면 로그아웃하고 토큰 없이 한 번 다시 부른다 (화면이 비지 않게).
-    private func fetch(_ bounds: Bounds) async throws -> RecommendResult {
+    private func fetch(_ bounds: Bounds, category: String?) async throws -> RecommendResult {
         let token = session.accessToken
         requestedToken = token
         do {
-            return try await api.recommend(bounds: bounds, token: token)
+            return try await api.recommend(bounds: bounds, category: category, token: token)
         } catch APIError.authExpired {
             guard !Task.isCancelled else { throw CancellationError() }
             requestedToken = nil
             session.expire()
-            return try await api.recommend(bounds: bounds, token: nil)
+            return try await api.recommend(bounds: bounds, category: category, token: nil)
         }
     }
 }
