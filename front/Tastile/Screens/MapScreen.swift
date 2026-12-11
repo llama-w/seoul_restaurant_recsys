@@ -29,6 +29,8 @@ struct MapScreen: View {
                            height: expanded ? geo.size.height * 0.62 : Self.collapsedSheetHeight)
             }
         }
+        // 로그인·로그아웃·토큰 변경 뒤 새 상태로 다시 불러온다 (탭이 가려져 있어도)
+        .onChange(of: session.revision) { model.reloadIfSessionChanged() }
     }
 
     @ViewBuilder
