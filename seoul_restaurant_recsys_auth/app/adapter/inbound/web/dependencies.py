@@ -42,7 +42,11 @@ def get_settings(request: Request) -> Settings:
 
 
 async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
-    """요청당 하나의 트랜잭션. 정상 종료하면 커밋하고 예외가 나면 롤백한다."""
+    """요청당 하나의 트랜잭션. 정상 종료하면 커밋하고 예외가 나면 롤백한다.
+
+    scope="function" 이라 커밋은 응답을 보내기 전에 끝난다: 성공 응답을 받은 앱이 곧바로 다음 요청
+    (가입 → 로그인, 카카오 302 → token)을 보내도 저장이 보이고, 커밋이 실패하면 성공 응답 대신 500 이 나간다.
+    """
     async with request.app.state.session_factory() as session:
         try:
             yield session
@@ -52,7 +56,7 @@ async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
             raise
 
 
-SessionDep = Annotated[AsyncSession, Depends(get_session)]
+SessionDep = Annotated[AsyncSession, Depends(get_session, scope="function")]
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 
 
@@ -117,22 +121,8 @@ def get_readiness_probe(request: Request) -> Callable[[], Awaitable[bool]]:
     return probe
 
 
-async def get_committed_session(request: Request) -> AsyncIterator[AsyncSession]:
-    """응답을 보내기 전에 커밋한다 (기본 SessionDep 은 응답 뒤에 커밋한다).
-
-    카카오 callback 의 302 를 받은 앱이 곧바로 token 을 부르므로 loginCode 가 그 전에 커밋돼 있어야 한다.
-    """
-    async for session in get_session(request):
-        yield session
-
-
-CommittedSessionDep = Annotated[
-    AsyncSession, Depends(get_committed_session, scope="function")
-]
-
-
 def get_kakao_start_use_case(
-    request: Request, session: CommittedSessionDep
+    request: Request, session: SessionDep
 ) -> KakaoStartUseCase:
     return KakaoStartService(
         request.app.state.kakao_client,
@@ -142,7 +132,7 @@ def get_kakao_start_use_case(
 
 
 def get_kakao_callback_use_case(
-    request: Request, session: CommittedSessionDep
+    request: Request, session: SessionDep
 ) -> KakaoCallbackUseCase:
     return KakaoCallbackService(
         request.app.state.kakao_client,
@@ -153,7 +143,7 @@ def get_kakao_callback_use_case(
 
 
 def get_kakao_token_use_case(
-    session: CommittedSessionDep,
+    session: SessionDep,
     issuer: IssuerDep,
     settings: SettingsDep,
 ) -> KakaoTokenUseCase:
