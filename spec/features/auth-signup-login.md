@@ -72,6 +72,7 @@
 - [ ] Given 만료된 리프레시 토큰 When 갱신하면 Then `401 AUTH_INVALID_REFRESH_TOKEN`
 - [ ] Given DB에 저장된 리프레시 토큰 Then 원문이 아니라 해시만 저장되어 있다
 - [ ] Given 요청 본문이 잘못됨 When 호출하면 Then `400 AUTH_INVALID_REQUEST`
+- [ ] (2026-12-11) Given 가입·로그인·갱신의 성공 응답을 받은 클라이언트 When 곧바로 다음 요청을 보내면 Then 앞 요청의 저장이 이미 커밋돼 있다 (커밋 → 응답 순서). 커밋이 실패하면 성공 응답이 나가지 않고 `500 AUTH_INTERNAL_ERROR`다
 - [ ] Given 예상하지 못한 예외 When 요청하면 Then `500 AUTH_INTERNAL_ERROR`이고 응답에 내부 정보가 없다
 - [ ] Given 없는 경로나 허용되지 않는 메서드 When 요청하면 Then 404/405가 공통 오류 형식으로 응답된다
 - [ ] Given `X-Request-Id` 헤더 When 요청하면 Then 응답 헤더에 같은 값이 있다 (없으면 생성)
