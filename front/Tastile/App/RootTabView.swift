@@ -9,7 +9,7 @@ struct RootTabView: View {
 
     var body: some View {
         TabView(selection: $tab) {
-            MapScreen(model: env.map, session: env.session, naver: env.naver, api: env.api,
+            MapScreen(model: env.map, location: env.location, session: env.session, naver: env.naver, api: env.api,
                       onLogin: { showsLogin = true })
                 .tabItem { Label("지도", systemImage: "map") }
                 .tag(Tab.map)

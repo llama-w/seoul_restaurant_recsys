@@ -17,9 +17,13 @@ struct NaverMapView: UIViewRepresentable {
     let coveredBottom: CGFloat
     /// 앱이 요청한 카메라 이동 (검색 결과, 내 위치). `id`가 바뀔 때만 옮긴다
     let cameraRequest: MapModel.CameraRequest?
+    /// 파란 점 (nil 이면 숨김)
+    let myLocation: Coordinate?
     /// (보이는 경계, 고른 핀을 보이게 하려고 앱이 옮긴 이동인지)
     let onIdle: (Bounds, Bool) -> Void
     let onSelect: (Int) -> Void
+    /// 사용자가 손으로 지도를 움직이기 시작했을 때
+    let onUserMove: () -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -38,7 +42,9 @@ struct NaverMapView: UIViewRepresentable {
         let c = context.coordinator
         c.onIdle = onIdle
         c.onSelect = onSelect
+        c.onUserMove = onUserMove
         c.follow(cameraRequest, on: map)
+        c.showMyLocation(myLocation, on: map)
         if map.contentInset.bottom != bottomInset {
             map.contentInset = UIEdgeInsets(top: 0, left: 0, bottom: bottomInset, right: 0)
         }
@@ -59,6 +65,7 @@ struct NaverMapView: UIViewRepresentable {
 
         var onIdle: ((Bounds, Bool) -> Void)?
         var onSelect: ((Int) -> Void)?
+        var onUserMove: (() -> Void)?
         private var lastRequestId: Int?
         private var markers: [Int: NMFMarker] = [:]
         private var signatures: [Int: String] = [:]
@@ -71,6 +78,7 @@ struct NaverMapView: UIViewRepresentable {
 
         func mapView(_ mapView: NMFMapView, cameraWillChangeByReason reason: Int, animated: Bool) {
             movingForSelection = reason == Int(Self.selectionReason)
+            if reason == NMFMapChangedByGesture { onUserMove?() }
         }
 
         /// 새 카메라 요청이면 그 위치·줌으로 옮긴다 (멈춘 뒤 `onIdle`이 한 번 불린다).
@@ -83,6 +91,16 @@ struct NaverMapView: UIViewRepresentable {
             update.animationDuration = DesignTokens.Motion.sheet
             update.reason = Self.requestReason
             map.moveCamera(update)
+        }
+
+        func showMyLocation(_ location: Coordinate?, on map: NMFMapView) {
+            let overlay = map.locationOverlay
+            guard let location else {
+                overlay.hidden = true
+                return
+            }
+            overlay.location = NMGLatLng(lat: location.lat, lng: location.lng)
+            overlay.hidden = false
         }
 
         func mapViewCameraIdle(_ mapView: NMFMapView) {

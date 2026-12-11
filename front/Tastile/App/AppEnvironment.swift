@@ -8,6 +8,7 @@ final class AppEnvironment {
     let api: APIClient
     let session: SessionModel
     let map: MapModel
+    let location: LocationModel
     let naver = NaverAuth()
 
     init() {
@@ -17,5 +18,6 @@ final class AppEnvironment {
         let tokens = KeychainTokenStore()
         session = SessionModel(api: api, tokens: tokens, webAuth: WebAuthSession())
         map = MapModel(api: api, session: session)
+        location = LocationModel(map: map, provider: CoreLocationProvider())
     }
 }

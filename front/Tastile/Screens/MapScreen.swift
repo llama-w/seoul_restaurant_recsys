@@ -1,5 +1,6 @@
 import SwiftUI
 import TastileCore
+import UIKit
 
 /// 지도 탭: 지도 홈 → 식당 상세 → 리뷰 쓰기 (같은 NavigationStack이라 뒤로 가면 지도·선택·시트 상태가 그대로다).
 struct MapScreen: View {
@@ -9,6 +10,7 @@ struct MapScreen: View {
     }
 
     let model: MapModel
+    let location: LocationModel
     let session: SessionModel
     let naver: NaverAuth
     let api: TastileAPI
@@ -71,6 +73,21 @@ struct MapScreen: View {
                 }
                 .padding(.horizontal, DesignTokens.Space.md)
                 .padding(.top, DesignTokens.Space.sm)
+                LocateButton { Task { await location.locateMe() } }
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding(.trailing, DesignTokens.Space.md)
+                    .padding(.bottom, sheetHeight + DesignTokens.Space.sm)
+                if let notice = location.notice {
+                    Toast(text: notice, identifier: "map.notice")
+                        .padding(.bottom, sheetHeight + DesignTokens.Space.sm + 52)
+                        .transition(.opacity)
+                        .task {
+                            do {
+                                try await Task.sleep(for: .seconds(3))
+                                location.dismissNotice()
+                            } catch {}
+                        }
+                }
                 if let toast = model.toast {
                     Toast(text: toast, identifier: "map.toast")
                         .padding(.bottom, sheetHeight + DesignTokens.Space.sm)
@@ -89,13 +106,25 @@ struct MapScreen: View {
                 }
             }
             .animation(.easeOut(duration: DesignTokens.Motion.fast), value: model.toast)
+            .animation(.easeOut(duration: DesignTokens.Motion.fast), value: location.notice)
         }
         .fullScreenCover(isPresented: Binding(get: { search != nil }, set: { if !$0 { search = nil } })) {
             if let search {
                 SearchScreen(model: search, onSelect: open, onClose: { self.search = nil })
             }
         }
-
+        .alert("위치 권한이 꺼져 있어요", isPresented: Binding(
+            get: { location.showsSettingsPrompt }, set: { if !$0 { location.dismissSettingsPrompt() } })
+        ) {
+            Button("설정으로 가기") {
+                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            }
+            Button("닫기", role: .cancel) {}
+        } message: {
+            Text("설정에서 위치 접근을 허용하면 내 위치로 옮길 수 있어요")
+        }
+        // 앱을 켤 때 한 번 위치 권한을 묻고 시작 위치를 정한다 (두 번째부터는 아무것도 하지 않는다)
+        .task { await location.start() }
         // 로그인·로그아웃·토큰 변경 뒤 새 상태로 다시 불러온다 (탭이 가려져 있어도)
         // 탭이 가려져 있을 때는 onChange가 오지 않을 수 있어 지도 탭으로 돌아올 때도 확인한다
         .onChange(of: session.revision) { model.reloadIfSessionChanged() }
@@ -109,12 +138,13 @@ struct MapScreen: View {
                 items: model.items, selectedId: model.selectedPlaceId,
                 bottomInset: Self.collapsedSheetHeight,
                 coveredTop: topInset + Self.overlayHeight, coveredBottom: sheetHeight,
-                cameraRequest: model.cameraRequest,
+                cameraRequest: model.cameraRequest, myLocation: model.myLocation,
                 onIdle: { model.cameraIdle(bounds: $0, movedForSelection: $1) },
                 onSelect: { id in
                     model.select(placeId: id)
                     withAnimation(.easeOut(duration: DesignTokens.Motion.sheet)) { expanded = true }
-                })
+                },
+                onUserMove: { model.userMovedMap() })
                 .ignoresSafeArea(edges: .top)
         } else {
             NoMapView(status: naver.status)
@@ -253,7 +283,25 @@ private struct SearchBar: View {
     }
 }
 
-/// 지도 위에 잠깐 보이는 문구 ("리뷰를 남겼어요")
+/// 지도 오른쪽 아래(시트 위) 내 위치 버튼
+private struct LocateButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "location.fill")
+                .font(.body.weight(.semibold)).foregroundStyle(DesignTokens.primary)
+                .frame(width: 44, height: 44)
+                .background(DesignTokens.surfaceLowest, in: Circle())
+                .shadow(color: DesignTokens.onSurface.opacity(0.15), radius: 8, y: 4)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("내 위치")
+        .accessibilityIdentifier("map.locateMe")
+    }
+}
+
+/// 지도 위에 잠깐 보이는 문구 ("리뷰를 남겼어요", "지금은 서울만 볼 수 있어요")
 private struct Toast: View {
     let text: String
     let identifier: String
