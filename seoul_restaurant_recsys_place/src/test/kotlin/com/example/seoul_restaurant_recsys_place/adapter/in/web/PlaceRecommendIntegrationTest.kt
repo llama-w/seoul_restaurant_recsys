@@ -118,4 +118,60 @@ class PlaceRecommendIntegrationTest {
 
         assertEquals("r-1", stub!!.requests.single().headers["x-request-id"])
     }
+
+    /** bbox(127.0~127.03, 37.55) 안에 인기순으로 뒤에 오는 음식점 n곳을 더 넣는다 (리뷰 0, 이름 bulk-<i>). */
+    private fun insertMany(n: Int) {
+        jdbc.sql(
+            "INSERT INTO restaurant (source, source_id, name, category_code, geom, is_active) " +
+                "SELECT 'test', 'bulk-' || i, 'bulk-' || i, 'KOREAN', " +
+                "ST_SetSRID(ST_MakePoint(127.0 + i * 0.000001, 37.57), 4326), true FROM generate_series(1, :n) i",
+        ).param("n", n).update()
+        jdbc.sql(
+            "INSERT INTO restaurant_stat (restaurant_id, review_count) " +
+                "SELECT id, 0 FROM restaurant WHERE source_id LIKE 'bulk-%'",
+        ).update()
+    }
+
+    /** 받은 후보 수를 기록하고, favorite 이 후보에 있으면 맨 앞으로 올려 als 로 답하는 스텁. */
+    private fun rankingStub(favorite: String? = null): MutableList<Int> {
+        val mapper = JsonMapper()
+        val favoriteId = favorite?.let {
+            jdbc.sql("SELECT id FROM restaurant WHERE name = :n").param("n", it).query(Long::class.java).single()
+        }
+        val received = mutableListOf<Int>()
+        stub = StubRecommendServer(stubPort) { request, ex ->
+            val ids = mapper.readTree(request.body)["candidateIds"].let { n -> (0 until n.size()).map { n.get(it).asLong() } }
+            received += ids.size
+            val ranked = if (favoriteId in ids) listOf(favoriteId!!) + (ids - favoriteId) else ids
+            val body = mapper.writeValueAsString(
+                mapOf("code" to 200, "result" to mapOf("strategy" to "als", "modelRunId" to 1, "rankedIds" to ranked)),
+            )
+            respond(ex, 200, body)
+        }
+        return received
+    }
+
+    @Test
+    fun `인기순 501번째 이후로 밀리는 음식점이 취향 1위면 추천 1위로 나온다`() {
+        insertMany(1200) // 기존 4곳 + 1200곳: 마지막 bulk-1200 은 인기순 1204번째
+        val received = rankingStub(favorite = "bulk-1200")
+
+        val (strategy, items) = names("/api/v1/places/recommend?bbox=$bbox", "7")
+
+        assertEquals(listOf(1204), received)
+        assertEquals("als", strategy)
+        assertEquals("bulk-1200", items.first())
+    }
+
+    @Test
+    fun `bbox 안에 5000곳이 넘으면 후보는 5000곳이고 200이다`() {
+        insertMany(5100)
+        val received = rankingStub()
+
+        mockMvc.get("/api/v1/places/recommend?bbox=$bbox") { header("X-User-Id", "7") }
+            .andExpect { status { isOk() } }
+            .andExpect { jsonPath("$.result.strategy") { value("als") } }
+
+        assertEquals(listOf(5000), received)
+    }
 }

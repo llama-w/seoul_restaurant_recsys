@@ -49,7 +49,7 @@ class RecommendPlacesServiceTest {
         }
     }
 
-    private fun service(query: FakeQueryPort, ranking: FakeRankingPort, candidateLimit: Int = 500) =
+    private fun service(query: FakeQueryPort, ranking: FakeRankingPort, candidateLimit: Int = 5000) =
         RecommendPlacesService(query, ranking, candidateLimit)
 
     @Test
@@ -74,13 +74,13 @@ class RecommendPlacesServiceTest {
     }
 
     @Test
-    fun `PlaceQueryPort를 category null, limit 500으로 호출하고 후보 ID를 인기순 그대로 넘긴다`() {
+    fun `PlaceQueryPort를 category null, limit 5000으로 호출하고 후보 ID를 인기순 그대로 넘긴다`() {
         val query = FakeQueryPort(listOf(place(5), place(3), place(9)))
         val ranking = FakeRankingPort()
         service(query, ranking).recommend(RecommendPlacesQuery(bbox, 50, 7))
 
         assertNull(query.lastCategory)
-        assertEquals(500, query.lastLimit)
+        assertEquals(5000, query.lastLimit)
         assertEquals(7L, ranking.lastUserId)
         assertEquals(listOf(5L, 3L, 9L), ranking.lastIds)
     }
@@ -134,7 +134,7 @@ class RecommendPlacesServiceTest {
         val result = service(query, ranking).recommend(RecommendPlacesQuery(bbox, 50, 7, "CAFE"))
 
         assertEquals("CAFE", query.lastCategory)
-        assertEquals(500, query.lastLimit)
+        assertEquals(5000, query.lastLimit)
         assertEquals(listOf(4L, 8L), ranking.lastIds)
         assertEquals(RankingStrategy.ALS, result.strategy)
         assertEquals(listOf(8L, 4L), result.items.map { it.id })
