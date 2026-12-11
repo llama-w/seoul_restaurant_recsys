@@ -33,7 +33,7 @@ struct PlaceDetailScreen: View {
                         .accessibilityIdentifier("detail.name")
                 }
                 Spacer()
-                RankBadge(rank: place.rank)
+                if place.hasRank { RankBadge(rank: place.rank) }
             }
             rating
             if let address = place.roadAddress {

@@ -177,6 +177,7 @@ enum PinImage {
             UIColor.white.setStroke()
             ctx.cgContext.setLineWidth(selected ? 3 : 2)
             ctx.cgContext.strokeEllipse(in: rect)
+            guard rank > 0 else { return } // 순위 없는 가게(검색 결과)는 숫자 없이
             let text = "\(rank)" as NSString
             let attrs: [NSAttributedString.Key: Any] = [
                 .font: UIFont.monospacedSystemFont(ofSize: selected ? 16 : 13, weight: .bold),

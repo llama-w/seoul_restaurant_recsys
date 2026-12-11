@@ -171,3 +171,15 @@ final class Flag: @unchecked Sendable {
         set { lock.withLock { raw = newValue } }
     }
 }
+
+struct PlaceRankTests {
+    @Test func placeFromSearchHasNoRankButRecommendItemsDo() throws {
+        let json = """
+        {"code":200,"result":{"strategy":"popularity","items":[
+          {"id":1,"name":"a","category":"KOREAN","lat":37.5,"lng":127.0,"reviewCount":0,"ratingAvg":null}]}}
+        """
+        #expect(try decodeRecommend(Data(json.utf8)).items[0].hasRank)
+        let fromSearch = PlaceSummary(id: 7, name: "명동교자", category: "KOREAN", lat: 37.56, lng: 126.98, reviewCount: 0, ratingAvg: nil)
+        #expect(!fromSearch.hasRank)
+    }
+}
