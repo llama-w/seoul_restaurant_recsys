@@ -32,8 +32,16 @@ struct GeoTests {
         #expect(b.west < b.east)
         #expect(b.south < b.north)
         #expect(abs((b.west + b.east) / 2 - center.lng) < 1e-6)
-        // 메르카토르라 위도 중심은 평균과 조금 다르지만 이 크기에서는 1e-5도 이내다
-        #expect(abs((b.south + b.north) / 2 - center.lat) < 1e-5)
+        // 메르카토르라 위도는 산술 평균이 아니라 화면 가운데 y를 위도로 되돌린 값이 중심이다 (스펙: 1e-6도 이내)
+        let mid = mercatorMidLat(south: b.south, north: b.north)
+        #expect(abs(mid - center.lat) < 1e-6)
         #expect(isUsableBounds(b))
     }
+}
+
+/// 남·북 위도의 메르카토르 y 평균을 위도로 되돌린다 (화면 세로 가운데의 위도).
+private func mercatorMidLat(south: Double, north: Double) -> Double {
+    func y(_ lat: Double) -> Double { let r = lat * .pi / 180; return log(tan(r) + 1 / cos(r)) }
+    let m = (y(south) + y(north)) / 2
+    return atan(sinh(m)) * 180 / .pi
 }
