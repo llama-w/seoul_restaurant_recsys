@@ -11,6 +11,7 @@ import com.example.seoul_restaurant_recsys_place.application.port.out.RankingPor
 import com.example.seoul_restaurant_recsys_place.application.service.RecommendPlacesService
 import com.example.seoul_restaurant_recsys_place.domain.BoundingBox
 import com.example.seoul_restaurant_recsys_place.domain.FoodPreference
+import com.example.seoul_restaurant_recsys_place.domain.MyBookmark
 import com.example.seoul_restaurant_recsys_place.domain.MyReview
 import com.example.seoul_restaurant_recsys_place.domain.PlaceSummary
 import com.example.seoul_restaurant_recsys_place.domain.Ranking
@@ -65,6 +66,7 @@ class RecommendPlacesServiceTest {
         private val reviewCount: Int = 0,
         private val error: RuntimeException? = null,
         private val reviews: List<MyReview> = emptyList(),
+        private val bookmarks: List<MyBookmark> = emptyList(),
     ) : FoodPreferencePort {
         var lastUpTo: Int? = null
         var tasteCalls = 0
@@ -80,7 +82,7 @@ class RecommendPlacesServiceTest {
         override fun findTasteSignals(userId: Long): TasteSignals {
             signalCalls++
             error?.let { throw it }
-            return TasteSignals(preference, reviews)
+            return TasteSignals(preference, reviews, bookmarks)
         }
     }
 
@@ -385,6 +387,21 @@ class RecommendPlacesServiceTest {
         assertEquals(RankingStrategy.PREFERENCE, hated.strategy)
         assertFalse(11L in hated.items.map { it.id })
         assertEquals(listOf(12L, 13L), hated.items.takeLast(2).map { it.id })
+    }
+
+    @Test
+    fun `taste - 국수집 하나를 즐겨찾기하면 preference이고 국수집이 위로, 없으면 popularity`() {
+        val candidates = (1L..5L).map { near(it, cafe, reviews = 10, rating = 5.0) } + (11L..13L).map { near(it, noodle) }
+        fun run(bookmarks: List<MyBookmark>) = taste(FakeQueryPort(candidates), preferences = FakePreferencePort(bookmarks = bookmarks))
+            .recommend(RecommendPlacesQuery(bbox, 50, 7))
+
+        val saved = run(listOf(MyBookmark(13, noodle)))
+        val removed = run(emptyList())
+
+        assertEquals(RankingStrategy.PREFERENCE, saved.strategy)
+        assertEquals(listOf(11L, 12L), saved.items.take(2).map { it.id })
+        assertEquals(RankingStrategy.POPULARITY, removed.strategy)
+        assertEquals((1L..5L).toList(), removed.items.take(5).map { it.id })
     }
 
     @Test

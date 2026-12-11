@@ -4,6 +4,7 @@ import com.example.seoul_restaurant_recsys_place.application.port.out.FoodPrefer
 import com.example.seoul_restaurant_recsys_place.application.port.out.StoredTaste
 import com.example.seoul_restaurant_recsys_place.application.port.out.TasteSignals
 import com.example.seoul_restaurant_recsys_place.domain.FoodPreference
+import com.example.seoul_restaurant_recsys_place.domain.MyBookmark
 import com.example.seoul_restaurant_recsys_place.domain.MyReview
 import org.slf4j.LoggerFactory
 import org.springframework.jdbc.core.simple.JdbcClient
@@ -60,7 +61,8 @@ class FoodPreferencePersistenceAdapter(
         throw e
     }
 
-    // 추천마다 부른다. 내 리뷰는 uq_review_user_restaurant (user_id, restaurant_id) 로 찾고 가게는 PK 로 붙인다
+    // 추천마다 부른다. 내 리뷰는 uq_review_user_restaurant (user_id, restaurant_id), 즐겨찾기는 PK (user_id, restaurant_id) 로 찾고
+    // 가게는 PK 로 붙인다. 문 닫은 가게의 즐겨찾기도 취향에는 넣는다 (행은 남고 목록에서만 뺀다)
     override fun findTasteSignals(userId: Long): TasteSignals = try {
         val preference = find(userId)
         val reviews = jdbc.sql(
@@ -74,7 +76,18 @@ class FoodPreferencePersistenceAdapter(
             .param("id", userId)
             .query { rs, _ -> MyReview(rs.getLong("restaurant_id"), rs.getString("raw_category"), rs.getInt("rating")) }
             .list()
-        TasteSignals(preference, reviews)
+        val bookmarks = jdbc.sql(
+            """
+            SELECT b.restaurant_id, r.raw_category
+            FROM bookmark b
+            JOIN restaurant r ON r.id = b.restaurant_id
+            WHERE b.user_id = :id
+            """.trimIndent()
+        )
+            .param("id", userId)
+            .query { rs, _ -> MyBookmark(rs.getLong("restaurant_id"), rs.getString("raw_category")) }
+            .list()
+        TasteSignals(preference, reviews, bookmarks)
     } catch (e: Exception) {
         warnReadFailed(e)
         throw e

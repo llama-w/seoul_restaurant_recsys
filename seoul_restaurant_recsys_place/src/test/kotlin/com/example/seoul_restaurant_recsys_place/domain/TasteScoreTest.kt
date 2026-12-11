@@ -111,6 +111,54 @@ class TasteScoreTest {
         assertEquals(setOf(sushi, noodle), taste.favoredRawCategories)
     }
 
+    // ---- 즐겨찾기 (spec/features/place-bookmarks.md "추천에 반영")
+
+    @Test
+    fun `즐겨찾기한 국수집 하나면 국수 +2, 같은 한식에는 절반이고 취향이 생긴다`() {
+        val taste = TasteProfile.of(null, emptyList(), listOf(MyBookmark(11, noodle)))
+
+        assertEquals(2.0 / 6, taste.scoreOf(noodle))
+        assertEquals(1.0 / 6, taste.scoreOf(koreanSetMeal))
+        assertFalse(taste.isEmpty)
+        assertEquals(setOf(noodle), taste.favoredRawCategories)
+    }
+
+    @Test
+    fun `즐겨찾기 두 곳이면 +2씩 더한다`() {
+        val taste = TasteProfile.of(null, emptyList(), listOf(MyBookmark(11, noodle), MyBookmark(12, noodle)))
+
+        assertEquals(4.0 / 6, taste.scoreOf(noodle))
+    }
+
+    @Test
+    fun `즐겨찾기한 가게에 내 리뷰가 있으면 리뷰 점수만 쓴다 (5점, 2점)`() {
+        listOf(5, 2).forEach { rating ->
+            val reviews = listOf(MyReview(11, noodle, rating))
+            val withBookmark = TasteProfile.of(null, reviews, listOf(MyBookmark(11, noodle)))
+            val reviewOnly = TasteProfile.of(null, reviews)
+
+            assertEquals(reviewOnly.scoreOf(noodle), withBookmark.scoreOf(noodle))
+            assertEquals(reviewOnly.lowRatedIds, withBookmark.lowRatedIds)
+        }
+    }
+
+    @Test
+    fun `목록에 없는 소분류나 null 가게의 즐겨찾기는 취향에 들어가지 않는다`() {
+        val taste = TasteProfile.of(null, emptyList(), listOf(MyBookmark(1, "Z99999"), MyBookmark(2, null)))
+
+        assertTrue(taste.isEmpty)
+    }
+
+    @Test
+    fun `즐겨찾기만 있어도 preference이고 국수집이 위로 온다`() {
+        val candidates = line(1L..5L, koreanSetMeal) + line(11L..13L, noodle)
+
+        val (strategy, ordered) = rankByTaste(candidates, bbox, TasteProfile.of(null, emptyList(), listOf(MyBookmark(13, noodle))))
+
+        assertEquals(RankingStrategy.PREFERENCE, strategy)
+        assertEquals(listOf(11L, 12L), ordered.take(2).map { it.id })
+    }
+
     // ---- 가까움, 평판
 
     private val bbox = BoundingBox(126.98, 37.49, 127.02, 37.51) // 가운데 (127.0, 37.5)
