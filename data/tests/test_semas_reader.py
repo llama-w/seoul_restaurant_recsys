@@ -81,6 +81,20 @@ def test_unmapped_small_category_falls_back_to_etc_with_warning():
     assert stats.unmapped == 1
 
 
+def test_excluded_small_categories_are_skipped_and_counted():
+    restaurants, stats = parse(
+        [
+            row(상가업소번호="A1", 상권업종소분류코드="I21101"),  # 일반 유흥주점
+            row(상가업소번호="A2", 상권업종소분류코드="I21102"),  # 무도 유흥주점
+            row(상가업소번호="A3", 상권업종소분류코드="I20701"),  # 구내식당
+            row(상가업소번호="A4", 상권업종소분류코드="I21103"),  # 맥줏집은 남는다
+        ]
+    )
+
+    assert [r.source_id for r in restaurants] == ["A4"]
+    assert (stats.food, stats.excluded, stats.unmapped) == (4, 3, 0)
+
+
 def test_rows_with_invalid_coordinates_are_skipped_and_counted():
     rows = [
         row(상가업소번호="ok"),

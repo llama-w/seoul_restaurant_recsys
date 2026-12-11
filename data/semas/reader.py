@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from seed_restaurants.generator import Restaurant
-from semas.mapping import category_for
+from semas.mapping import category_for, is_excluded
 
 SOURCE = "semas"
 FOOD_CATEGORY = "I2"
@@ -19,6 +19,7 @@ class ReadStats:
     food: int = 0
     skipped_coord: int = 0
     unmapped: int = 0
+    excluded: int = 0
 
 
 def _clean(value: str | None) -> str | None:
@@ -52,6 +53,9 @@ def parse_rows(
             stats.skipped_coord += 1
             continue
         small_code = row["상권업종소분류코드"]
+        if is_excluded(small_code):
+            stats.excluded += 1
+            continue
         category = category_for(small_code)
         if category is None:
             stats.unmapped += 1
