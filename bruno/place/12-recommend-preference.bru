@@ -15,7 +15,7 @@ headers {
 }
 
 docs {
-  10번으로 최애 `SUSHI`, 싫은 `CAFE`를 저장한 리뷰 0건 유저. 인기순을 초밥과 나머지로 나눠 2:1로 놓고 `strategy=preference`, 카페(I21201)는 빠진다.
+  10번으로 최애 `SUSHI`, 싫은 `CAFE`를 저장한 리뷰 0건 유저. `0.6 취향 + 0.25 가까움 + 0.15 평판` 순으로 놓고 취향이 양수인 가게(초밥, 같은 일식은 절반)와 나머지를 2:1로 번갈아 놓는다. `strategy=preference`, 카페(I21201)는 빠진다 (spec/features/place-taste-recommend.md).
 }
 
 tests {

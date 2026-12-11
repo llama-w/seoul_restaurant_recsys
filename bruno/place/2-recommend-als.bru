@@ -1,5 +1,5 @@
 meta {
-  name: 2. 개인화 추천 (합성 유저 → als)
+  name: 2. 개인화 추천 (합성 유저 → popularity, engine=als 면 als)
   type: http
   seq: 2
 }
@@ -14,6 +14,11 @@ headers {
   X-User-Id: {{userId}}
 }
 
+docs {
+  기본 `place.recommend.engine=taste`는 place의 취향(최애·내 리뷰)으로 추천한다. 합성 유저는 place에 취향이 없어 `popularity`다.
+  `PLACE_RECOMMEND_ENGINE=als`로 띄우면 학습된 합성 유저는 `als`가 나온다 (spec/features/place-taste-recommend.md).
+}
+
 tests {
-  test("strategy als", () => expect(res.body.result.strategy).to.equal("als"));
+  test("strategy popularity (engine=taste)", () => expect(res.body.result.strategy).to.equal("popularity"));
 }
