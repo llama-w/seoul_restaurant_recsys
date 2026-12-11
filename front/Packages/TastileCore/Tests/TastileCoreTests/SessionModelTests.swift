@@ -108,4 +108,39 @@ struct SessionModelTests {
         _ = await session.login(email: "a@b.com", password: "pw123456")
         #expect(session.message == "잠시 후 다시 시도해 주세요")
     }
+
+    // T6: 지도가 세션 변경을 알아채도록 토큰이 바뀔 때마다 revision이 오른다
+    @Test func revisionBumpsOnEveryTokenChange() async {
+        let api = FakeAPI()
+        let session = SessionModel(api: api, tokens: FakeTokenStore())
+        var last = session.revision
+        _ = await session.login(email: "a@b.com", password: "pw123456")
+        #expect(session.revision > last); last = session.revision
+        session.pasteDevToken("dev")
+        #expect(session.revision > last); last = session.revision
+        session.logout()
+        #expect(session.revision > last); last = session.revision
+        session.pasteDevToken("dev")
+        last = session.revision
+        session.expire()
+        #expect(session.revision > last); last = session.revision
+        api.loginResult = .failure(.client(errorCode: "AUTH_INVALID_CREDENTIALS", message: ""))
+        _ = await session.login(email: "a@b.com", password: "x")
+        session.pasteDevToken("   ")
+        #expect(session.revision == last)
+    }
+
+    @Test func canSubmitNeedsEmailAndPassword() {
+        #expect(SessionModel.canSubmit(email: "a@b.com", password: "pw"))
+        #expect(!SessionModel.canSubmit(email: "  ", password: "pw"))
+        #expect(!SessionModel.canSubmit(email: "a@b.com", password: ""))
+    }
+
+    @Test func loginTrimsEmailBeforeSending() async {
+        let api = FakeAPI()
+        let session = SessionModel(api: api, tokens: FakeTokenStore())
+        _ = await session.login(email: "  a@b.com \n", password: "pw123456")
+        #expect(api.loginCalls[0].0 == "a@b.com")
+        #expect(session.displayName == "a@b.com")
+    }
 }
