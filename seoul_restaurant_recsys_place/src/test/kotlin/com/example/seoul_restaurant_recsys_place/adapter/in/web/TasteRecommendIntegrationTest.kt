@@ -25,7 +25,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * 취향 + 거리 추천, 기본 engine=taste (spec/features/place-taste-recommend.md).
+ * 취향 추천, 기본 engine=taste (spec/features/place-taste-recommend.md, front-map-dots.md).
  * recommend 스텁은 부르면 기록만 하고 als 로 답한다: 불리지 않아야 한다.
  */
 @SpringBootTest
@@ -104,14 +104,14 @@ class TasteRecommendIntegrationTest {
     }.also { stub = it }
 
     @Test
-    fun `최애 SUSHI, 리뷰 0건이면 preference, 초밥 2 나머지 1로 각 묶음 안은 가까운 순이고 recommend를 부르지 않는다`() {
+    fun `최애 SUSHI, 리뷰 0건이면 preference, 초밥 2 나머지 1이고 recommend를 부르지 않는다`() {
         prefer(7, "SUSHI")
         val recorder = recordingStub()
 
         val (strategy, items) = recommend(limit = 15)
 
         assertEquals("preference", strategy)
-        assertEquals(listOf("s1", "s2", "k1", "s3", "s4", "n1"), items.take(6)) // k1·n1 은 거리가 같아 id 순
+        assertEquals(listOf(true, true, false, true, true, false), items.take(6).map { it.startsWith("s") })
         assertEquals(10, items.count { it.startsWith("s") })
         assertEquals(0, recorder.requests.size)
     }
@@ -128,21 +128,23 @@ class TasteRecommendIntegrationTest {
     }
 
     @Test
-    fun `국수집에 5점이면 국수집이 위로, 2점이면 그 가게는 빠지고 다른 국수집은 아래로`() {
+    fun `국수집에 5점이면 국수집이 위로, 1점이면 그 가게는 빠지고 다른 국수집은 아래로, 2점이면 빠지지 않고 아래로`() {
         review(7, "n2", 5)
         val (_, loved) = recommend()
-        jdbc.sql("UPDATE review SET rating = 2 WHERE user_id = 7").update()
+        jdbc.sql("UPDATE review SET rating = 1 WHERE user_id = 7").update()
         val (strategy, hated) = recommend(limit = 50)
+        jdbc.sql("UPDATE review SET rating = 2 WHERE user_id = 7").update()
+        val (_, disliked) = recommend(limit = 50)
 
-        assertEquals(listOf("n1", "n2"), loved.take(2))
-        assertEquals("n3", loved[3])
+        assertEquals(listOf(true, true, false, true), loved.take(4).map { it.startsWith("n") })
         assertEquals("preference", strategy)
         assertFalse("n2" in hated)
-        assertEquals(listOf("n1", "n3"), hated.takeLast(2))
+        assertEquals(setOf("n1", "n3"), hated.takeLast(2).toSet())
+        assertEquals(setOf("n1", "n2", "n3"), disliked.takeLast(3).toSet())
     }
 
     @Test
-    fun `싫어하는 음식과 1~2점 가게는 나오지 않는다`() {
+    fun `싫어하는 음식과 1점 가게는 나오지 않는다`() {
         prefer(7, "", "SUSHI")
         review(7, "k3", 1)
 
@@ -153,17 +155,20 @@ class TasteRecommendIntegrationTest {
     }
 
     @Test
-    fun `취향 없는 유저와 비로그인은 평판 순, 같으면 가까운 순이고 popularity`() {
+    fun `취향 없는 유저와 비로그인은 평판 순(좋은 리뷰, 리뷰 없음, 1점 리뷰)이고 popularity`() {
         jdbc.sql("INSERT INTO restaurant_stat (restaurant_id, review_count, rating_avg) VALUES (:id, 10, 4.5)")
             .param("id", ids.getValue("k10")).update()
+        jdbc.sql("INSERT INTO restaurant_stat (restaurant_id, review_count, rating_avg) VALUES (:id, 1, 1.0)")
+            .param("id", ids.getValue("k1")).update()
         prefer(8, "SUSHI")
 
-        val none = recommend("7")
-        val anonymous = recommend(null)
+        val none = recommend("7", limit = 50)
+        val anonymous = recommend(null, limit = 50)
 
         listOf(none, anonymous).forEach { (strategy, items) ->
             assertEquals("popularity", strategy)
-            assertEquals(listOf("k10", "k1", "s1", "n1"), items.take(4)) // k1·s1·n1 은 거리가 같아 id 순
+            assertEquals("k10", items.first())
+            assertEquals("k1", items.last())
         }
     }
 

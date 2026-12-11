@@ -26,6 +26,7 @@ class GetTileServiceTest {
             excludedRawCategories: Set<String>,
             onlyRawCategories: Set<String>?,
             nearCenterFirst: Boolean,
+            spreadOverGrid: Boolean,
         ): List<PlaceSummary> {
             calls += Triple(bbox, categoryCode, limit)
             return result

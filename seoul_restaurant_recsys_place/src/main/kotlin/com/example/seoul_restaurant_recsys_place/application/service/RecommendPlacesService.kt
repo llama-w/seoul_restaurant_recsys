@@ -18,7 +18,7 @@ import com.example.seoul_restaurant_recsys_place.domain.mergeByPopularity
 import com.example.seoul_restaurant_recsys_place.domain.rankByTaste
 
 /**
- * engine=taste(기본): 취향 + 거리 + 평판 점수로 place 안에서 정렬한다 (place-taste-recommend.md). recommend 를 부르지 않는다.
+ * engine=taste(기본): 취향 + 평판 점수로 place 안에서 정렬하고 동점은 화면에 퍼뜨린다 (front-map-dots.md). recommend 를 부르지 않는다.
  * engine=als: recommend 의 ALS 순위에 최애 2:1 을 섞는다 (place-recommend.md, user-onboarding.md).
  */
 class RecommendPlacesService(
@@ -41,7 +41,7 @@ class RecommendPlacesService(
 
     private fun recommendByTaste(query: RecommendPlacesQuery): RecommendPlacesResult {
         val taste = query.userId?.let { loadTasteProfile(it) } ?: TasteProfile.NONE
-        val candidates = findCandidates(query, taste.dislikedRawCategories, taste.favoredRawCategories)
+        val candidates = findCandidates(query, taste.dislikedRawCategories, taste.favoredRawCategories, spread = true)
         val (strategy, ordered) = rankByTaste(candidates, query.bbox, taste)
         return RecommendPlacesResult(strategy, ordered.take(query.limit))
     }
@@ -60,12 +60,13 @@ class RecommendPlacesService(
 
     /**
      * 업종·싫은 음식은 후보를 고를 때 거른다: 추천 뒤에 거르면 후보 상한 밖의 업종이 빠진다.
+     * engine=taste 는 후보를 칸마다 고르게 가져온다: 가운데에서 가까운 순이면 넓은 화면의 가장자리가 빠진다.
      * 좋아하는 음식은 후보 상한 밖에 있어도 화면에 나오도록 limit 개를 따로 불러와 합친다.
      */
-    private fun findCandidates(query: RecommendPlacesQuery, disliked: Set<String>, favored: Set<String>): List<PlaceSummary> {
-        val candidates = placeQueryPort.findActiveInBbox(query.bbox, query.category, candidateLimit, disliked, nearCenterFirst = true)
+    private fun findCandidates(query: RecommendPlacesQuery, disliked: Set<String>, favored: Set<String>, spread: Boolean = false): List<PlaceSummary> {
+        val candidates = placeQueryPort.findActiveInBbox(query.bbox, query.category, candidateLimit, disliked, nearCenterFirst = true, spreadOverGrid = spread)
         if (favored.isEmpty()) return candidates
-        val favorites = placeQueryPort.findActiveInBbox(query.bbox, query.category, query.limit, disliked, favored, nearCenterFirst = true)
+        val favorites = placeQueryPort.findActiveInBbox(query.bbox, query.category, query.limit, disliked, favored, nearCenterFirst = true, spreadOverGrid = spread)
         return mergeByPopularity(candidates, favorites)
     }
 

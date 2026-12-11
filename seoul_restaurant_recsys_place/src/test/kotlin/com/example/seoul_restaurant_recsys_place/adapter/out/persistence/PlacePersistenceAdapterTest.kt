@@ -211,4 +211,28 @@ class PlacePersistenceAdapterTest {
         assertEquals(listOf("인기", "가운데", "동쪽", "먼북쪽"), near)
         assertEquals(listOf("인기", "먼북쪽", "동쪽", "가운데"), byId)
     }
+
+    @Test
+    fun `spreadOverGrid면 리뷰 있는 가게를 먼저, 나머지는 4x5 칸을 돌아가며 칸 가운데에서 가까운 순으로 고른다`() {
+        // bbox 가로 0.2 / 4 = 0.05, 세로 0.1 / 5 = 0.02. 서남쪽 칸(0,0)의 가운데는 (126.925, 37.51)
+        insertRestaurant("서남-가운데", 126.925, 37.51)
+        insertRestaurant("서남-가장자리", 126.901, 37.501)
+        insertRestaurant("서남-옆", 126.93, 37.51)
+        insertRestaurant("동북", 127.09, 37.59)
+        insertRestaurant("인기", 127.0, 37.55, reviewCount = 3, ratingAvg = 1.0)
+
+        val spread = adapter.findActiveInBbox(bbox, null, 50, nearCenterFirst = true, spreadOverGrid = true).map { it.name }
+        val firstThree = adapter.findActiveInBbox(bbox, null, 3, spreadOverGrid = true).map { it.name }
+
+        assertEquals(listOf("인기", "서남-가운데", "동북", "서남-옆", "서남-가장자리"), spread)
+        assertEquals(listOf("인기", "서남-가운데", "동북"), firstThree)
+    }
+
+    @Test
+    fun `spreadOverGrid는 bbox 경계 위의 가게도 가장 가까운 칸에 넣는다`() {
+        insertRestaurant("동북-모서리", 127.1, 37.6)
+        insertRestaurant("서남-모서리", 126.9, 37.5)
+
+        assertEquals(setOf("동북-모서리", "서남-모서리"), adapter.findActiveInBbox(bbox, null, 50, spreadOverGrid = true).map { it.name }.toSet())
+    }
 }

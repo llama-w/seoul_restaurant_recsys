@@ -29,13 +29,13 @@ class TasteScoreTest {
     }
 
     @Test
-    fun `리뷰 5점 +3, 4점 +2, 3점 0, 1~2점 -3`() {
+    fun `리뷰 5점 +3, 4점 +2, 3점 0, 2점 -2, 1점 -3`() {
         fun one(rating: Int) = TasteProfile.of(null, listOf(MyReview(1, noodle, rating))).scoreOf(noodle)
 
         assertEquals(0.5, one(5))
         assertEquals(2.0 / 6, one(4))
         assertEquals(0.0, one(3))
-        assertEquals(-0.5, one(2))
+        assertEquals(-2.0 / 6, one(2))
         assertEquals(-0.5, one(1))
     }
 
@@ -52,7 +52,7 @@ class TasteScoreTest {
 
     @Test
     fun `같은 업종에는 양수만 절반 주고 음수는 퍼뜨리지 않는다`() {
-        val taste = TasteProfile.of(null, listOf(MyReview(1, noodle, 2)))
+        val taste = TasteProfile.of(null, listOf(MyReview(1, noodle, 1)))
 
         assertEquals(-0.5, taste.scoreOf(noodle))
         assertEquals(0.0, taste.scoreOf(koreanSetMeal))
@@ -60,8 +60,8 @@ class TasteScoreTest {
 
     @Test
     fun `자기 점수와 같은 업종에서 받은 절반을 더한다`() {
-        // 최애 SUSHI(+3) → 라멘에 +1.5, 라멘 2점 리뷰 -3 → -1.5 / 6
-        val taste = TasteProfile.of(likes("SUSHI"), listOf(MyReview(9, ramen, 2)))
+        // 최애 SUSHI(+3) → 라멘에 +1.5, 라멘 1점 리뷰 -3 → -1.5 / 6
+        val taste = TasteProfile.of(likes("SUSHI"), listOf(MyReview(9, ramen, 1)))
 
         assertEquals(-0.25, taste.scoreOf(ramen))
     }
@@ -84,8 +84,8 @@ class TasteScoreTest {
     }
 
     @Test
-    fun `1~2점을 준 가게는 제외 목록에 들어간다 (목록에 없는 소분류도)`() {
-        val taste = TasteProfile.of(null, listOf(MyReview(1, noodle, 2), MyReview(2, "Z99999", 1), MyReview(3, noodle, 3)))
+    fun `1점을 준 가게만 제외 목록에 들어간다 (목록에 없는 소분류도), 2점은 빼지 않는다`() {
+        val taste = TasteProfile.of(null, listOf(MyReview(1, noodle, 1), MyReview(2, "Z99999", 1), MyReview(3, noodle, 2), MyReview(4, noodle, 3)))
 
         assertEquals(setOf(1L, 2L), taste.lowRatedIds)
     }
@@ -156,7 +156,7 @@ class TasteScoreTest {
         val (strategy, ordered) = rankByTaste(candidates, bbox, TasteProfile.of(null, emptyList(), listOf(MyBookmark(13, noodle))))
 
         assertEquals(RankingStrategy.PREFERENCE, strategy)
-        assertEquals(listOf(11L, 12L), ordered.take(2).map { it.id })
+        assertTrue(ordered.take(2).all { it.rawCategory == noodle })
     }
 
     // ---- 가까움, 평판
@@ -167,84 +167,137 @@ class TasteScoreTest {
         PlaceSummary(id, "p$id", "KOREAN", lat, lng, reviews, rating, rawCategory = raw)
 
     @Test
-    fun `가운데는 1, 모서리는 0, 모서리보다 멀면 0`() {
-        assertEquals(1.0, closeness(at(127.0, 37.5), bbox))
-        assertEquals(0.0, closeness(at(127.02, 37.51), bbox), 1e-9)
-        assertEquals(0.0, closeness(at(127.05, 37.55), bbox))
-    }
-
-    @Test
-    fun `경도 1도는 위도 1도보다 짧다 (위도 37도에서 cos 배)`() {
-        val east = closeness(at(127.005, 37.5), bbox)
-        val north = closeness(at(127.0, 37.505), bbox)
-
-        assertTrue(east > north)
-    }
-
-    @Test
-    fun `평판은 평균 별점 나누기 5 곱하기 리뷰 수 나누기 리뷰 수+5, 리뷰가 없으면 0`() {
+    fun `평판은 (평균 별점 - 3) 나누기 2 곱하기 리뷰 수 나누기 리뷰 수+5, 리뷰가 없으면 0`() {
         assertEquals(0.0, reputation(at(127.0, 37.5)))
-        assertEquals(0.4, reputation(at(127.0, 37.5, reviews = 5, rating = 4.0)), 1e-9)
+        assertEquals(0.25, reputation(at(127.0, 37.5, reviews = 5, rating = 4.0)), 1e-9)
+        assertEquals(1.0 / 6, reputation(at(127.0, 37.5, reviews = 1, rating = 5.0)), 1e-9)
+        assertEquals(-1.0 / 6, reputation(at(127.0, 37.5, reviews = 1, rating = 1.0)), 1e-9)
         assertEquals(0.0, reputation(at(127.0, 37.5, reviews = 3, rating = null)))
     }
 
-    // ---- 정렬
+    // ---- 정렬 (spec/features/front-map-dots.md: 점수가 높은 가게 먼저, 동점만 퍼뜨린다)
 
-    /** 가운데에서 동쪽으로 step 번째 (가까운 순 = id 순이 되도록). */
+    /** 가운데에서 동쪽으로 id 순으로 늘어선다 (모두 같은 칸). */
     private fun line(ids: LongRange, raw: String, reviews: Int = 0, rating: Double? = null) =
         ids.map { at(127.0 + (it % 100) * 0.0001, 37.5, reviews, rating, it, raw) }
 
-    @Test
-    fun `취향이 없으면 평판 순, 같으면 가까운 순이고 popularity`() {
-        val far = at(127.01, 37.5, 10, 5.0, id = 1)
-        val near = at(127.0, 37.5, 0, null, id = 2)
-        val nearer = at(127.001, 37.5, 0, null, id = 3)
-        val middle = at(127.005, 37.5, 2, 3.0, id = 4)
+    private val korean = koreanSetMeal
 
-        val (strategy, ordered) = rankByTaste(listOf(near, middle, nearer, far), bbox, TasteProfile.NONE)
+    @Test
+    fun `비로그인은 5점 가게, 리뷰 없는 가게, 1점 가게 순이고 popularity`() {
+        val one = at(127.0, 37.5, 1, 1.0, id = 1)
+        val none = at(127.001, 37.5, id = 2)
+        val five = at(127.019, 37.509, 1, 5.0, id = 3) // 모서리
+
+        val (strategy, ordered) = rankByTaste(listOf(one, none, five), bbox, TasteProfile.NONE)
 
         assertEquals(RankingStrategy.POPULARITY, strategy)
-        assertEquals(listOf(1L, 4L, 2L, 3L), ordered.map { it.id })
+        assertEquals(listOf(3L, 2L, 1L), ordered.map { it.id })
     }
 
     @Test
-    fun `최애 SUSHI, 리뷰 0건이면 20개 중 초밥 14개, 각 묶음 안은 가까운 순이고 preference`() {
-        val candidates = line(1L..30L, koreanSetMeal) + line(31L..60L, sushi)
+    fun `점수가 다르면 화면 가장자리에 있어도 점수가 높은 가게가 먼저다 (같은 묶음)`() {
+        val centerSushi = at(127.0, 37.5, id = 1, raw = sushi)
+        val edgeSushi = at(127.0199, 37.5099, 2, 4.0, id = 2, raw = sushi)
+        val centerKorean = at(127.0, 37.5, id = 3, raw = korean)
+        val edgeKorean = at(126.9801, 37.4901, 1, 5.0, id = 4, raw = korean)
+
+        val (_, ordered) = rankByTaste(listOf(centerSushi, centerKorean, edgeSushi, edgeKorean), bbox, TasteProfile.of(likes("SUSHI"), emptyList()))
+
+        assertEquals(listOf(2L, 1L, 4L, 3L), ordered.map { it.id })
+    }
+
+    @Test
+    fun `점수 = 0_6 취향 + 0_15 평판, 가까움은 보지 않는다`() {
+        val ramen5 = at(126.981, 37.491, 5, 5.0, id = 1, raw = ramen) // 0.6 × 0.25 + 0.15 × 0.5 = 0.225
+        val sushiNone = at(127.0, 37.5, id = 2, raw = sushi) // 0.3
+        val ramenNone = at(127.0, 37.5, id = 3, raw = ramen) // 0.15
+
+        val (_, ordered) = rankByTaste(listOf(ramenNone, ramen5, sushiNone), bbox, TasteProfile.of(likes("SUSHI"), emptyList()))
+
+        assertEquals(listOf(2L, 1L, 3L), ordered.map { it.id })
+    }
+
+    /** 4 × 5 칸에서 (col, row) 칸의 가운데. col 은 서→동, row 는 남→북. */
+    private fun cellCenter(col: Int, row: Int) =
+        Pair(bbox.minLng + (col + 0.5) * (bbox.maxLng - bbox.minLng) / 4, bbox.minLat + (row + 0.5) * (bbox.maxLat - bbox.minLat) / 5)
+
+    @Test
+    fun `동점이면 4x5 칸을 돌아가며 한 곳씩 뽑고 칸 안은 칸 가운데에서 가까운 순이다`() {
+        var id = 0L
+        val places = (0 until 5).flatMap { row ->
+            (0 until 4).flatMap { col ->
+                val (lng, lat) = cellCenter(col, row)
+                listOf(at(lng + 0.001, lat, id = ++id), at(lng, lat, id = ++id)) // 두 번째가 칸 가운데
+            }
+        }
+
+        val (_, ordered) = rankByTaste(places.shuffled(java.util.Random(3)), bbox, TasteProfile.NONE)
+
+        assertEquals((1..20).map { it * 2L }, ordered.take(20).map { it.id })
+        assertEquals((0 until 20).map { it * 2L + 1 }, ordered.drop(20).map { it.id })
+    }
+
+    @Test
+    fun `동점 가게가 화면에 흩어져 있으면 앞 20곳이 화면 폭과 높이의 60% 이상에 걸친다`() {
+        val random = java.util.Random(7)
+        val places = (1L..2782L).map {
+            at(bbox.minLng + random.nextDouble() * 0.04, bbox.minLat + random.nextDouble() * 0.02, id = it)
+        }
+
+        val top = rankByTaste(places, bbox, TasteProfile.NONE).second.take(20)
+
+        assertTrue((top.maxOf { it.lng } - top.minOf { it.lng }) / 0.04 >= 0.6)
+        assertTrue((top.maxOf { it.lat } - top.minOf { it.lat }) / 0.02 >= 0.6)
+    }
+
+    @Test
+    fun `가게가 한 칸에만 있으면 그 칸에서 계속 뽑고, 적으면 전부 나온다`() {
+        val oneCell = line(1L..30L, korean)
+
+        assertEquals(30, rankByTaste(oneCell, bbox, TasteProfile.NONE).second.size)
+        assertEquals(3, rankByTaste(oneCell.take(3), bbox, TasteProfile.NONE).second.size)
+    }
+
+    @Test
+    fun `bbox 경계와 밖의 가게도 가장 가까운 칸에 들어가 빠지지 않는다`() {
+        val places = listOf(at(127.02, 37.51, id = 1), at(126.98, 37.49, id = 2), at(127.05, 37.55, id = 3))
+
+        assertEquals(setOf(1L, 2L, 3L), rankByTaste(places, bbox, TasteProfile.NONE).second.map { it.id }.toSet())
+    }
+
+    @Test
+    fun `최애 SUSHI, 리뷰 0건이면 20개 중 초밥 14개를 2대1로 섞고 preference`() {
+        val candidates = line(1L..30L, korean) + line(31L..60L, sushi)
 
         val (strategy, ordered) = rankByTaste(candidates.shuffled(java.util.Random(1)), bbox, TasteProfile.of(likes("SUSHI"), emptyList()))
         val top = ordered.take(20)
 
         assertEquals(RankingStrategy.PREFERENCE, strategy)
         assertEquals(14, top.count { it.rawCategory == sushi })
-        assertEquals(listOf(31L, 32L, 1L, 33L, 34L, 2L), top.take(6).map { it.id })
-        assertEquals(top.filter { it.rawCategory == sushi }.map { it.id }, (31L..44L).toList())
-        assertEquals(top.filter { it.rawCategory != sushi }.map { it.id }, (1L..6L).toList())
+        assertEquals(listOf(true, true, false, true, true, false), top.take(6).map { it.rawCategory == sushi })
     }
 
     @Test
-    fun `국수집에 5점이면 국수집이 위로 오고, 2점이면 그 가게는 빠지고 다른 국수집은 아래로 간다`() {
-        val candidates = line(1L..5L, koreanSetMeal) + line(11L..13L, noodle) + line(21L..23L, cafe)
+    fun `국수집에 5점이면 국수집이 위로 오고, 1점이면 그 가게는 빠지고 다른 국수집은 아래로 간다`() {
+        val candidates = line(1L..5L, korean) + line(11L..13L, noodle) + line(21L..23L, cafe)
 
         val (_, loved) = rankByTaste(candidates, bbox, TasteProfile.of(null, listOf(MyReview(11, noodle, 5))))
-        val (strategy, hated) = rankByTaste(candidates, bbox, TasteProfile.of(null, listOf(MyReview(11, noodle, 2))))
+        val (strategy, hated) = rankByTaste(candidates, bbox, TasteProfile.of(null, listOf(MyReview(11, noodle, 1))))
 
-        assertEquals(listOf(11L, 12L), loved.take(2).map { it.id })
+        assertTrue(loved.take(2).all { it.rawCategory == noodle })
         assertEquals(RankingStrategy.PREFERENCE, strategy)
         assertFalse(11L in hated.map { it.id })
-        assertEquals(listOf(12L, 13L), hated.takeLast(2).map { it.id })
+        assertEquals(setOf(12L, 13L), hated.takeLast(2).map { it.id }.toSet())
     }
 
     @Test
-    fun `점수 = 0_6 취향 + 0_25 가까움 + 0_15 평판`() {
-        // 가까운 일반 가게(0.25)보다 모서리의 초밥집(0.6 × 0.5 = 0.3)이 앞이다. 둘 다 양수 묶음이 아니라 비교되도록 라멘을 쓴다
-        val nearKorean = at(127.0, 37.5, id = 1, raw = koreanSetMeal) // 0.25
-        val farRamen = at(127.02, 37.51, id = 2, raw = ramen) // 0.6 × 0.25 = 0.15
-        val nearRamen = at(127.0, 37.5, id = 3, raw = ramen) // 0.15 + 0.25 = 0.4
-        val farSushi = at(127.02, 37.51, id = 4, raw = sushi) // 0.3
+    fun `국수집에 2점이면 그 가게는 빠지지 않고 국수집이 모두 아래로 간다`() {
+        val candidates = line(1L..5L, korean) + line(11L..13L, noodle) + line(21L..23L, cafe)
 
-        val (_, ordered) = rankByTaste(listOf(nearKorean, farRamen, nearRamen, farSushi), bbox, TasteProfile.of(likes("SUSHI"), emptyList()))
+        val (_, ordered) = rankByTaste(candidates, bbox, TasteProfile.of(null, listOf(MyReview(11, noodle, 2))))
 
-        // 양수 묶음: nearRamen(0.4) > farSushi(0.3) > farRamen(0.15), 나머지: nearKorean
-        assertEquals(listOf(3L, 4L, 1L, 2L), ordered.map { it.id })
+        assertEquals(11, ordered.size)
+        assertEquals(setOf(11L, 12L, 13L), ordered.takeLast(3).map { it.id }.toSet())
     }
 }
