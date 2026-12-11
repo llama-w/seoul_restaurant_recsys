@@ -8,6 +8,7 @@ import com.example.seoul_restaurant_recsys_place.application.port.`in`.UnknownCa
 import com.example.seoul_restaurant_recsys_place.application.port.out.DuplicateReviewException
 import com.example.seoul_restaurant_recsys_place.application.port.out.RestaurantNotFoundException
 import com.example.seoul_restaurant_recsys_place.domain.InvalidBoundingBoxException
+import com.example.seoul_restaurant_recsys_place.domain.InvalidLocationQueryException
 import com.example.seoul_restaurant_recsys_place.domain.InvalidReviewException
 import com.example.seoul_restaurant_recsys_place.domain.InvalidTileException
 import org.slf4j.LoggerFactory
@@ -32,6 +33,9 @@ class ApiExceptionHandler : ResponseEntityExceptionHandler() {
 
     @ExceptionHandler(InvalidBoundingBoxException::class)
     fun invalidBbox(e: InvalidBoundingBoxException) = error(HttpStatus.BAD_REQUEST, "PLACE_INVALID_BBOX", e.message)
+
+    @ExceptionHandler(InvalidLocationQueryException::class)
+    fun invalidQuery(e: InvalidLocationQueryException) = error(HttpStatus.BAD_REQUEST, "PLACE_INVALID_QUERY", e.message)
 
     @ExceptionHandler(InvalidLimitException::class)
     fun invalidLimit(e: InvalidLimitException) = error(HttpStatus.BAD_REQUEST, "PLACE_INVALID_LIMIT", e.message)
