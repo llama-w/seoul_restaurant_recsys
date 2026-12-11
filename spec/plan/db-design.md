@@ -69,6 +69,15 @@
 
 행이 있으면 온보딩을 마친 것이다(`onboarded`). 음식 코드 → 소분류코드 매핑은 place 코드(`FoodCatalog`)가 정본이다.
 
+### bookmark ([place-bookmarks](../features/place-bookmarks.md))
+| 컬럼 | 타입 | 비고 |
+|---|---|---|
+| user_id | bigint PK | FK 없음 (auth 소유) |
+| restaurant_id | bigint PK, FK → restaurant | 문 닫은 가게의 행도 남기고 목록에서만 뺀다 |
+| created_at | timestamptz NOT NULL DEFAULT now() | 최근 저장 순 인덱스 `(user_id, created_at DESC)` |
+
+한 사람 최대 500곳(유저별 advisory lock).
+
 ### 핵심 쿼리
 - bbox 조회: `WHERE geom && ST_MakeEnvelope(minLng, minLat, maxLng, maxLat, 4326) AND is_active`
 - 인기순: bbox 후보를 `restaurant_stat`과 `id`로 조인해 `review_count desc` (`/places`는 동률이면 `id`)
