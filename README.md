@@ -204,8 +204,10 @@ docker compose --env-file .env.dev --profile app up -d --build --wait
   --file raw/semas_gyeonggi_202609.csv --file raw/semas_incheon_202609.csv)
 #   또는 (cd data && uv run python -m seed_restaurants --count 12000 --seed 42)
 
-# 3. 합성 유저/이벤트 적재 (rc DB). 1 이후여야 interaction 테이블이 있다
-(cd data && uv run python -m sim_users --users 20000 --seed 42 --end 2026-10-01)
+# 3. 합성 유저/이벤트 적재 (rc DB, 로컬 개발용 데모). 1 이후여야 interaction 테이블이 있다
+#    수도권 확대 때 합성 유저를 늘리거나 다시 만들지 않는다 (spec/features/data-capital-area.md 추천 학습: 취소).
+#    이미 적재·학습된 환경이면 3·4는 건너뛴다
+(cd data && uv run python -m sim_users --users 10000 --seed 42 --end 2026-10-01)
 
 # 4. 학습 -> Redis에 벡터, rc:model:current 전환
 docker compose --env-file .env.dev --profile app run --rm recommend \
