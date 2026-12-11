@@ -164,4 +164,59 @@ struct MapModelTests {
         rig.model.select(placeId: nil)
         #expect(rig.model.selectedPlaceId == nil)
     }
+
+    // T6: 로그인·로그아웃·토큰 변경 뒤 지도는 새 상태로 다시 불러온다
+    @Test func sessionChangeReloadsWithNewTokenImmediately() async {
+        let rig = Rig()
+        rig.model.reload(bounds: b1)
+        await waitUntil { rig.api.recommendCalls.count == 1 }
+        #expect(rig.api.recommendCalls[0].1 == nil)
+
+        _ = await rig.session.login(email: "a@b.com", password: "pw123456")
+        rig.model.reloadIfSessionChanged()
+        await waitUntil { rig.api.recommendCalls.count == 2 }
+        #expect(rig.api.recommendCalls[1].0 == b1)
+        #expect(rig.api.recommendCalls[1].1 == "a")
+
+        rig.session.pasteDevToken("dev")
+        rig.model.reloadIfSessionChanged()
+        await waitUntil { rig.api.recommendCalls.count == 3 }
+        #expect(rig.api.recommendCalls[2].1 == "dev")
+
+        rig.session.logout()
+        rig.model.reloadIfSessionChanged()
+        await waitUntil { rig.api.recommendCalls.count == 4 }
+        #expect(rig.api.recommendCalls[3].1 == nil)
+    }
+
+    @Test func sameSessionDoesNotReload() async {
+        let rig = Rig(token: "tok")
+        rig.model.reload(bounds: b1)
+        await waitUntil { rig.api.recommendCalls.count == 1 }
+        rig.model.reloadIfSessionChanged()
+        try? await Task.sleep(for: .milliseconds(30))
+        #expect(rig.api.recommendCalls.count == 1)
+    }
+
+    @Test func noBoundsYetMeansNoReloadOnSessionChange() async {
+        let rig = Rig()
+        rig.session.pasteDevToken("dev")
+        rig.model.reloadIfSessionChanged()
+        try? await Task.sleep(for: .milliseconds(30))
+        #expect(rig.api.recommendCalls.isEmpty)
+    }
+
+    /// 만료 분기가 이미 토큰 없이 다시 불렀으므로, 세션 변경 신호가 와도 한 번 더 부르지 않는다.
+    @Test func expiryFallbackIsNotFollowedByAnotherReload() async {
+        let rig = Rig(token: "tok")
+        rig.api.recommendHandler = { _, token in
+            if token != nil { throw APIError.authExpired }
+            return RecommendResult(strategy: .popularity, items: [])
+        }
+        rig.model.reload(bounds: b1)
+        await waitUntil { rig.model.strategy == .popularity }
+        rig.model.reloadIfSessionChanged()
+        try? await Task.sleep(for: .milliseconds(30))
+        #expect(rig.api.recommendCalls.count == 2)
+    }
 }

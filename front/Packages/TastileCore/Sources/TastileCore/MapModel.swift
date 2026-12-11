@@ -18,6 +18,8 @@ public final class MapModel {
     private let debounce: Duration
     private var task: Task<Void, Never>?
     private var lastBounds: Bounds?
+    /// 마지막으로 보낸 추천 요청의 토큰 (만료 분기면 nil). 세션이 바뀌었는지 판단한다.
+    private var requestedToken: String?
 
     public init(api: TastileAPI, session: SessionModel, clock: Clock = SystemClock(),
                 debounce: Duration = .milliseconds(300)) {
@@ -64,6 +66,12 @@ public final class MapModel {
 
     public func retry() { reload() }
 
+    /// 로그인·로그아웃·토큰 변경 뒤: 마지막 요청과 토큰이 다르면 마지막 경계로 바로 다시 부른다.
+    public func reloadIfSessionChanged() {
+        guard lastBounds != nil, session.accessToken != requestedToken else { return }
+        reload()
+    }
+
     public func select(placeId: Int?) { selectedPlaceId = placeId }
 
     private func load(_ bounds: Bounds) async {
@@ -84,10 +92,13 @@ public final class MapModel {
 
     /// 401 GATEWAY_INVALID_TOKEN이면 로그아웃하고 토큰 없이 한 번 다시 부른다 (화면이 비지 않게).
     private func fetch(_ bounds: Bounds) async throws -> RecommendResult {
+        let token = session.accessToken
+        requestedToken = token
         do {
-            return try await api.recommend(bounds: bounds, token: session.accessToken)
+            return try await api.recommend(bounds: bounds, token: token)
         } catch APIError.authExpired {
             guard !Task.isCancelled else { throw CancellationError() }
+            requestedToken = nil
             session.expire()
             return try await api.recommend(bounds: bounds, token: nil)
         }
