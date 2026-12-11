@@ -2,18 +2,20 @@ import Foundation
 import Observation
 
 /// 리뷰 쓰기 상태. 별점(필수) + 선택 본문을 서버 규칙(`ReviewDraft.validate`)으로 검증해 보낸다.
+/// 별점이 5점에 쏠리지 않게 3점에서 시작하고, 5점은 보내기 전에 한 번 묻는다 (front-map-dots.md "별점 기본 3점").
 @MainActor @Observable
 public final class ReviewModel {
     /// 화면이 할 일: 등록됨(상세를 닫고 지도로), 로그인 필요(로그인 화면으로)
     public enum Outcome: Equatable, Sendable { case reviewed, loginRequired }
 
     public let place: PlaceSummary
-    /// 기본 선택 없음
-    public var rating: Int?
+    public var rating: Int? = 3
     public var content = ""
     /// 등록 버튼 아래 고정 한국어 문구
     public private(set) var message: String?
     public private(set) var isSubmitting = false
+    /// 5점 등록 전 확인 창 ("나의 소울 음식점인가요?")
+    public private(set) var asksFiveStars = false
     /// 201 뒤 "지도 새로고침" 신호
     public var onReviewed: @MainActor () -> Void
 
@@ -35,19 +37,58 @@ public final class ReviewModel {
 
     public var canSubmit: Bool { rating != nil && !isOverLimit && !isSubmitting }
 
+    public static let ratingTitle = "음식은 어땠나요?"
+    public static let ratingHint = "별점에 따라 내 추천이 달라져요"
+    public static let fiveStarTitle = "나의 소울 음식점인가요?"
+    public static let fiveStarMessage = "5점은 정말 아끼는 곳에만 남겨 주세요"
+    public static let fiveStarConfirm = "네, 소울 음식점이에요"
+    public static let fiveStarCancel = "다시 고를게요"
+
     public static func caption(for rating: Int?) -> String {
         switch rating {
-        case 1?: "1점 · 아쉬웠어요"
-        case 2?: "2점 · 조금 부족해요"
-        case 3?: "3점 · 괜찮았어요"
-        case 4?: "4점 · 맛있어요!"
-        case 5?: "5점 · 최고예요!"
+        case 1?: "1점 · 두 번은 안 갈 듯"
+        case 2?: "2점 · 조금 아쉬워요"
+        case 3?: "3점 · 보통이에요"
+        case 4?: "4점 · 또 가고 싶어요"
+        case 5?: "5점 · 나의 소울 음식점"
         default: "별을 눌러 평점을 골라 주세요"
         }
     }
 
-    /// 보내고 결과를 돌려준다. 실패는 `message`에 남기고 nil.
+    /// 고른 별점이 추천에 하는 일 (place 의 취향 점수와 맞춘다)
+    public static func guide(for rating: Int?) -> String? {
+        switch rating {
+        case 1?: "이 가게는 추천하지 않고, 비슷한 가게는 덜 보여 드려요"
+        case 2?: "비슷한 가게를 덜 보여 드려요"
+        case 3?: "추천은 그대로예요. 비슷한 가게를 더 보고 싶다면 4점 이상을 주세요"
+        case 4?: "비슷한 가게를 더 보여 드려요"
+        case 5?: "비슷한 가게를 더 많이 보여 드려요"
+        default: nil
+        }
+    }
+
+    /// 등록 버튼. 5점이면 보내지 않고 확인 창을 띄운다 (`confirmFiveStars` / `keepEditing`).
     public func submit() async -> Outcome? {
+        guard !isSubmitting, !asksFiveStars else { return nil }
+        if rating == 5 {
+            asksFiveStars = true
+            return nil
+        }
+        return await send()
+    }
+
+    /// 확인 창의 `네, 소울 음식점이에요`. 확인 창이 떠 있을 때 한 번만 보낸다.
+    public func confirmFiveStars() async -> Outcome? {
+        guard asksFiveStars else { return nil }
+        asksFiveStars = false
+        return await send()
+    }
+
+    /// 확인 창의 `다시 고를게요`: 화면에 남고 별점·본문은 그대로다.
+    public func keepEditing() { asksFiveStars = false }
+
+    /// 보내고 결과를 돌려준다. 실패는 `message`에 남기고 nil.
+    private func send() async -> Outcome? {
         guard !isSubmitting else { return nil }
         message = nil
         let draft: ReviewDraft

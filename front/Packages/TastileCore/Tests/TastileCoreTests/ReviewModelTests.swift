@@ -23,19 +23,81 @@ struct ReviewModelTests {
         }
     }
 
-    @Test func submitIsDisabledUntilARatingIsChosen() {
+    @Test func threeStarsArePickedOnOpenAndCanBeSentRightAway() async {
         let rig = Rig(place: place)
-        #expect(rig.model.rating == nil)
-        #expect(!rig.model.canSubmit)
-        rig.model.rating = 4
+        #expect(rig.model.rating == 3)
         #expect(rig.model.canSubmit)
+        #expect(await rig.model.submit() == .reviewed)
+        #expect(rig.api.reviewCalls.map(\.1) == [ReviewDraft(rating: 3, content: nil)])
+    }
+
+    // ---- 5점 = 나의 소울 음식점 (spec/features/front-map-dots.md "별점 기본 3점")
+
+    @Test func fiveStarsAskFirstAndDoNotSendYet() async {
+        let rig = Rig(place: place)
+        rig.model.rating = 5
+        #expect(await rig.model.submit() == nil)
+        #expect(rig.model.asksFiveStars)
+        #expect(rig.api.reviewCalls.isEmpty)
+        #expect(rig.reviewedSignals == 0)
+    }
+
+    @Test func pickingAgainKeepsTheStarsAndTheText() async {
+        let rig = Rig(place: place)
+        rig.model.rating = 5
+        rig.model.content = "인생 맛집"
+        _ = await rig.model.submit()
+        rig.model.keepEditing()
+        #expect(!rig.model.asksFiveStars)
+        #expect(rig.model.rating == 5)
+        #expect(rig.model.content == "인생 맛집")
+        #expect(rig.api.reviewCalls.isEmpty)
+    }
+
+    @Test func confirmingFiveStarsSendsOnce() async {
+        let rig = Rig(place: place)
+        rig.model.rating = 5
+        _ = await rig.model.submit()
+        async let first = rig.model.confirmFiveStars()
+        async let second = rig.model.confirmFiveStars()
+        let outcomes = await [first, second]
+        #expect(outcomes.contains(.reviewed))
+        #expect(rig.api.reviewCalls.count == 1)
+        #expect(rig.api.reviewCalls[0].1.rating == 5)
+        #expect(rig.reviewedSignals == 1)
+        #expect(!rig.model.asksFiveStars)
+    }
+
+    @Test func confirmWithoutAskingSendsNothing() async {
+        let rig = Rig(place: place)
+        rig.model.rating = 5
+        #expect(await rig.model.confirmFiveStars() == nil)
+        #expect(rig.api.reviewCalls.isEmpty)
+    }
+
+    @Test func oneToFourStarsDoNotAsk() async {
+        for rating in 1...4 {
+            let rig = Rig(place: place)
+            rig.model.rating = rating
+            #expect(await rig.model.submit() == .reviewed)
+            #expect(!rig.model.asksFiveStars)
+            #expect(rig.api.reviewCalls.count == 1)
+        }
+    }
+
+    @Test func fiveStarQuestionTexts() {
+        #expect(ReviewModel.fiveStarTitle == "나의 소울 음식점인가요?")
+        #expect(ReviewModel.fiveStarMessage == "5점은 정말 아끼는 곳에만 남겨 주세요")
+        #expect(ReviewModel.fiveStarConfirm == "네, 소울 음식점이에요")
+        #expect(ReviewModel.fiveStarCancel == "다시 고를게요")
     }
 
     @Test func createdSendsOneRefreshSignal() async {
         let rig = Rig(place: place)
         rig.model.rating = 5
         rig.model.content = "  맛있어요  "
-        let outcome = await rig.model.submit()
+        _ = await rig.model.submit()
+        let outcome = await rig.model.confirmFiveStars()
         #expect(outcome == .reviewed)
         #expect(rig.reviewedSignals == 1)
         #expect(rig.api.reviewCalls.count == 1)
@@ -129,18 +191,24 @@ struct ReviewModelTests {
         #expect(rig.model.isOverLimit)
     }
 
-    @Test func ratingCaptionFollowsTheDesign() {
-        #expect(ReviewModel.caption(for: nil) == "별을 눌러 평점을 골라 주세요")
-        #expect(ReviewModel.caption(for: 1) == "1점 · 아쉬웠어요")
-        #expect(ReviewModel.caption(for: 2) == "2점 · 조금 부족해요")
-        #expect(ReviewModel.caption(for: 3) == "3점 · 괜찮았어요")
-        #expect(ReviewModel.caption(for: 4) == "4점 · 맛있어요!")
-        #expect(ReviewModel.caption(for: 5) == "5점 · 최고예요!")
+    @Test func ratingCaptionsAndGuidesFollowTheSpecTable() {
+        #expect(ReviewModel.ratingTitle == "음식은 어땠나요?")
+        #expect(ReviewModel.ratingHint == "별점에 따라 내 추천이 달라져요")
+        #expect(ReviewModel.caption(for: 1) == "1점 · 두 번은 안 갈 듯")
+        #expect(ReviewModel.caption(for: 2) == "2점 · 조금 아쉬워요")
+        #expect(ReviewModel.caption(for: 3) == "3점 · 보통이에요")
+        #expect(ReviewModel.caption(for: 4) == "4점 · 또 가고 싶어요")
+        #expect(ReviewModel.caption(for: 5) == "5점 · 나의 소울 음식점")
+        #expect(ReviewModel.guide(for: 1) == "이 가게는 추천하지 않고, 비슷한 가게는 덜 보여 드려요")
+        #expect(ReviewModel.guide(for: 2) == "비슷한 가게를 덜 보여 드려요")
+        #expect(ReviewModel.guide(for: 3) == "추천은 그대로예요. 비슷한 가게를 더 보고 싶다면 4점 이상을 주세요")
+        #expect(ReviewModel.guide(for: 4) == "비슷한 가게를 더 보여 드려요")
+        #expect(ReviewModel.guide(for: 5) == "비슷한 가게를 더 많이 보여 드려요")
     }
 
     @Test func secondSubmitWhileSendingIsIgnored() async {
         let rig = Rig(place: place)
-        rig.model.rating = 5
+        rig.model.rating = 4
         async let first = rig.model.submit()
         async let second = rig.model.submit()
         _ = await (first, second)
