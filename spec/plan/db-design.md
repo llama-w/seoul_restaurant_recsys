@@ -58,6 +58,16 @@
 제약: `(user_id, restaurant_id)` UNIQUE (유저당 음식점당 리뷰 1개)
 인덱스: `(restaurant_id)`, `(user_id, created_at)`
 
+### user_food_preference (12일차, [user-onboarding](../features/user-onboarding.md))
+| 컬럼 | 타입 | 비고 |
+|---|---|---|
+| user_id | bigint PK | FK 없음 (auth 소유) |
+| likes | text[] NOT NULL DEFAULT '{}' | 최애 음식 앱용 코드(예: `SUSHI`), 0~3개 |
+| dislikes | text[] NOT NULL DEFAULT '{}' | 싫은 음식, 0~3개. 추천 후보에서 그 소분류(`raw_category`)를 뺀다 |
+| updated_at | timestamptz NOT NULL | |
+
+행이 있으면 온보딩을 마친 것이다(`onboarded`). 음식 코드 → 소분류코드 매핑은 place 코드(`FoodCatalog`)가 정본이다.
+
 ### 핵심 쿼리
 - bbox 조회: `WHERE geom && ST_MakeEnvelope(minLng, minLat, maxLng, maxLat, 4326) AND is_active`
 - 인기순: bbox 후보를 `restaurant_stat`과 `id`로 조인해 `review_count desc`

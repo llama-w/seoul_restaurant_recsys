@@ -6,6 +6,7 @@ import com.example.seoul_restaurant_recsys_place.application.port.`in`.InvalidUs
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.SearchPlacesQuery
 import com.example.seoul_restaurant_recsys_place.domain.BoundingBox
 import com.example.seoul_restaurant_recsys_place.domain.InvalidBoundingBoxException
+import com.example.seoul_restaurant_recsys_place.domain.InvalidPreferenceException
 import com.example.seoul_restaurant_recsys_place.domain.InvalidReviewException
 import com.example.seoul_restaurant_recsys_place.domain.NewReview
 import tools.jackson.core.JacksonException
@@ -60,4 +61,23 @@ internal fun parseNewReview(jsonMapper: JsonMapper, raw: String?): NewReview {
         else -> throw InvalidReviewException("content는 문자열이어야 합니다.")
     }
     return NewReview.of(rating, content)
+}
+
+/** 취향 본문 `{"likes": [문자열], "dislikes": [문자열]}` (둘 다 필수). 형식 오류는 모두 PLACE_INVALID_PREFERENCE. */
+internal fun parsePreferenceRequest(jsonMapper: JsonMapper, raw: String?): PreferenceRequest {
+    val node = try {
+        raw?.takeIf { it.isNotBlank() }?.let { jsonMapper.readTree(it) }
+    } catch (_: JacksonException) {
+        null
+    }
+    if (node == null || !node.isObject) throw InvalidPreferenceException("본문은 JSON 객체여야 합니다.")
+    fun codes(field: String): List<String> {
+        val array = node.get(field)?.takeIf { it.isArray }
+            ?: throw InvalidPreferenceException("${field}는 음식 코드 배열이어야 합니다.")
+        return (0 until array.size()).map { i ->
+            array.get(i).takeIf { it.isString }?.stringValue()
+                ?: throw InvalidPreferenceException("${field}는 음식 코드 배열이어야 합니다.")
+        }
+    }
+    return PreferenceRequest(codes("likes"), codes("dislikes"))
 }

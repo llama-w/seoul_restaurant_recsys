@@ -170,6 +170,25 @@ me_variants_never_trust_header() {
 }
 check "me: path variants + spoofed X-User-Id never reach a trusted /me" me_variants_never_trust_header
 
+# --- 음식 목록·취향 (spec/features/user-onboarding.md): 위조 X-User-Id 로 남의 취향을 보거나 바꿀 수 없다 ---
+PREFS="$GW/api/v1/places/preferences"
+req food_types "$GW/api/v1/places/food-types"
+check "food-types without token -> 200 with 12 featured" sh -c "[ \"\$(cat '$WORK/food_types.status')\" = 200 ] && [ \"\$(jq '.result.featured | length' '$WORK/food_types.body')\" = 12 ]"
+req pref_spoof "$PREFS" -H "X-User-Id: $ALS_USER"
+check "preferences: no token + spoofed X-User-Id -> 401 PLACE_AUTH_REQUIRED" status_code_is pref_spoof 401 PLACE_AUTH_REQUIRED
+req pref_put_spoof -X PUT "$PREFS" -H "X-User-Id: $ALS_USER" -H 'Content-Type: application/json' -d '{"likes":["SUSHI"],"dislikes":[]}'
+check "preferences: PUT with spoofed X-User-Id only -> 401 PLACE_AUTH_REQUIRED" status_code_is pref_put_spoof 401 PLACE_AUTH_REQUIRED
+req pref_put -X PUT "$PREFS" -H "Authorization: Bearer $TOKEN" -H "X-User-Id: $ALS_USER" -H 'Content-Type: application/json' -d '{"likes":["PORK"],"dislikes":["CAFE"]}'
+check "preferences: PUT with login token -> 200 onboarded" jq_is pref_put .result.onboarded true
+req pref_get "$PREFS" -H "Authorization: Bearer $TOKEN"
+check "preferences: GET with login token -> own saved likes" jq_is pref_get '.result.likes | join(",")' PORK
+req pref_victim "$PLACE/api/v1/places/preferences" -H "X-User-Id: $ALS_USER"
+check "preferences: spoofed user ($ALS_USER) was not changed" jq_is pref_victim '.result.likes | index("PORK") == null' true
+req pref_bad -X PUT "$PREFS" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"likes":["SUSHI","PIZZA","BURGER","PORK"],"dislikes":[]}'
+check "preferences: 4 likes -> 400 PLACE_INVALID_PREFERENCE" status_code_is pref_bad 400 PLACE_INVALID_PREFERENCE
+req pref_rec "$RECOMMEND" -H "Authorization: Bearer $TOKEN"
+check "recommend for a new user who likes PORK -> strategy preference" jq_is pref_rec .result.strategy preference
+
 # 토큰은 Authorization 헤더로만 받는다 (Kong 기본값 ?jwt= 비활성)
 req query_token_rec "$RECOMMEND&jwt=$DEV"
 check "valid dev token in ?jwt= without Authorization -> popularity (ignored)" jq_is query_token_rec .result.strategy popularity
