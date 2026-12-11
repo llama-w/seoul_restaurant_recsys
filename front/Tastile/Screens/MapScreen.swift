@@ -68,7 +68,7 @@ struct MapScreen: View {
                 mapLayer(size: geo.size, sheetHeight: sheetHeight, topInset: geo.safeAreaInsets.top)
                 VStack(spacing: DesignTokens.Space.sm) {
                     SearchBar { search = SearchModel(api: api) }
-                    ChipRow(active: model.activeChip)
+                    ChipRow(active: model.activeChip, onTasteTap: model.tasteChipNeedsLogin ? onLogin : nil)
                     CategoryRow(selected: model.selectedCategory) { model.selectCategory($0) }
                         .padding(.horizontal, -DesignTokens.Space.md)
                     banners
@@ -142,7 +142,7 @@ struct MapScreen: View {
     private func mapLayer(size: CGSize, sheetHeight: CGFloat, topInset: CGFloat) -> some View {
         if naver.showsMap {
             NaverMapView(
-                items: model.items, selectedId: model.selectedPlaceId,
+                items: model.clusteredItems, selected: model.selectedItem,
                 bottomInset: Self.collapsedSheetHeight,
                 coveredTop: topInset + Self.overlayHeight, coveredBottom: sheetHeight,
                 cameraRequest: model.cameraRequest, myLocation: model.myLocation,
@@ -150,6 +150,13 @@ struct MapScreen: View {
                 onSelect: { id in
                     model.select(placeId: id)
                     withAnimation(.easeOut(duration: DesignTokens.Motion.sheet)) { expanded = true }
+                },
+                onClusterTap: { ids, zoom, maxZoom in
+                    let action = model.clusterTapped(ids: ids, zoom: zoom, maxZoom: maxZoom)
+                    if action == .showList {
+                        withAnimation(.easeOut(duration: DesignTokens.Motion.sheet)) { expanded = true }
+                    }
+                    return action
                 },
                 onUserMove: { model.userMovedMap() })
                 .ignoresSafeArea(edges: .top)
@@ -205,16 +212,29 @@ private struct NoMapView: View {
 
 private struct ChipRow: View {
     let active: MapModel.Chip?
+    /// 비로그인일 때만: `내 취향 추천`을 누르면 로그인 화면 (로그인하면 지도로 돌아와 취향 추천을 부른다)
+    let onTasteTap: (() -> Void)?
 
     var body: some View {
         HStack(spacing: DesignTokens.Space.sm) {
-            chip("내 취향 추천", isActive: active == .personalized)
+            if let onTasteTap {
+                // 누르는 영역만 44pt 로 넓히고 줄 높이는 그대로 둔다 (로그인 여부로 지도 위 높이가 바뀌지 않게)
+                Button(action: onTasteTap) {
+                    chip("내 취향 추천", isActive: false)
+                        .padding(.vertical, 10).contentShape(Rectangle()).padding(.vertical, -10)
+                }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("로그인하면 내 취향으로 추천해요")
+                    .accessibilityIdentifier("map.chip.taste")
+            } else {
+                chip("내 취향 추천", isActive: active == .personalized)
+            }
             chip("인기순", isActive: active == .popular)
             Spacer()
         }
     }
 
-    /// 표시 전용: 눌러도 아무 일 없다 (버튼이 아니다). 지도 위를 덜 가리게 작게 둔다.
+    /// 표시 전용(비로그인의 `내 취향 추천`만 버튼). 지도 위를 덜 가리게 작게 둔다.
     private func chip(_ title: String, isActive: Bool) -> some View {
         Text(title)
             .font(.caption.weight(.semibold))

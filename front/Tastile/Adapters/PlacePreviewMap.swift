@@ -18,8 +18,8 @@ struct PlacePreviewMap: UIViewRepresentable {
         let position = NMGLatLng(lat: place.lat, lng: place.lng)
         map.moveCamera(NMFCameraUpdate(scrollTo: position, zoomTo: Self.zoom))
         let marker = NMFMarker(position: position)
-        marker.iconImage = NMFOverlayImage(image: PinImage.make(rank: place.rank, selected: true),
-                                           reuseIdentifier: "pin-\(place.rank)-true")
+        marker.iconImage = NMFOverlayImage(image: PinImage.selected(), reuseIdentifier: "pin-selected")
+        marker.anchor = CGPoint(x: 0.5, y: 0.5)
         marker.mapView = map
         return map
     }
