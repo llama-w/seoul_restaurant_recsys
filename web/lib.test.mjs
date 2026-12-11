@@ -112,6 +112,15 @@ test("추천 응답 파싱: items 가 없으면 빈 목록", () => {
   assert.deepEqual(parseRecommend({ code: 200, result: { strategy: "popularity" } }).items, []);
 });
 
+test("추천 응답 파싱: 새 strategy(preference)나 모르는 값도 그대로 두고 깨지지 않는다", () => {
+  const item = { id: 1, name: "A", category: "JAPANESE", lat: 37.5, lng: 126.9, reviewCount: 3, ratingAvg: 4.5 };
+  for (const strategy of ["preference", "something-new"]) {
+    const r = parseRecommend({ code: 200, result: { strategy, items: [item] } });
+    assert.equal(r.strategy, strategy);
+    assert.deepEqual(r.items.map((i) => [i.rank, i.id]), [[1, 1]]);
+  }
+});
+
 test("오류 분류: 401 GATEWAY_INVALID_TOKEN -> auth-expired", () => {
   const body = { code: 401, result: { errorCode: "GATEWAY_INVALID_TOKEN", message: "x" } };
   assert.equal(classifyError(401, body).kind, "auth-expired");
