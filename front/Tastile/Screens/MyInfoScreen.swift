@@ -56,16 +56,19 @@ private struct DeveloperSection: View {
     let api: APIClient
     @State private var token = ""
     @State private var requestId: String?
+    @FocusState private var tokenFocused: Bool
 
     var body: some View {
         Section("개발자") {
             TextField("개발 토큰 붙여넣기", text: $token)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
                 .font(.system(.footnote, design: .monospaced))
+                .focused($tokenFocused)
                 .accessibilityIdentifier("dev.token")
             Button("토큰 저장") {
                 session.pasteDevToken(token)
                 token = ""
+                tokenFocused = false // 키보드가 탭 바를 가리지 않게
             }
             .disabled(token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             .accessibilityIdentifier("dev.saveToken")

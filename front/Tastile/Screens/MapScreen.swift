@@ -30,7 +30,9 @@ struct MapScreen: View {
             }
         }
         // 로그인·로그아웃·토큰 변경 뒤 새 상태로 다시 불러온다 (탭이 가려져 있어도)
+        // 탭이 가려져 있을 때는 onChange가 오지 않을 수 있어 지도 탭으로 돌아올 때도 확인한다
         .onChange(of: session.revision) { model.reloadIfSessionChanged() }
+        .onAppear { model.reloadIfSessionChanged() }
     }
 
     @ViewBuilder
