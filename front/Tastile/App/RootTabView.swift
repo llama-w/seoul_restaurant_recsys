@@ -20,7 +20,7 @@ struct RootTabView: View {
         }
         .tint(DesignTokens.warmOrange)
         .fullScreenCover(isPresented: $showsLogin) {
-            LoginScreen(session: env.session, onBrowse: {
+            LoginScreen(session: env.session, onShowMap: {
                 showsLogin = false
                 tab = .map
             })

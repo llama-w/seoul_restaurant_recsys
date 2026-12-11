@@ -15,7 +15,7 @@ final class AppEnvironment {
         let base = URL(string: raw.isEmpty ? "http://localhost:9000" : raw)!
         api = APIClient(baseURL: base)
         let tokens = KeychainTokenStore()
-        session = SessionModel(api: api, tokens: tokens)
+        session = SessionModel(api: api, tokens: tokens, webAuth: WebAuthSession())
         map = MapModel(api: api, session: session)
     }
 }
