@@ -53,6 +53,9 @@ case_ "redis command 없음" 1 "/^    command: \[\"redis-server\"/d" redis appen
 case_ "postgres 포트 모든 인터페이스" 1 's|"127.0.0.1:5432:5432"|"5432:5432"|' postgres 127.0.0.1
 case_ "redis 볼륨 빠짐" 1 '/^      - redisdata:\/data$/d' redis
 case_ "place logging 빠짐" 1 '/^  place:$/,/logging:/{/logging: \*default-logging/d;}' place
+case_ "place restart 빠짐" 1 '/^  place:$/,/restart:/{/^    restart: unless-stopped$/d;}' place restart
+case_ "place restart no" 1 '/^  place:$/,/restart:/{s|^    restart: unless-stopped$|    restart: "no"|;}' place restart
+case_ "postgres restart always" 1 '/^  postgres:$/,/restart:/{s|^    restart: unless-stopped$|    restart: always|;}' postgres restart
 
 [ "$fails" -eq 0 ] || exit 1
 echo "ok   - compose_check 테스트 통과"

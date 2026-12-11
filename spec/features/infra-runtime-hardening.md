@@ -60,6 +60,12 @@
 - 컨테이너를 띄우지 않으므로 Docker 데몬 없이도(compose CLI만 있으면) 돈다. `infra-deploy-vm.md`의 운영 override 검사도 이 스크립트를 확장한다
 - CI 편입은 결정 4 참고
 
+### 4-1. 재시작 정책 (2026-12-11 사용자 결정, 결정 3을 뒤집음)
+- 오래 도는 서비스 전부(`postgres`, `redis`, `auth`, `recommend`, `recommend-worker`, `place`, `gateway`, `web`, `loki`, `alloy`, `prometheus`, `grafana`)에 `restart: unless-stopped`. 일회성 `k6`에는 넣지 않는다
+- 이유: OrbStack(Docker)을 껐다 켜면 관측 스택과 worker만 되살아나고 나머지는 내려가 있어, 앱에서 추천이 안 나오는 원인을 찾기 어려웠다
+- Docker가 다시 뜰 때는 `depends_on` 순서가 지켜지지 않는다. DB·Redis보다 먼저 뜬 서비스가 실패하더라도 재시작으로 결국 정상이 되어야 한다
+- 검사 스크립트 4에 (d)를 더한다: 위 서비스의 `restart`가 `unless-stopped`가 아니면 종료 코드 1, 메시지에 서비스 이름과 `restart`
+
 ### 5. README
 - "로컬 실행" 절의 포트 설명에 postgres·redis도 `127.0.0.1`만이라는 것을 추가하고, "모델 초기화가 필요하면 `docker compose down -v` 또는 재학습" 한 줄을 넣는다
 
@@ -74,6 +80,13 @@
 - [ ] Given redis 볼륨 줄을 지운 임시 사본 When 검사하면 Then 종료 코드 1이고 메시지에 `redis`가 있다
 - [ ] Given 한 서비스(예: `place`)의 `logging`을 지운 임시 사본 When 검사하면 Then 종료 코드 1이고 메시지에 그 서비스 이름이 있다
 
+- [ ] Given 한 서비스(예: `place`)의 `restart`를 지우거나 `no`로 바꾼 임시 사본 When 검사하면 Then 종료 코드 1이고 메시지에 그 서비스 이름과 `restart`가 있다
+
+### 재시작 정책 (2026-12-11 추가, Docker 필요)
+- [ ] Given 새 compose로 띄운 스택 When 오래 도는 서비스들의 `HostConfig.RestartPolicy.Name`을 보면 Then 모두 `unless-stopped`다
+- [ ] Given 기동된 스택 When `place` 컨테이너 안의 주 프로세스가 비정상 종료하면(예: `docker compose exec place sh -c 'kill -9 1'`이 안 먹으면 호스트에서 컨테이너 주 프로세스를 죽인다. `docker kill`은 수동 정지로 취급되어 쓰지 않는다) Then 사람 개입 없이 다시 떠서 추천 API가 200이다. 확인할 수 없는 환경이면 그 사실을 리포트에 적는다
+- [ ] Given `postgres`·`redis`가 멈춘 상태 When `auth`·`place`·`recommend`·`gateway`를 먼저 시작하고 30초 뒤 `postgres`·`redis`를 시작하면 Then 3분 안에 gateway 경유 추천 API가 200이다
+
 ### 실기동 (Docker 필요, README 절차 1~4로 학습까지 마친 상태)
 - [ ] Given 학습을 마쳐 `rc:model:current = R`인 상태 When `docker compose --env-file .env.dev --profile app down`(볼륨 유지) 후 `up -d --wait`하면 Then `redis-cli GET rc:model:current`가 `R`이고, `HLEN rc:model:R:users`·`HLEN rc:model:R:items`가 down 전과 같고, `curl "localhost:8080/api/v1/places/recommend?bbox=126.97,37.55,127.00,37.58&limit=10" -H 'X-User-Id: 1000000'`의 `strategy`가 `als`다
 - [ ] Given 같은 상태 When `docker compose --env-file .env.dev up -d --force-recreate redis` 후 healthy가 되면 Then `rc:model:current`가 그대로다
@@ -85,7 +98,6 @@
 - [ ] Given 변경 후 When 기존 종단 스크립트 `sh gateway/smoke.sh`와 `sh infra/observability/smoke.sh`를 실행하면 Then 둘 다 종료 코드 0이다 (바인딩·로깅 변경이 Loki 수집과 gateway 경로를 깨지 않음)
 
 ## 비범위
-- 재시작 정책(`restart: unless-stopped`)을 앱 서비스에 넣는 것: 운영 override에서 한다 ([infra-deploy-vm.md](infra-deploy-vm.md))
 - gateway 9000의 바인딩 변경: 개발 PC의 클라이언트 진입점이고, R3에서 같은 LAN의 휴대폰이 로컬 서버로 붙을 수 있어 지금처럼 둔다. 운영에서는 Caddy 뒤로 숨긴다 (운영 override)
 - Redis 비밀번호(`requirepass`)·Postgres 서비스별 롤: 포트를 `127.0.0.1`로 닫는 것으로 이번 위험을 막는다. 운영 비밀값은 배포 스펙에서 다룬다
 - Redis 백업: 모델은 재학습으로 복구된다 (로드맵 R2 "Redis 벡터는 재학습으로 복구"와 같음)
@@ -97,7 +109,7 @@
 |---|---|---|---|
 | 1 | Redis는 **AOF(everysec) + 기본 RDB**, 이름 있는 볼륨 | worker fold-in이 계속 쓰므로 스냅샷 사이 손실(최대 수 분~1시간)보다 1초 손실이 낫다. 데이터가 작아(유저·음식점 각 약 1만 벡터) AOF 비용이 무시할 만하다 | RDB만(볼륨만 추가): 학습 직후 스냅샷 전에 재시작하면 새 run을 잃을 수 있다. 다만 interaction은 DB에 있어 재학습으로 복구되므로, 비용 차이가 있었다면 충분한 대안이었다. 영속 없음 + 기동 시 자동 학습: 기동 시간이 길어지고 학습 실패가 기동 실패가 된다 |
 | 2 | `maxmemory`·축출 정책을 넣지 않는다 | `allkeys-lru` 등은 모델 hash를 지울 수 있어 추천이 조용히 깨진다. 지금 데이터는 수십 MB 수준이다 | `maxmemory` + `volatile-ttl`(TTL 있는 타일 캐시만 축출): 근거 있는 상한값이 없어 미룬다. 운영 측정 뒤 재검토 |
-| 3 | 개발 compose에 앱 재시작 정책을 넣지 않는다 | 기존 결정(기동 실패가 재시작 루프로 가려지면 안 됨) 유지. 운영 override가 덮어쓴다 | 기본 compose에 `unless-stopped`: 개발 중 크래시가 눈에 안 띈다 |
+| 3 | ~~개발 compose에 앱 재시작 정책을 넣지 않는다~~ → **뒤집음 (2026-12-11 사용자): 4-1대로 넣는다** | 기존 결정(기동 실패가 재시작 루프로 가려지면 안 됨) 유지. 운영 override가 덮어쓴다 | 기본 compose에 `unless-stopped`: 개발 중 크래시가 눈에 안 띈다 |
 | 4 | `infra/compose_check.sh`를 CI에 넣는 것은 **추천하되 승인 필요** (`ci-python.yml`에 job 하나, 러너에 compose·jq 기본 설치됨) | 포트를 실수로 다시 여는 변경을 PR에서 잡는다 | CI 없이 수동 실행만: 운영 override까지 생기면 사람이 잊기 쉽다 |
 | 5 | 로그는 compose 확장 필드(`x-logging`)로 서비스별 지정 | 저장소에 남아 리뷰되고, 개발 PC와 서버에 똑같이 적용된다 | Docker 데몬 `daemon.json` 기본값: 서버마다 수작업이고 개발 PC(OrbStack)에는 적용 방식이 다르다. `local` 드라이버: 압축·기본 로테이션이 있지만 기존 `json-file` 동작을 바꿀 이유가 약하다 |
 

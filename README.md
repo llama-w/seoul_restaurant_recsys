@@ -218,6 +218,8 @@ docker compose --env-file .env.dev stop recommend
 curl -s "localhost:8080/api/v1/places/recommend?bbox=$BBOX&limit=10" -H 'X-User-Id: 1000000'   # popularity (recommend 장애 폴백)
 ```
 
+오래 도는 컨테이너는 모두 `restart: unless-stopped`라 OrbStack(Docker)을 다시 켜면 자동으로 살아납니다. 처음이거나 `docker compose stop`/`down` 한 뒤에는 `up`이 필요합니다.
+
 ### gateway 경유 호출 (클라이언트 진입점, 포트 9000)
 위 1~4를 마친 뒤, 클라이언트처럼 gateway(Kong)를 거쳐 토큰으로 호출합니다. gateway는 토큰을 검증해 `X-User-Id`를 넣고, 클라이언트가 보낸 `X-User-Id`는 지웁니다.
 
