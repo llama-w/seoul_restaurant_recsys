@@ -52,4 +52,11 @@ struct DomainTests {
         #expect(ReviewDraft.codePointCount("  가나 ") == 2)
         #expect(ReviewDraft.codePointCount("👍") == 1)
     }
+
+    /// 상세 화면의 `리뷰 N개` (천 단위 쉼표)
+    @Test func reviewCountLabel() {
+        #expect(RatingFormat.reviewCountLabel(342) == "리뷰 342개")
+        #expect(RatingFormat.reviewCountLabel(1284) == "리뷰 1,284개")
+        #expect(RatingFormat.reviewCountLabel(0) == "리뷰 0개")
+    }
 }

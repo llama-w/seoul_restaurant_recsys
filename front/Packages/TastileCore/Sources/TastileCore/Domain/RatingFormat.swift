@@ -9,9 +9,18 @@ public enum RatingFormat {
 
     /// 천 단위 쉼표: 1284 -> `(1,284)`.
     public static func reviewCountText(_ count: Int) -> String {
+        "(\(grouped(count)))"
+    }
+
+    /// 상세 화면: 1284 -> `리뷰 1,284개`.
+    public static func reviewCountLabel(_ count: Int) -> String {
+        "리뷰 \(grouped(count))개"
+    }
+
+    private static func grouped(_ count: Int) -> String {
         let f = NumberFormatter()
         f.numberStyle = .decimal
         f.locale = Locale(identifier: "en_US")
-        return "(\(f.string(from: NSNumber(value: count)) ?? String(count)))"
+        return f.string(from: NSNumber(value: count)) ?? String(count)
     }
 }
