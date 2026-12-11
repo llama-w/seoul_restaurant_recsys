@@ -4,6 +4,7 @@
 #   (a) gateway를 뺀 모든 서비스의 공개 포트 host_ip가 127.0.0.1
 #   (b) redis의 /data가 이름 있는 볼륨 redisdata이고 명령에 --appendonly yes가 있다
 #   (c) 오래 도는 서비스 전부의 logging.driver가 json-file이고 max-size·max-file이 있다
+#   (d) 오래 도는 서비스 전부의 restart가 unless-stopped
 # 하나라도 어기면 위반을 출력하고 종료 코드 1.
 # 실행: sh infra/compose_check.sh
 # 다른 compose 파일(임시 사본 등) 검사: sh infra/compose_check.sh -f <파일> (상대 경로는 저장소 루트 기준으로 해석)
@@ -11,7 +12,7 @@
 set -u
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-# 로그 로테이션 필수 대상 (일회성 k6는 제외)
+# 로그 로테이션·재시작 정책 필수 대상 (일회성 k6는 제외)
 LONG_RUNNING="postgres redis auth recommend recommend-worker place gateway web loki alloy prometheus grafana"
 
 config=$(docker compose --project-directory "$ROOT" --env-file "$ROOT/.env.example" \
@@ -48,6 +49,11 @@ violations=$(printf '%s' "$config" | jq -r --arg long "$LONG_RUNNING" '
                 then "\($name): logging.options에 max-size·max-file이 없다"
               else empty end
           end ]
+    + # (d) 재시작 정책 (없는 서비스는 (c)가 이미 알린다)
+      [ $long | split(" ")[] as $name
+        | select($s[$name] != null)
+        | select(($s[$name].restart // "") != "unless-stopped")
+        | "\($name): restart가 unless-stopped가 아니다 (\($s[$name].restart // "없음"))" ]
     )
   | .[]
 ') || {
