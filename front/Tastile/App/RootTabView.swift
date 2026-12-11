@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct RootTabView: View {
-    enum Tab: Hashable { case map, reviews, me }
+    enum Tab: Hashable { case map, bookmarks, me }
 
     let env: AppEnvironment
     @State private var tab: Tab = .map
@@ -17,18 +17,27 @@ struct RootTabView: View {
                     .zIndex(1)
             }
         }
-        // 앱이 켜질 때와 로그인·로그아웃 때 온보딩이 필요한지 본다
+        // 앱이 켜질 때와 로그인·로그아웃 때 온보딩이 필요한지 보고, 즐겨찾기를 불러온다(로그아웃이면 비운다)
         .task(id: env.session.revision) { await env.onboarding.check() }
+        .task(id: env.session.revision) { await env.bookmarks.load() }
+        // 하트 저장·해제 실패 문구 (어느 탭에서든 탭 바 위에)
+        .overlay(alignment: .bottom) {
+            BookmarkToast(bookmarks: env.bookmarks)
+                .padding(.bottom, 96)
+                .animation(.easeOut(duration: DesignTokens.Motion.fast), value: env.bookmarks.message)
+        }
     }
 
     private var tabs: some View {
         TabView(selection: $tab) {
             MapScreen(model: env.map, location: env.location, session: env.session, naver: env.naver, api: env.api,
-                      onLogin: { showsLogin = true })
+                      bookmarks: env.bookmarks, onLogin: { showsLogin = true })
                 .tabItem { Label("지도", systemImage: "map") }
                 .tag(Tab.map)
-            Text("내 리뷰").tabItem { Label("내 리뷰", systemImage: "star") }
-                .tag(Tab.reviews)
+            BookmarksScreen(bookmarks: env.bookmarks, session: env.session, map: env.map, naver: env.naver, api: env.api,
+                            onLogin: { showsLogin = true })
+                .tabItem { Label("즐겨찾기", systemImage: "heart") }
+                .tag(Tab.bookmarks)
             MyInfoScreen(session: env.session, profile: env.profile, api: env.api, onLogin: { showsLogin = true })
                 .tabItem { Label("내 정보", systemImage: "person") }
                 .tag(Tab.me)

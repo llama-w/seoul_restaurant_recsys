@@ -14,6 +14,7 @@ struct MapScreen: View {
     let session: SessionModel
     let naver: NaverAuth
     let api: TastileAPI
+    let bookmarks: BookmarkModel
     /// 로그인 화면을 띄운다 (닫히면 이 스택의 화면 그대로 돌아온다)
     let onLogin: () -> Void
 
@@ -32,7 +33,9 @@ struct MapScreen: View {
                 .navigationDestination(for: Route.self) { route in
                     switch route {
                     case .detail(let place):
-                        PlaceDetailScreen(place: place, showsMap: naver.showsMap) { writeReview(place) }
+                        PlaceDetailScreen(place: place, showsMap: naver.showsMap, bookmarks: bookmarks, onLogin: onLogin) {
+                            writeReview(place)
+                        }
                     case .review(let place):
                         ReviewWriteScreen(model: ReviewModel(place: place, api: api, session: session,
                                                              onReviewed: { [model] in model.reviewed() })) { outcome in
@@ -100,10 +103,10 @@ struct MapScreen: View {
                             } catch {}
                         }
                 }
-                PlaceSheet(model: model, expanded: $expanded, height: sheetHeight) { item in
+                PlaceSheet(model: model, bookmarks: bookmarks, expanded: $expanded, height: sheetHeight, onOpen: { item in
                     model.select(placeId: item.id)
                     path.append(.detail(item))
-                }
+                }, onLogin: onLogin)
             }
             .animation(.easeOut(duration: DesignTokens.Motion.fast), value: model.toast)
             .animation(.easeOut(duration: DesignTokens.Motion.fast), value: location.notice)
@@ -128,7 +131,11 @@ struct MapScreen: View {
         // 로그인·로그아웃·토큰 변경 뒤 새 상태로 다시 불러온다 (탭이 가려져 있어도)
         // 탭이 가려져 있을 때는 onChange가 오지 않을 수 있어 지도 탭으로 돌아올 때도 확인한다
         .onChange(of: session.revision) { model.reloadIfSessionChanged() }
-        .onAppear { model.reloadIfSessionChanged() }
+        // 즐겨찾기를 바꾼 뒤 지도로 돌아오면(상세에서 뒤로, 다른 탭에서) 다시 부른다 (place-bookmarks.md)
+        .onAppear {
+            model.reloadIfSessionChanged()
+            model.reloadIfStale()
+        }
     }
 
     @ViewBuilder

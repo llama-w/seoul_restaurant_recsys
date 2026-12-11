@@ -11,6 +11,7 @@ final class AppEnvironment {
     let location: LocationModel
     let onboarding: OnboardingModel
     let profile: ProfileModel
+    let bookmarks: BookmarkModel
     let naver = NaverAuth()
 
     init() {
@@ -25,5 +26,7 @@ final class AppEnvironment {
         let map = map
         onboarding = OnboardingModel(api: api, session: session, onFinished: { map.reload() })
         profile = ProfileModel(api: api, session: session, onTasteSaved: { map.reload() })
+        // 즐겨찾기를 바꾸면 지도로 돌아올 때 다시 부른다 (place-bookmarks.md)
+        bookmarks = BookmarkModel(api: api, session: session, onChanged: { map.markStale() })
     }
 }

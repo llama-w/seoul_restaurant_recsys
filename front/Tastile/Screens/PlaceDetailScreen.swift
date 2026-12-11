@@ -5,6 +5,9 @@ import TastileCore
 struct PlaceDetailScreen: View {
     let place: PlaceSummary
     let showsMap: Bool
+    let bookmarks: BookmarkModel
+    /// 비로그인이 하트를 누르면 (로그인하면 이 상세로 돌아온다)
+    let onLogin: () -> Void
     let onWriteReview: () -> Void
 
     var body: some View {
@@ -34,6 +37,7 @@ struct PlaceDetailScreen: View {
                 }
                 Spacer()
                 if place.hasRank { RankBadge(rank: place.rank) }
+                BookmarkButton(place: place, bookmarks: bookmarks, onLogin: onLogin)
             }
             rating
             if let address = place.roadAddress {

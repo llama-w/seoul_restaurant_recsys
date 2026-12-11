@@ -4,9 +4,12 @@ import TastileCore
 /// 하단 시트: 접힘(제목 + 1~2개) / 펼침. 핀 선택 → 그 항목으로 스크롤·강조, 항목 탭 → 핀 강조 + 상세.
 struct PlaceSheet: View {
     let model: MapModel
+    let bookmarks: BookmarkModel
     @Binding var expanded: Bool
     let height: CGFloat
     let onOpen: (PlaceSummary) -> Void
+    /// 비로그인이 하트를 누르면
+    let onLogin: () -> Void
 
     var body: some View {
         VStack(spacing: 0) {
@@ -25,12 +28,18 @@ struct PlaceSheet: View {
                                 .padding(.horizontal, DesignTokens.Space.md).padding(.vertical, DesignTokens.Space.lg)
                         }
                         ForEach(model.items) { item in
-                            PlaceRow(item: item, selected: item.id == model.selectedPlaceId)
-                                .id(item.id)
-                                .onTapGesture { onOpen(item) }
-                                .accessibilityElement(children: .combine)
-                                .accessibilityAddTraits(.isButton)
-                                .accessibilityIdentifier("place.row.\(item.rank)")
+                            // 하트는 줄과 따로 읽히는 버튼이다 (줄 전체를 하나로 묶지 않는다)
+                            HStack(spacing: 0) {
+                                PlaceRow(item: item)
+                                    .onTapGesture { onOpen(item) }
+                                    .accessibilityElement(children: .combine)
+                                    .accessibilityAddTraits(.isButton)
+                                    .accessibilityIdentifier("place.row.\(item.rank)")
+                                BookmarkButton(place: item, bookmarks: bookmarks, onLogin: onLogin)
+                                    .padding(.trailing, DesignTokens.Space.sm)
+                            }
+                            .background(item.id == model.selectedPlaceId ? DesignTokens.surfaceContainer : Color.clear)
+                            .id(item.id)
                         }
                     }
                 }
@@ -58,7 +67,6 @@ struct PlaceSheet: View {
 
 private struct PlaceRow: View {
     let item: PlaceSummary
-    let selected: Bool
 
     var body: some View {
         HStack(spacing: DesignTokens.Space.md) {
@@ -81,8 +89,7 @@ private struct PlaceRow: View {
             }
             Spacer()
         }
-        .padding(.horizontal, DesignTokens.Space.md).padding(.vertical, DesignTokens.Space.sm + 2)
-        .background(selected ? DesignTokens.surfaceContainer : Color.clear)
+        .padding(.leading, DesignTokens.Space.md).padding(.vertical, DesignTokens.Space.sm + 2)
         .contentShape(Rectangle())
     }
 }
