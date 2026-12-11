@@ -6,20 +6,23 @@ final class FakeTokenStore: TokenStore, @unchecked Sendable {
     private var access: String?
     private var refresh: String?
     private var mail: String?
+    private var kakao = false
 
-    init(access: String? = nil, refresh: String? = nil, email: String? = nil) {
+    init(access: String? = nil, refresh: String? = nil, email: String? = nil, kakao: Bool = false) {
         self.access = access
         self.refresh = refresh
         self.mail = email
+        self.kakao = kakao
     }
 
     func accessToken() -> String? { lock.withLock { access } }
     func refreshToken() -> String? { lock.withLock { refresh } }
     func email() -> String? { lock.withLock { mail } }
-    func save(access: String, refresh: String?, email: String?) {
-        lock.withLock { self.access = access; self.refresh = refresh; self.mail = email }
+    func isKakao() -> Bool { lock.withLock { kakao } }
+    func save(access: String, refresh: String?, email: String?, kakao: Bool) {
+        lock.withLock { self.access = access; self.refresh = refresh; self.mail = email; self.kakao = kakao }
     }
-    func clear() { lock.withLock { access = nil; refresh = nil; mail = nil } }
+    func clear() { lock.withLock { access = nil; refresh = nil; mail = nil; kakao = false } }
 }
 
 /// 호출을 기록하고, 결과는 테스트가 정한다.
@@ -27,6 +30,8 @@ final class FakeAPI: TastileAPI, @unchecked Sendable {
     private let lock = NSLock()
     var loginResult: Result<TokenPair, APIError> = .success(TokenPair(accessToken: "a", refreshToken: "r"))
     var signupResult: Result<Void, APIError> = .success(())
+    var kakaoTokenResult: Result<TokenPair, APIError> = .success(TokenPair(accessToken: "ka", refreshToken: "kr"))
+    private(set) var kakaoTokenCalls: [(code: String, verifier: String)] = []
     var reviewResult: Result<Void, APIError> = .success(())
     var recommendHandler: (@Sendable (Bounds, String?) async throws -> RecommendResult)?
     private(set) var recommendCalls: [(Bounds, String?)] = []
@@ -43,6 +48,15 @@ final class FakeAPI: TastileAPI, @unchecked Sendable {
     func login(email: String, password: String) async throws -> TokenPair {
         lock.withLock { loginCalls.append((email, password)) }
         return try loginResult.get()
+    }
+
+    nonisolated func kakaoStartURL(challenge: String) -> URL {
+        KakaoLogin.startURL(base: URL(string: "http://gw.test")!, challenge: challenge)
+    }
+
+    func kakaoToken(code: String, verifier: String) async throws -> TokenPair {
+        lock.withLock { kakaoTokenCalls.append((code, verifier)) }
+        return try kakaoTokenResult.get()
     }
 
     func signup(email: String, password: String) async throws {
@@ -103,5 +117,19 @@ func waitUntil(_ condition: () -> Bool) async {
     for _ in 0..<2000 {
         if condition() { return }
         try? await Task.sleep(for: .milliseconds(1))
+    }
+}
+
+/// 로그인 창 대역: 받은 주소를 기록하고, 정해 둔 콜백 주소(또는 오류)를 돌려준다.
+@MainActor
+final class FakeWebAuth: WebAuthenticator {
+    var result: Result<URL, Error>
+    private(set) var calls: [(url: URL, scheme: String)] = []
+
+    init(_ result: Result<URL, Error>) { self.result = result }
+
+    func authenticate(url: URL, callbackScheme: String) async throws -> URL {
+        calls.append((url, callbackScheme))
+        return try result.get()
     }
 }

@@ -25,7 +25,12 @@ public enum Requests {
         post(base, "/api/v1/auth/signup", Credentials(email: email, password: password))
     }
 
+    public static func kakaoToken(base: URL, code: String, verifier: String) -> URLRequest {
+        post(base, "/api/v1/auth/kakao/token", KakaoCode(code: code, verifier: verifier))
+    }
+
     private struct Credentials: Encodable { let email: String; let password: String }
+    private struct KakaoCode: Encodable { let code: String; let verifier: String }
 
     private static func post<B: Encodable>(_ base: URL, _ path: String, _ body: B) -> URLRequest {
         var r = URLRequest(url: URL(string: base.absoluteString + path)!)

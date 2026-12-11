@@ -5,16 +5,36 @@ public protocol TastileAPI: Sendable {
     func recommend(bounds: Bounds, token: String?) async throws -> RecommendResult
     func login(email: String, password: String) async throws -> TokenPair
     func signup(email: String, password: String) async throws
+    /// 카카오 로그인 창에서 열 주소 (API 기준 주소 + start)
+    nonisolated func kakaoStartURL(challenge: String) -> URL
+    func kakaoToken(code: String, verifier: String) async throws -> TokenPair
     func createReview(placeId: Int, draft: ReviewDraft, token: String) async throws
 }
 
-/// 토큰 저장소 포트 (앱에서는 Keychain). `email`은 내 정보 표시용 (개발 토큰이면 nil).
+/// 토큰 저장소 포트 (앱에서는 Keychain). `email`은 내 정보 표시용 (개발 토큰·카카오면 nil).
 public protocol TokenStore: Sendable {
     func accessToken() -> String?
     func refreshToken() -> String?
     func email() -> String?
-    func save(access: String, refresh: String?, email: String?)
+    /// 카카오로 로그인했는지 (내 정보에 "카카오 계정으로 로그인됨")
+    func isKakao() -> Bool
+    func save(access: String, refresh: String?, email: String?, kakao: Bool)
     func clear()
+}
+
+extension TokenStore {
+    public func save(access: String, refresh: String?, email: String?) {
+        save(access: access, refresh: refresh, email: email, kakao: false)
+    }
+}
+
+/// 로그인 창 포트 (앱에서는 ASWebAuthenticationSession). 콜백 주소를 돌려주고, 사용자가 닫으면 `WebAuthCancelled`.
+public protocol WebAuthenticator {
+    @MainActor func authenticate(url: URL, callbackScheme: String) async throws -> URL
+}
+
+public struct WebAuthCancelled: Error, Equatable {
+    public init() {}
 }
 
 /// 디바운스용 시계 포트. 테스트는 수동 시계로 300ms 대기 없이 돈다. 취소되면 `CancellationError`.
