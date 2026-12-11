@@ -9,8 +9,12 @@ from app.adapter.inbound.web.request_id import HEADER, request_id_of
 from app.adapter.inbound.web.schemas import ApiResponse, ErrorResult
 from app.application.errors import (
     EmailTakenError,
+    InvalidChallengeError,
     InvalidCredentialsError,
+    InvalidKakaoCodeError,
+    InvalidKakaoStateError,
     InvalidRefreshTokenError,
+    KakaoNotConfiguredError,
 )
 from app.domain.errors import InvalidEmailError, InvalidPasswordError
 
@@ -30,6 +34,26 @@ DOMAIN_ERRORS = {
         401,
         "AUTH_INVALID_REFRESH_TOKEN",
         "리프레시 토큰이 유효하지 않습니다.",
+    ),
+    InvalidChallengeError: (
+        400,
+        "AUTH_INVALID_REQUEST",
+        "요청 형식이 올바르지 않습니다.",
+    ),
+    KakaoNotConfiguredError: (
+        503,
+        "AUTH_KAKAO_NOT_CONFIGURED",
+        "카카오 로그인이 설정되지 않았습니다.",
+    ),
+    InvalidKakaoStateError: (
+        400,
+        "AUTH_KAKAO_INVALID_STATE",
+        "로그인 요청이 만료되었거나 올바르지 않습니다. 다시 시도해 주세요.",
+    ),
+    InvalidKakaoCodeError: (
+        401,
+        "AUTH_KAKAO_INVALID_CODE",
+        "로그인 코드가 유효하지 않습니다.",
     ),
 }
 

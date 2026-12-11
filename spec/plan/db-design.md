@@ -64,11 +64,20 @@
 
 ## auth (DB: `auth`)
 ### users
-`id`, `email` UNIQUE, `password_hash` NULL 허용, `is_synthetic` boolean, `created_at`
+`id`, `email` UNIQUE NULL 허용, `password_hash` NULL 허용, `is_synthetic` boolean, `created_at`
 - 합성 유저도 여기에 넣는다 (`password_hash = NULL`, `is_synthetic = true`). 실제/합성 유저가 하나의 ID 공간을 쓰므로 충돌이 없다.
+- 카카오 유저는 `email`·`password_hash`가 모두 NULL이다 (11일차, [auth-kakao-login](../features/auth-kakao-login.md)). 이메일 로그인은 항상 실패한다.
 
 ### refresh_token
 `id`, `user_id` FK → users, `token_hash`, `expires_at`, `revoked_at`
+
+### user_identity (11일차, 카카오 로그인)
+`id`, `user_id` FK → users (CASCADE), `provider`(`kakao`), `provider_user_id`(카카오 회원번호), `created_at`
+- `(provider, provider_user_id)` 유일. 동시 첫 로그인도 이 제약으로 유저 1명
+
+### oauth_attempt (11일차, 카카오 로그인 중간 상태)
+`state_hash` PK, `challenge`, `login_code_hash` NULL 유일, `user_id` NULL FK → users (CASCADE), `expires_at`
+- state·loginCode는 원문 대신 SHA-256 해시만. start 후 10분, loginCode 발급 후 60초. 만료 행은 start 때 지운다
 
 ## recommend (DB: `rc`)
 ### interaction (이벤트 저장소, 학습 입력)

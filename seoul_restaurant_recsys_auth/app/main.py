@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from app.adapter.inbound.web import auth_router, health_router
 from app.adapter.inbound.web.errors import register_error_handlers
 from app.adapter.inbound.web.request_id import request_id_middleware
+from app.adapter.outbound.kakao.http_kakao_client import HttpKakaoClient
 from app.adapter.outbound.persistence.session import (
     create_engine,
     create_session_factory,
@@ -29,6 +30,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.session_factory = create_session_factory(engine)
     app.state.hasher = Argon2PasswordHasher()
     app.state.token_issuer = None
+    app.state.kakao_client = HttpKakaoClient(settings)
 
     app.middleware("http")(request_id_middleware)
     register_error_handlers(app)

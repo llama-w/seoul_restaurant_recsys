@@ -6,13 +6,31 @@ from fastapi import Depends, Request
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.adapter.outbound.persistence.oauth_attempt_repository import (
+    SqlOAuthAttemptRepository,
+)
 from app.adapter.outbound.persistence.refresh_token_repository import (
     SqlRefreshTokenRepository,
+)
+from app.adapter.outbound.persistence.user_identity_repository import (
+    SqlUserIdentityRepository,
 )
 from app.adapter.outbound.persistence.user_repository import SqlUserRepository
 from app.adapter.outbound.security.jwt_issuer import JwtTokenIssuer
 from app.adapter.outbound.system_clock import SystemClock
-from app.application.port_in.auth import LoginUseCase, RefreshUseCase, SignupUseCase
+from app.application.port_in.auth import (
+    KakaoCallbackUseCase,
+    KakaoStartUseCase,
+    KakaoTokenUseCase,
+    LoginUseCase,
+    RefreshUseCase,
+    SignupUseCase,
+)
+from app.application.service.kakao_login import (
+    KakaoCallbackService,
+    KakaoStartService,
+    KakaoTokenService,
+)
 from app.application.service.login import LoginService
 from app.application.service.refresh import RefreshService
 from app.application.service.signup import SignupService
@@ -97,3 +115,52 @@ def get_readiness_probe(request: Request) -> Callable[[], Awaitable[bool]]:
             return False
 
     return probe
+
+
+async def get_committed_session(request: Request) -> AsyncIterator[AsyncSession]:
+    """응답을 보내기 전에 커밋한다 (기본 SessionDep 은 응답 뒤에 커밋한다).
+
+    카카오 callback 의 302 를 받은 앱이 곧바로 token 을 부르므로 loginCode 가 그 전에 커밋돼 있어야 한다.
+    """
+    async for session in get_session(request):
+        yield session
+
+
+CommittedSessionDep = Annotated[
+    AsyncSession, Depends(get_committed_session, scope="function")
+]
+
+
+def get_kakao_start_use_case(
+    request: Request, session: CommittedSessionDep
+) -> KakaoStartUseCase:
+    return KakaoStartService(
+        request.app.state.kakao_client,
+        SqlOAuthAttemptRepository(session),
+        SystemClock(),
+    )
+
+
+def get_kakao_callback_use_case(
+    request: Request, session: CommittedSessionDep
+) -> KakaoCallbackUseCase:
+    return KakaoCallbackService(
+        request.app.state.kakao_client,
+        SqlOAuthAttemptRepository(session),
+        SqlUserIdentityRepository(session),
+        SystemClock(),
+    )
+
+
+def get_kakao_token_use_case(
+    session: CommittedSessionDep,
+    issuer: IssuerDep,
+    settings: SettingsDep,
+) -> KakaoTokenUseCase:
+    return KakaoTokenService(
+        SqlOAuthAttemptRepository(session),
+        SqlRefreshTokenRepository(session),
+        issuer,
+        SystemClock(),
+        timedelta(days=settings.refresh_token_ttl_days),
+    )
