@@ -43,7 +43,7 @@ internal fun parseRestaurantId(raw: String): Long =
     raw.takeIf { POSITIVE_DECIMAL.matches(it) }?.toLongOrNull()
         ?: throw InvalidRestaurantIdException("음식점 id는 양의 정수여야 합니다.")
 
-/** 리뷰 본문 `{"rating": 1~5 정수, "content": 문자열|null}`. 형식 오류는 모두 PLACE_INVALID_REVIEW. */
+/** 리뷰 본문 `{"rating": 1~5 정수, "content": 문자열|null, "tags": [버튼 코드]|null}`. 형식 오류는 모두 PLACE_INVALID_REVIEW. */
 internal fun parseNewReview(jsonMapper: JsonMapper, raw: String?): NewReview {
     val node = try {
         raw?.takeIf { it.isNotBlank() }?.let { jsonMapper.readTree(it) }
@@ -60,7 +60,15 @@ internal fun parseNewReview(jsonMapper: JsonMapper, raw: String?): NewReview {
         contentNode.isString -> contentNode.stringValue()
         else -> throw InvalidReviewException("content는 문자열이어야 합니다.")
     }
-    return NewReview.of(rating, content)
+    val tagsNode = node.get("tags")
+    val tags = when {
+        tagsNode == null || tagsNode.isNull -> emptyList()
+        tagsNode.isArray -> (0 until tagsNode.size()).map { i ->
+            tagsNode.get(i).takeIf { it.isString }?.stringValue() ?: throw InvalidReviewException("tags는 문자열 배열이어야 합니다.")
+        }
+        else -> throw InvalidReviewException("tags는 문자열 배열이어야 합니다.")
+    }
+    return NewReview.of(rating, content, tags)
 }
 
 /** 취향 본문 `{"likes": [문자열], "dislikes": [문자열]}` (둘 다 필수). 형식 오류는 모두 PLACE_INVALID_PREFERENCE. */
