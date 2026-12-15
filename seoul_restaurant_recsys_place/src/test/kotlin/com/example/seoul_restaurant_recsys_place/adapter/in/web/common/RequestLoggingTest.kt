@@ -1,5 +1,10 @@
-package com.example.seoul_restaurant_recsys_place.adapter.`in`.web
+package com.example.seoul_restaurant_recsys_place.adapter.`in`.web.common
 
+import com.example.seoul_restaurant_recsys_place.adapter.`in`.web.controller.LocationSearchController
+import com.example.seoul_restaurant_recsys_place.adapter.`in`.web.controller.PlaceController
+import com.example.seoul_restaurant_recsys_place.adapter.`in`.web.controller.PlaceRecommendController
+import com.example.seoul_restaurant_recsys_place.adapter.`in`.web.controller.ReviewController
+import com.example.seoul_restaurant_recsys_place.adapter.`in`.web.controller.TileController
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.CreateReviewCommand
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.CreateReviewUseCase
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.GetTileUseCase
@@ -17,6 +22,12 @@ import com.example.seoul_restaurant_recsys_place.domain.RankingStrategy
 import com.example.seoul_restaurant_recsys_place.domain.Review
 import com.example.seoul_restaurant_recsys_place.domain.Tile
 import com.example.seoul_restaurant_recsys_place.domain.TileCacheResult
+import java.time.Instant
+import java.time.OffsetDateTime
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import org.junit.jupiter.api.extension.ExtendWith
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.TestConfiguration
@@ -29,12 +40,6 @@ import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
-import java.time.Instant
-import java.time.OffsetDateTime
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 
 @WebMvcTest(
     controllers = [PlaceController::class, PlaceRecommendController::class, TileController::class, ReviewController::class, LocationSearchController::class],

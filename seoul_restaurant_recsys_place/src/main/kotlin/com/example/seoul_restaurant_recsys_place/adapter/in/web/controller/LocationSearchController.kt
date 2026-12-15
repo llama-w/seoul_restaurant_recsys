@@ -1,5 +1,8 @@
-package com.example.seoul_restaurant_recsys_place.adapter.`in`.web
+package com.example.seoul_restaurant_recsys_place.adapter.`in`.web.controller
 
+import com.example.seoul_restaurant_recsys_place.adapter.`in`.web.common.ApiResponse
+import com.example.seoul_restaurant_recsys_place.adapter.`in`.web.dto.response.LocationResponse
+import com.example.seoul_restaurant_recsys_place.adapter.`in`.web.dto.response.LocationSearchResponse
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.SearchLocationsUseCase
 import com.example.seoul_restaurant_recsys_place.domain.LocationQuery
 import org.springframework.web.bind.annotation.GetMapping

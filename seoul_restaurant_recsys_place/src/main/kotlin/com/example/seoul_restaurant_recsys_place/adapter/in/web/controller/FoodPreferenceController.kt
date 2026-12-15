@@ -1,5 +1,10 @@
-package com.example.seoul_restaurant_recsys_place.adapter.`in`.web
+package com.example.seoul_restaurant_recsys_place.adapter.`in`.web.controller
 
+import com.example.seoul_restaurant_recsys_place.adapter.`in`.web.common.ApiResponse
+import com.example.seoul_restaurant_recsys_place.adapter.`in`.web.common.parsePreferenceRequest
+import com.example.seoul_restaurant_recsys_place.adapter.`in`.web.common.parseUserId
+import com.example.seoul_restaurant_recsys_place.adapter.`in`.web.dto.response.FoodTypesResponse
+import com.example.seoul_restaurant_recsys_place.adapter.`in`.web.dto.response.PreferenceResponse
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.FoodPreferenceUseCase
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.MissingUserIdException
 import com.example.seoul_restaurant_recsys_place.domain.FoodCatalog

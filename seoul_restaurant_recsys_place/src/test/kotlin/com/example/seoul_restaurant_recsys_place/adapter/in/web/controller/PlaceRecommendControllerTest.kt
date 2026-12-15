@@ -1,4 +1,4 @@
-package com.example.seoul_restaurant_recsys_place.adapter.`in`.web
+package com.example.seoul_restaurant_recsys_place.adapter.`in`.web.controller
 
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.RecommendPlacesQuery
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.RecommendPlacesResult

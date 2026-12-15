@@ -1,4 +1,4 @@
-package com.example.seoul_restaurant_recsys_place.adapter.`in`.web
+package com.example.seoul_restaurant_recsys_place.adapter.`in`.web.dto.response
 
 import com.example.seoul_restaurant_recsys_place.domain.Review
 import java.time.Instant

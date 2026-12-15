@@ -1,7 +1,10 @@
-package com.example.seoul_restaurant_recsys_place.adapter.`in`.web
+package com.example.seoul_restaurant_recsys_place.adapter.`in`.web.controller
 
+import com.example.seoul_restaurant_recsys_place.adapter.`in`.web.common.ApiResponse
+import com.example.seoul_restaurant_recsys_place.adapter.`in`.web.common.parseRestaurantId
+import com.example.seoul_restaurant_recsys_place.adapter.`in`.web.dto.response.ReviewTagListResponse
+import com.example.seoul_restaurant_recsys_place.adapter.`in`.web.dto.response.ReviewTagResponse
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.ReviewTagUseCase
-import com.example.seoul_restaurant_recsys_place.domain.ReviewTagCount
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.RequestMapping
@@ -17,12 +20,4 @@ class ReviewTagController(
     @GetMapping("/{id}/review-tags")
     fun list(@PathVariable id: String): ApiResponse<ReviewTagListResponse> =
         ApiResponse.ok(ReviewTagListResponse(reviewTags.count(parseRestaurantId(id)).map(ReviewTagResponse::from)))
-}
-
-data class ReviewTagListResponse(val items: List<ReviewTagResponse>)
-
-data class ReviewTagResponse(val tag: String, val count: Int) {
-    companion object {
-        fun from(count: ReviewTagCount) = ReviewTagResponse(count.tag.name, count.count)
-    }
 }
