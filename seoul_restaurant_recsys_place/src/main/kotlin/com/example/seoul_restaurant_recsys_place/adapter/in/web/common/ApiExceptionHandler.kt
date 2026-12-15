@@ -1,4 +1,4 @@
-package com.example.seoul_restaurant_recsys_place.adapter.`in`.web
+package com.example.seoul_restaurant_recsys_place.adapter.`in`.web.common
 
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.InvalidLimitException
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.InvalidRestaurantIdException

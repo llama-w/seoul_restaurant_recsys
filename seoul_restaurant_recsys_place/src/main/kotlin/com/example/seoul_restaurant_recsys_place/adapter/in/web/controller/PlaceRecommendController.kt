@@ -1,5 +1,11 @@
-package com.example.seoul_restaurant_recsys_place.adapter.`in`.web
+package com.example.seoul_restaurant_recsys_place.adapter.`in`.web.controller
 
+import com.example.seoul_restaurant_recsys_place.adapter.`in`.web.common.ApiResponse
+import com.example.seoul_restaurant_recsys_place.adapter.`in`.web.common.RequestIdFilter
+import com.example.seoul_restaurant_recsys_place.adapter.`in`.web.common.parseBbox
+import com.example.seoul_restaurant_recsys_place.adapter.`in`.web.common.parseLimit
+import com.example.seoul_restaurant_recsys_place.adapter.`in`.web.common.parseUserId
+import com.example.seoul_restaurant_recsys_place.adapter.`in`.web.dto.response.PlaceRecommendResponse
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.RecommendPlacesQuery
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.RecommendPlacesUseCase
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.SearchPlacesQuery

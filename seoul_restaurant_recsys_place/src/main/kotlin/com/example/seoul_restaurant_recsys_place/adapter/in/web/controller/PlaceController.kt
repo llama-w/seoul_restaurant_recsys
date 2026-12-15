@@ -1,5 +1,10 @@
-package com.example.seoul_restaurant_recsys_place.adapter.`in`.web
+package com.example.seoul_restaurant_recsys_place.adapter.`in`.web.controller
 
+import com.example.seoul_restaurant_recsys_place.adapter.`in`.web.common.ApiResponse
+import com.example.seoul_restaurant_recsys_place.adapter.`in`.web.common.parseBbox
+import com.example.seoul_restaurant_recsys_place.adapter.`in`.web.common.parseLimit
+import com.example.seoul_restaurant_recsys_place.adapter.`in`.web.dto.response.PlaceListResponse
+import com.example.seoul_restaurant_recsys_place.adapter.`in`.web.dto.response.PlaceResponse
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.SearchPlacesQuery
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.SearchPlacesUseCase
 import org.springframework.web.bind.annotation.GetMapping

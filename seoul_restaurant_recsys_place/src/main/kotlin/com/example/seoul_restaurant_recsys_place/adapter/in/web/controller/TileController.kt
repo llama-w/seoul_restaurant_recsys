@@ -1,5 +1,7 @@
-package com.example.seoul_restaurant_recsys_place.adapter.`in`.web
+package com.example.seoul_restaurant_recsys_place.adapter.`in`.web.controller
 
+import com.example.seoul_restaurant_recsys_place.adapter.`in`.web.common.ApiResponse
+import com.example.seoul_restaurant_recsys_place.adapter.`in`.web.dto.response.TileResponse
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.GetTileUseCase
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.TileResult
 import com.example.seoul_restaurant_recsys_place.domain.InvalidTileException
@@ -9,13 +11,6 @@ import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
-
-data class TileResponse(val z: Int, val x: Int, val y: Int, val items: List<PlaceResponse>) {
-    companion object {
-        fun from(result: TileResult) =
-            TileResponse(result.tile.z, result.tile.x, result.tile.y, result.places.map(PlaceResponse::from))
-    }
-}
 
 /** 지도 타일(z/x/y) 안 영업 중 음식점, 인기순 상위 100. 캐시 결과는 `X-Cache: HIT|MISS|BYPASS` 헤더로 알린다. */
 @RestController

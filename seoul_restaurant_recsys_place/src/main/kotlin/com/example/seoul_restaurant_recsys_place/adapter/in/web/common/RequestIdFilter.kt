@@ -1,15 +1,16 @@
-package com.example.seoul_restaurant_recsys_place.adapter.`in`.web
+package com.example.seoul_restaurant_recsys_place.adapter.`in`.web.common
 
+import com.example.seoul_restaurant_recsys_place.adapter.`in`.web.controller.TileController
 import com.example.seoul_restaurant_recsys_place.config.REQUEST_ID_MDC_KEY
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
+import java.util.UUID
 import org.slf4j.LoggerFactory
 import org.slf4j.MDC
 import org.slf4j.event.Level
 import org.springframework.stereotype.Component
 import org.springframework.web.filter.OncePerRequestFilter
-import java.util.UUID
 
 /**
  * X-Request-Id를 읽거나 생성해 로그(MDC), 요청 속성, 응답 헤더에 싣고,

@@ -1,5 +1,11 @@
-package com.example.seoul_restaurant_recsys_place.adapter.`in`.web
+package com.example.seoul_restaurant_recsys_place.adapter.`in`.web.controller
 
+import com.example.seoul_restaurant_recsys_place.adapter.`in`.web.common.ApiResponse
+import com.example.seoul_restaurant_recsys_place.adapter.`in`.web.common.parseRestaurantId
+import com.example.seoul_restaurant_recsys_place.adapter.`in`.web.common.parseUserId
+import com.example.seoul_restaurant_recsys_place.adapter.`in`.web.dto.response.BookmarkResponse
+import com.example.seoul_restaurant_recsys_place.adapter.`in`.web.dto.response.PlaceListResponse
+import com.example.seoul_restaurant_recsys_place.adapter.`in`.web.dto.response.PlaceResponse
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.BookmarkUseCase
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.MissingUserIdException
 import org.springframework.web.bind.annotation.DeleteMapping
@@ -47,5 +53,3 @@ class BookmarkController(
 
     private fun requireUserId(raw: String?): Long = parseUserId(raw ?: throw MissingUserIdException())
 }
-
-data class BookmarkResponse(val restaurantId: Long, val bookmarked: Boolean)

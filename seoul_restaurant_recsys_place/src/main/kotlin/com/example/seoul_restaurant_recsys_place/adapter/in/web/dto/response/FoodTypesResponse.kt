@@ -1,6 +1,5 @@
-package com.example.seoul_restaurant_recsys_place.adapter.`in`.web
+package com.example.seoul_restaurant_recsys_place.adapter.`in`.web.dto.response
 
-import com.example.seoul_restaurant_recsys_place.application.port.`in`.PreferenceView
 import com.example.seoul_restaurant_recsys_place.domain.FoodCatalog
 
 data class FoodTypeResponse(val code: String, val name: String)
@@ -16,13 +15,5 @@ data class FoodTypesResponse(val featured: List<String>, val groups: List<FoodTy
                 FoodTypeGroupResponse(group.name, group.types.map { FoodTypeResponse(it.code, it.name) })
             },
         )
-    }
-}
-
-data class PreferenceRequest(val likes: List<String>, val dislikes: List<String>)
-
-data class PreferenceResponse(val onboarded: Boolean, val likes: List<String>, val dislikes: List<String>) {
-    companion object {
-        fun from(view: PreferenceView) = PreferenceResponse(view.onboarded, view.likes, view.dislikes)
     }
 }
