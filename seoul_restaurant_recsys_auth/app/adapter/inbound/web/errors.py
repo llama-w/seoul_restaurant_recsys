@@ -8,11 +8,21 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.adapter.inbound.web.request_id import HEADER, request_id_of
 from app.adapter.inbound.web.schemas import ApiResponse, ErrorResult
 from app.application.errors import (
+    AuthRequiredError,
     EmailTakenError,
+    InvalidChallengeError,
     InvalidCredentialsError,
+    InvalidKakaoCodeError,
+    InvalidKakaoStateError,
     InvalidRefreshTokenError,
+    KakaoNotConfiguredError,
+    NicknameTakenError,
 )
-from app.domain.errors import InvalidEmailError, InvalidPasswordError
+from app.domain.errors import (
+    InvalidEmailError,
+    InvalidNicknameError,
+    InvalidPasswordError,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -21,6 +31,9 @@ DOMAIN_ERRORS = {
     InvalidEmailError: (400, "AUTH_INVALID_EMAIL", None),
     InvalidPasswordError: (400, "AUTH_INVALID_PASSWORD", None),
     EmailTakenError: (409, "AUTH_EMAIL_TAKEN", "이미 가입된 이메일입니다."),
+    InvalidNicknameError: (400, "AUTH_INVALID_NICKNAME", None),
+    NicknameTakenError: (409, "AUTH_NICKNAME_TAKEN", "이미 쓰고 있는 닉네임입니다."),
+    AuthRequiredError: (401, "AUTH_AUTH_REQUIRED", "로그인이 필요합니다."),
     InvalidCredentialsError: (
         401,
         "AUTH_INVALID_CREDENTIALS",
@@ -30,6 +43,26 @@ DOMAIN_ERRORS = {
         401,
         "AUTH_INVALID_REFRESH_TOKEN",
         "리프레시 토큰이 유효하지 않습니다.",
+    ),
+    InvalidChallengeError: (
+        400,
+        "AUTH_INVALID_REQUEST",
+        "요청 형식이 올바르지 않습니다.",
+    ),
+    KakaoNotConfiguredError: (
+        503,
+        "AUTH_KAKAO_NOT_CONFIGURED",
+        "카카오 로그인이 설정되지 않았습니다.",
+    ),
+    InvalidKakaoStateError: (
+        400,
+        "AUTH_KAKAO_INVALID_STATE",
+        "로그인 요청이 만료되었거나 올바르지 않습니다. 다시 시도해 주세요.",
+    ),
+    InvalidKakaoCodeError: (
+        401,
+        "AUTH_KAKAO_INVALID_CODE",
+        "로그인 코드가 유효하지 않습니다.",
     ),
 }
 

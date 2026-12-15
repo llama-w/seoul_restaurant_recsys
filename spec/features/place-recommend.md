@@ -5,6 +5,8 @@
 - 상태: 승인 (2026-11-12)
 - 선행: [place-bbox-search.md](place-bbox-search.md) (bbox 후보 조회, 인기순 정의), 계약 [contracts/openapi/recommend-internal.yml](../../contracts/openapi/recommend-internal.yml)
 
+> **2026-12-11**: 기본 추천은 [place-taste-recommend.md](place-taste-recommend.md)(취향 + 거리 + 평판, place 안에서 끝남)로 바뀌었다. 이 문서의 recommend 호출·폴백·`applyRanking`은 설정 `place.recommend.engine=als`(환경변수 `PLACE_RECOMMEND_ENGINE`)일 때만 쓴다. `engine=taste`(기본)는 recommend를 부르지 않는다. 두 방식 모두 후보 5000곳은 리뷰 수가 같으면 **화면 가운데에서 가까운 순**으로 고른다(전에는 `id` 순). `/places`(bbox 조회·타일)의 순서는 그대로 `id` 순이다.
+
 ## 목적
 지도 화면(bbox) 안의 음식점을 유저 취향 순으로 돌려준다. place가 PostGIS로 후보를 고르고 recommend에 정렬을 맡기며, 신규 유저·비로그인·recommend 장애일 때는 place의 인기순으로 응답한다. 4일차 완료 기준 "화면 기준 개인화 추천 동작".
 
@@ -18,11 +20,11 @@
 | limit | X | 1~200 정수, 기본 50 (bbox 조회와 같음) |
 | `X-User-Id` | X | 있으면 양의 정수(1 이상 `Long`). 없으면 비로그인으로 보고 인기순 |
 
-`category`는 받지 않는다 (기획서 8절 API 초안에 없음, 비범위).
+`category`(업종 코드 1개, 선택)는 [place-category-recommend.md](place-category-recommend.md)에서 더했다 (2026-12-11). 처음에는 받지 않았다(기획서 8절 API 초안에 없음).
 
 ### 흐름
 1. 입력 검증 (bbox → limit → `X-User-Id` 순, 첫 오류로 응답)
-2. **후보 조회**: 기존 `PlaceQueryPort.findActiveInBbox(bbox, category = null, limit = 후보 상한)`. 즉 bbox 안 영업 중 음식점을 **인기순**(`reviewCount desc, id asc`)으로 최대 500개 (`place.recommend.candidate-limit`, 기본 500)
+2. **후보 조회**: 기존 `PlaceQueryPort.findActiveInBbox(bbox, category = null, limit = 후보 상한)`. 즉 bbox 안 영업 중 음식점을 **인기순**(`reviewCount desc, id asc`)으로 최대 5000개 (`place.recommend.candidate-limit`, 기본 5000. 2026-12-11 500 → 5000, [place-recommend-candidates.md](place-recommend-candidates.md))
 3. 후보가 0개이면 recommend를 호출하지 않고 `strategy = popularity`, 빈 `items`
 4. `X-User-Id`가 없으면 recommend를 호출하지 않고 `strategy = popularity`, 후보 앞 `limit`개
 5. 있으면 `RankingPort.rank(userId, candidateIds)` 호출 (후보 ID를 인기순 그대로 전달, `X-User-Id`와 `X-Request-Id` 헤더 전달)
@@ -65,7 +67,8 @@
 }
 ```
 - `items` 원소는 bbox 조회와 같은 모양(`PlaceResponse` 재사용). 점수는 내리지 않는다
-- `strategy`: `als`(개인화) | `popularity`(비로그인, 신규 유저, recommend 장애). 장애 여부는 응답에 구분하지 않고 로그로만 남긴다
+- `strategy`: `als`(개인화) | `popularity`(비로그인, 신규 유저, recommend 장애) | `preference`(12일차, 인기순 바탕에 최애 음식을 2:1로 섞음). 장애 여부는 응답에 구분하지 않고 로그로만 남긴다
+- 음식 취향 반영(싫은 음식 제외, 리뷰 5건 미만 최애 2:1)은 [user-onboarding.md](user-onboarding.md) "추천에 반영"을 따른다. 최애가 후보 상한 밖에 있어도 나오도록 최애 소분류만 `limit`개를 따로 불러와 합친다. 화면에 최애가 하나도 없으면 `strategy`는 바뀌지 않는다
 
 | 상태 | errorCode | 조건 |
 |---|---|---|
@@ -84,7 +87,7 @@
 ### application (port out fake)
 - [ ] Given 후보 3개, `X-User-Id` 없음 When 추천하면 Then `RankingPort`가 호출되지 않고 `strategy=popularity`, 후보 순서 그대로
 - [ ] Given 후보 0개, `X-User-Id=7` Then `RankingPort`가 호출되지 않고 빈 결과, `popularity`
-- [ ] Given `X-User-Id=7` When 추천하면 Then `PlaceQueryPort`가 `category=null`, `limit=500`으로 호출되고 `RankingPort`에 후보 ID가 인기순 그대로 전달된다
+- [ ] Given `X-User-Id=7` When 추천하면 Then `PlaceQueryPort`가 `category=null`, `limit=5000`으로 호출되고 `RankingPort`에 후보 ID가 인기순 그대로 전달된다
 - [ ] Given `RankingPort`가 `(ALS, [C, A, B])` Then 결과가 `[C, A, B]`이고 `strategy=als`
 - [ ] Given 후보 300개, `limit=50` Then 재배열 후 앞 50개만 반환된다
 - [ ] Given 설정 `candidate-limit=2` Then `PlaceQueryPort`가 `limit=2`로 호출된다
@@ -126,7 +129,7 @@
 
 ## 비범위
 - 서킷 브레이커(Resilience4j), 재시도, 벌크헤드 (승인 질문 2번)
-- `category` 필터, 페이지네이션, 점수 노출, 거리 보정
+- `category` 필터(→ [place-category-recommend.md](place-category-recommend.md)에서 더함), 페이지네이션, 점수 노출, 거리 보정
 - 타일/줌 기반 후보 집계와 후보 캐시 (6일차), JWT 검증 (5일차)
 - `restaurant_stat` 채우기 (승인 질문 1번), 리뷰 등록
 - 응답에 폴백 사유 노출
@@ -135,7 +138,7 @@
 | 결정 | 이유 | 버린 대안 |
 |---|---|---|
 | 인기순은 place의 `restaurant_stat.review_count`로 place가 계산 | recommend 장애 시 place 단독 폴백이 가능해야 한다. 이미 bbox 조회에 같은 정렬과 쿼리가 있다 | recommend가 rank 응답에 인기순을 계산해 줌(장애 시 쓸 수 없음), place가 매번 `review` 집계(테이블 없음, 비쌈) |
-| 후보 상한 500, 인기순 상위에서 자름 | 기획서 5절 "후보가 수백 개 수준". 줌아웃 시 수천 개여도 쿼리·전송·내적 비용이 고정된다. 인기 하위는 개인화로도 상위 50에 오를 가능성이 낮다고 본다(확신 약함) | 상한 없음(줌아웃 시 수만 개), 1000(계약 상한과 같게, 이득 불확실), 무작위 표본 |
+| 후보 상한 500, 인기순 상위에서 자름 (2026-12-11 5000으로 대체, [place-recommend-candidates.md](place-recommend-candidates.md)) | 기획서 5절 "후보가 수백 개 수준". 줌아웃 시 수천 개여도 쿼리·전송·내적 비용이 고정된다. 인기 하위는 개인화로도 상위 50에 오를 가능성이 낮다고 본다(확신 약함) | 상한 없음(줌아웃 시 수만 개), 1000(계약 상한과 같게, 이득 불확실), 무작위 표본 |
 | 응답 `limit` 기본 50, 최대 200 | bbox 조회와 같은 규칙이라 프론트가 두 API를 같게 다룬다 | 추천 전용 기본값 20 |
 | 비로그인(`X-User-Id` 없음)은 200 인기순 | 기획서 2절 "신규 유저는 인기순"의 연장. 5일차 게이트웨이가 이 경로를 인증 필수로 막을지는 그때 정한다 | 401(지금은 게이트웨이가 없어 테스트만 번거로움) |
 | 응답에 `strategy` 표시 | 개인화가 실제로 적용됐는지 클라이언트·수동 확인·7일차 수치에서 구분 | 표시 안 함(종단 확인 불가), 폴백 사유까지 노출(내부 상태 노출) |
@@ -147,6 +150,6 @@
 승인 질문 번호는 [recommend-rank-api.md](recommend-rank-api.md#승인-질문-4일차-스펙-3개-공통-번호)의 공통 목록이다.
 
 ## 확신이 약한 부분
-- 후보 500개 상한이 추천 품질을 얼마나 깎는지 측정하지 않았다. 오프라인 평가의 화면 프로토콜은 상한 없이 화면 전체를 후보로 썼다
+- (2026-12-11 상한 5000으로 대체) 후보 500개 상한이 추천 품질을 얼마나 깎는지 측정하지 않았다. 오프라인 평가의 화면 프로토콜은 상한 없이 화면 전체를 후보로 썼다
 - 타임아웃 값은 로컬 compose 기준 추정이다. 7일차 부하 테스트에서 p95를 보고 조정한다
 - JDK `HttpClient` 요청 팩토리의 read-timeout이 Spring Boot 4.1 `RestClient`에서 응답 본문 전체 수신까지를 덮는지 구현 시 확인해야 한다 (어댑터 타임아웃 인수 조건이 이를 검증)

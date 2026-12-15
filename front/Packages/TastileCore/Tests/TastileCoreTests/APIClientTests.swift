@@ -41,7 +41,7 @@ struct APIClientTests {
         StubURLProtocol.handler = { _ in
             (200, [:], Data(#"{"code":200,"result":{"strategy":"popularity","items":[{"id":1,"name":"a","category":"CAFE","lat":37.5,"lng":127.0,"reviewCount":0,"ratingAvg":null}]}}"#.utf8))
         }
-        let r = try await makeClient().recommend(bounds: Bounds(west: 126.97, south: 37.56, east: 126.99, north: 37.57), token: nil)
+        let r = try await makeClient().recommend(bounds: Bounds(west: 126.97, south: 37.56, east: 126.99, north: 37.57), category: nil, token: nil)
         #expect(r.strategy == .popularity)
         #expect(r.items.first?.rank == 1)
     }
@@ -52,7 +52,7 @@ struct APIClientTests {
         }
         let client = makeClient()
         await #expect(throws: APIError.authExpired) {
-            try await client.recommend(bounds: Bounds(west: 126.97, south: 37.56, east: 126.99, north: 37.57), token: "t")
+            try await client.recommend(bounds: Bounds(west: 126.97, south: 37.56, east: 126.99, north: 37.57), category: nil, token: "t")
         }
         #expect(await client.lastRequestId == "req-9")
     }

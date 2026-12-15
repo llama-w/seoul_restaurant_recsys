@@ -16,6 +16,7 @@ END = datetime(2026, 1, 1, tzinfo=UTC)
 CENTER = (127.0, 37.55)
 KM_PER_LNG = 88.2
 KM_PER_LAT = 111.2
+ANCHORS = [(126.95 + i * 0.002, 37.5 + (i % 7) * 0.01) for i in range(100)]
 
 
 def make_refs(count: int, seed: int = 1) -> list[RestaurantRef]:
@@ -58,19 +59,19 @@ def refs():
 
 @pytest.fixture(scope="module")
 def big_run(refs):
-    personas = generate_personas(2000, seed=3)
+    personas = generate_personas(2000, seed=3, anchors=ANCHORS)
     return personas, generate_interactions(personas, refs, seed=3, end=END)
 
 
 def test_same_arguments_produce_identical_results(refs):
-    personas = generate_personas(50, seed=1)
+    personas = generate_personas(50, seed=1, anchors=ANCHORS)
     a = generate_interactions(personas, refs, seed=5, end=END)
     b = generate_interactions(personas, refs, seed=5, end=END)
     assert a == b
 
 
 def test_different_seed_produces_different_results(refs):
-    personas = generate_personas(50, seed=1)
+    personas = generate_personas(50, seed=1, anchors=ANCHORS)
     a = generate_interactions(personas, refs, seed=5, end=END)
     b = generate_interactions(personas, refs, seed=6, end=END)
     assert a != b
@@ -78,17 +79,22 @@ def test_different_seed_produces_different_results(refs):
 
 def test_empty_personas_or_restaurants_give_empty_list(refs):
     assert generate_interactions([], refs, seed=1, end=END) == []
-    assert generate_interactions(generate_personas(3, seed=1), [], seed=1) == []
+    assert (
+        generate_interactions(generate_personas(3, seed=1, anchors=ANCHORS), [], seed=1)
+        == []
+    )
 
 
 @pytest.mark.parametrize("kwargs", [{"mean_events": 0}, {"days": 0}])
 def test_invalid_mean_events_or_days_raise(refs, kwargs):
     with pytest.raises(ValueError):
-        generate_interactions(generate_personas(3, seed=1), refs, seed=1, **kwargs)
+        generate_interactions(
+            generate_personas(3, seed=1, anchors=ANCHORS), refs, seed=1, **kwargs
+        )
 
 
 def test_ids_come_from_inputs(refs):
-    personas = generate_personas(100, seed=2)
+    personas = generate_personas(100, seed=2, anchors=ANCHORS)
     result = generate_interactions(personas, refs, seed=2, end=END)
     assert result
     user_ids = {p.user_id for p in personas}
@@ -119,7 +125,7 @@ def test_occurred_at_is_aware_and_within_window(big_run):
 def test_custom_end_and_days_window(refs):
     end = datetime(2025, 6, 1, tzinfo=UTC)
     result = generate_interactions(
-        generate_personas(50, seed=1), refs, seed=1, end=end, days=10
+        generate_personas(50, seed=1, anchors=ANCHORS), refs, seed=1, end=end, days=10
     )
     assert result
     assert all(end - timedelta(days=10) <= i.occurred_at <= end for i in result)
@@ -128,7 +134,7 @@ def test_custom_end_and_days_window(refs):
 def test_naive_end_raises_value_error(refs):
     with pytest.raises(ValueError):
         generate_interactions(
-            generate_personas(3, seed=1),
+            generate_personas(3, seed=1, anchors=ANCHORS),
             refs,
             seed=1,
             end=datetime(2026, 1, 1),  # noqa: DTZ001
@@ -139,7 +145,7 @@ def test_non_utc_end_is_normalized_to_utc(refs):
     kst = timezone(timedelta(hours=9))
     end = datetime(2026, 1, 1, 9, 0, tzinfo=kst)  # 2026-01-01 00:00 UTC
     result = generate_interactions(
-        generate_personas(50, seed=1), refs, seed=1, end=end, days=10
+        generate_personas(50, seed=1, anchors=ANCHORS), refs, seed=1, end=end, days=10
     )
     assert result
     assert all(i.occurred_at.tzinfo == UTC for i in result)
@@ -256,7 +262,7 @@ def test_caps_contacts_at_available_restaurants():
 def test_scales_to_2000_users_and_10k_restaurants():
     refs = make_refs(11_000)
     assert len(refs) >= 10_000
-    personas = generate_personas(2000, seed=1)
+    personas = generate_personas(2000, seed=1, anchors=ANCHORS)
     started = time.perf_counter()
     result = generate_interactions(personas, refs, seed=1, end=END)
     elapsed = time.perf_counter() - started

@@ -12,6 +12,7 @@ enum DesignTokens {
     static let primary = Color(hex: primaryHex)
     static let onSurface = Color(hex: onSurfaceHex)
     static let onSurfaceVariant = Color(hex: 0x5A4139)
+    static let background = Color(hex: 0xFFF8F6)
     static let surfaceLowest = Color(hex: 0xFFFFFF)
     static let surfaceLow = Color(hex: 0xFFF1ED)
     static let surfaceContainer = Color(hex: 0xFFE9E3)
@@ -30,6 +31,8 @@ enum DesignTokens {
         static let chip: CGFloat = 999
         static let sheet: CGFloat = 24
         static let card: CGFloat = 12
+        /// 상세·리뷰 쓰기의 카드 (rounded.lg)
+        static let panel: CGFloat = 16
     }
 
     enum Motion {

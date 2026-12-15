@@ -70,8 +70,15 @@ def log_config(service: str, level: str = "INFO") -> dict:
         },
         "root": {"level": level, "handlers": ["stdout"]},
         "loggers": {
-            name: {"level": level, "handlers": [], "propagate": True}
-            for name in ("uvicorn", "uvicorn.error", "uvicorn.access")
+            **{
+                name: {"level": level, "handlers": [], "propagate": True}
+                for name in ("uvicorn", "uvicorn.error", "uvicorn.access")
+            },
+            # httpx 는 INFO 로 요청 URL 을 남긴다: 외부 호출 주소가 로그에 쌓이지 않게 경고 이상만
+            **{
+                name: {"level": "WARNING", "handlers": [], "propagate": True}
+                for name in ("httpx", "httpcore")
+            },
         },
     }
 

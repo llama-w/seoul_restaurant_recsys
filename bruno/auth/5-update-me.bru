@@ -1,0 +1,31 @@
+meta {
+  name: 5. 닉네임 바꾸기
+  type: http
+  seq: 5
+}
+
+patch {
+  url: {{authUrl}}/api/v1/auth/me
+  body: json
+  auth: none
+}
+
+headers {
+  X-User-Id: {{meUserId}}
+}
+
+body:json {
+  {
+    "nickname": "맛있는 하루"
+  }
+}
+
+docs {
+  2~12자, 한글·영문·숫자·가운데 공백 한 칸. 위반은 `400 AUTH_INVALID_NICKNAME`, 다른 계정이 쓰는 닉네임(대소문자 무시)은 `409 AUTH_NICKNAME_TAKEN`.
+}
+
+tests {
+  test("200 or 409", () => {
+    expect([200, 409]).to.include(res.status);
+  });
+}

@@ -29,6 +29,15 @@ application/{port/in, port/out, service}/
 adapter/{in/web, in/messaging, out/persistence, out/client, out/messaging}/
 config/
 ```
+`adapter/in/web`은 역할별로 나눈다 ([place-web-packages](../features/place-web-packages.md)):
+```
+controller/      # REST 컨트롤러만. DTO를 같은 파일에 두지 않는다
+dto/request/     # 요청 DTO
+dto/response/    # 응답 DTO
+common/          # 공통 응답 형식, 예외 처리, 필터, 요청 파싱
+```
+- `adapter/out`의 DTO는 외부 API 요청·응답을 클래스로 받게 될 때 `adapter/out/client/dto`에 둔다. 빈 폴더는 만들지 않는다.
+
 Python (auth, rc), `app/` 아래:
 ```
 domain/

@@ -19,7 +19,7 @@ class RankRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     candidateIds: Annotated[
-        list[Annotated[int, Field(strict=True, gt=0)]], Field(max_length=1000)
+        list[Annotated[int, Field(strict=True, gt=0)]], Field(max_length=5000)
     ]
 
     @field_validator("candidateIds")

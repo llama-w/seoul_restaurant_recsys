@@ -44,3 +44,11 @@ async def test_invalid_input_is_rejected_before_hashing(service, hasher):
         await service.execute("user@example.com", "short")
 
     assert hasher.hash_calls == 0
+
+
+async def test_test_domain_signup_is_marked_as_test_and_others_are_not(service, users):
+    await service.execute("qa@example.com", "password123")
+    await service.execute("me@gmail.com", "password123")
+
+    assert users.users["qa@example.com"].is_test is True
+    assert users.users["me@gmail.com"].is_test is False

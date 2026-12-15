@@ -1,0 +1,92 @@
+package com.example.seoul_restaurant_recsys_place.adapter.`in`.web.common
+
+import com.example.seoul_restaurant_recsys_place.adapter.`in`.web.dto.request.PreferenceRequest
+import com.example.seoul_restaurant_recsys_place.application.port.`in`.InvalidLimitException
+import com.example.seoul_restaurant_recsys_place.application.port.`in`.InvalidRestaurantIdException
+import com.example.seoul_restaurant_recsys_place.application.port.`in`.InvalidUserIdException
+import com.example.seoul_restaurant_recsys_place.application.port.`in`.SearchPlacesQuery
+import com.example.seoul_restaurant_recsys_place.domain.BoundingBox
+import com.example.seoul_restaurant_recsys_place.domain.InvalidBoundingBoxException
+import com.example.seoul_restaurant_recsys_place.domain.InvalidPreferenceException
+import com.example.seoul_restaurant_recsys_place.domain.InvalidReviewException
+import com.example.seoul_restaurant_recsys_place.domain.NewReview
+import tools.jackson.core.JacksonException
+import tools.jackson.databind.json.JsonMapper
+
+// 파라미터를 문자열로 받아 직접 파싱한다: 형식 오류도 스펙의 오류 코드로 응답하기 위해서
+
+internal fun parseBbox(raw: String?): BoundingBox {
+    val parts = raw?.split(",")?.map { it.trim().toDoubleOrNull() }
+    if (parts == null || parts.size != 4 || parts.any { it == null }) {
+        throw InvalidBoundingBoxException("bbox는 minLng,minLat,maxLng,maxLat 형식의 숫자 4개여야 합니다.")
+    }
+    return BoundingBox(parts[0]!!, parts[1]!!, parts[2]!!, parts[3]!!)
+}
+
+/** 형식과 범위를 여기서 함께 검사한다: 뒤따르는 X-User-Id 검증보다 limit 오류가 먼저 나가야 한다. */
+internal fun parseLimit(raw: String): Int {
+    val limit = raw.toIntOrNull() ?: throw InvalidLimitException("limit은 정수여야 합니다.")
+    if (limit !in 1..SearchPlacesQuery.MAX_LIMIT) {
+        throw InvalidLimitException("limit은 1~${SearchPlacesQuery.MAX_LIMIT} 사이여야 합니다.")
+    }
+    return limit
+}
+
+private val POSITIVE_DECIMAL = Regex("[1-9][0-9]*")
+
+/** 십진 양의 정수만 받는다 (부호, 공백, 앞자리 0, Long 초과는 거부). */
+internal fun parseUserId(raw: String): Long =
+    raw.takeIf { POSITIVE_DECIMAL.matches(it) }?.toLongOrNull()
+        ?: throw InvalidUserIdException("X-User-Id는 양의 정수여야 합니다.")
+
+/** 경로의 음식점 id. X-User-Id와 같은 규칙 (십진 양의 정수, Long 범위). */
+internal fun parseRestaurantId(raw: String): Long =
+    raw.takeIf { POSITIVE_DECIMAL.matches(it) }?.toLongOrNull()
+        ?: throw InvalidRestaurantIdException("음식점 id는 양의 정수여야 합니다.")
+
+/** 리뷰 본문 `{"rating": 1~5 정수, "content": 문자열|null, "tags": [버튼 코드]|null}`. 형식 오류는 모두 PLACE_INVALID_REVIEW. */
+internal fun parseNewReview(jsonMapper: JsonMapper, raw: String?): NewReview {
+    val node = try {
+        raw?.takeIf { it.isNotBlank() }?.let { jsonMapper.readTree(it) }
+    } catch (_: JacksonException) {
+        null
+    }
+    if (node == null || !node.isObject) throw InvalidReviewException("본문은 JSON 객체여야 합니다.")
+    val ratingNode = node.get("rating")
+    val rating = ratingNode?.takeIf { it.isIntegralNumber && it.canConvertToInt() }?.intValue()
+        ?: throw InvalidReviewException("rating은 1~5 사이의 정수여야 합니다.")
+    val contentNode = node.get("content")
+    val content = when {
+        contentNode == null || contentNode.isNull -> null
+        contentNode.isString -> contentNode.stringValue()
+        else -> throw InvalidReviewException("content는 문자열이어야 합니다.")
+    }
+    val tagsNode = node.get("tags")
+    val tags = when {
+        tagsNode == null || tagsNode.isNull -> emptyList()
+        tagsNode.isArray -> (0 until tagsNode.size()).map { i ->
+            tagsNode.get(i).takeIf { it.isString }?.stringValue() ?: throw InvalidReviewException("tags는 문자열 배열이어야 합니다.")
+        }
+        else -> throw InvalidReviewException("tags는 문자열 배열이어야 합니다.")
+    }
+    return NewReview.of(rating, content, tags)
+}
+
+/** 취향 본문 `{"likes": [문자열], "dislikes": [문자열]}` (둘 다 필수). 형식 오류는 모두 PLACE_INVALID_PREFERENCE. */
+internal fun parsePreferenceRequest(jsonMapper: JsonMapper, raw: String?): PreferenceRequest {
+    val node = try {
+        raw?.takeIf { it.isNotBlank() }?.let { jsonMapper.readTree(it) }
+    } catch (_: JacksonException) {
+        null
+    }
+    if (node == null || !node.isObject) throw InvalidPreferenceException("본문은 JSON 객체여야 합니다.")
+    fun codes(field: String): List<String> {
+        val array = node.get(field)?.takeIf { it.isArray }
+            ?: throw InvalidPreferenceException("${field}는 음식 코드 배열이어야 합니다.")
+        return (0 until array.size()).map { i ->
+            array.get(i).takeIf { it.isString }?.stringValue()
+                ?: throw InvalidPreferenceException("${field}는 음식 코드 배열이어야 합니다.")
+        }
+    }
+    return PreferenceRequest(codes("likes"), codes("dislikes"))
+}

@@ -53,7 +53,7 @@ class TileCacheIntegrationTest {
 
     private val tile = Tile(16, 55883, 25378)
     private val tileUrl = "/api/v1/places/tiles/16/55883/25378"
-    private val key = "place:tile:v1:16:55883:25378"
+    private val key = "place:tile:v2:16:55883:25378"
     private var inside = 0L
 
     @BeforeEach
@@ -117,7 +117,7 @@ class TileCacheIntegrationTest {
         val bbox = tile.toBoundingBox()
         val targets = Tile.invalidationTargets((bbox.minLng + bbox.maxLng) / 2, (bbox.minLat + bbox.maxLat) / 2)
         targets.forEach { mockMvc.get("/api/v1/places/tiles/${it.z}/${it.x}/${it.y}") }
-        targets.forEach { assertEquals(true, redis.hasKey("place:tile:v1:${it.z}:${it.x}:${it.y}")) }
+        targets.forEach { assertEquals(true, redis.hasKey("place:tile:v2:${it.z}:${it.x}:${it.y}")) }
 
         mockMvc.post("/api/v1/places/$inside/reviews") {
             header("X-User-Id", "42")
@@ -126,7 +126,7 @@ class TileCacheIntegrationTest {
         }.andExpect { status { isCreated() } }
 
         // z 13~18 대상 키 6개가 모두 지워졌다
-        targets.forEach { assertEquals(false, redis.hasKey("place:tile:v1:${it.z}:${it.x}:${it.y}"), "$it") }
+        targets.forEach { assertEquals(false, redis.hasKey("place:tile:v2:${it.z}:${it.x}:${it.y}"), "$it") }
         val after = getTile()
         assertEquals("MISS", after.getHeader("X-Cache"))
         val item = jsonMapper.readTree(after.contentAsString).get("result").get("items")

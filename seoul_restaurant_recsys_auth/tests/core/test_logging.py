@@ -95,3 +95,13 @@ def test_uvicorn_log_config_file_matches_log_config():
 
     path = Path(__file__).resolve().parents[2] / "logging.json"
     assert json.loads(path.read_text()) == log_config("auth")
+
+
+def test_http_client_loggers_are_warning_so_request_urls_are_not_logged():
+    """httpx 는 INFO 로 요청 URL 을 남긴다 (카카오 호출). 운영 로그에서는 경고 이상만."""
+    from app.core.logging import log_config
+
+    loggers = log_config("auth", "DEBUG")["loggers"]
+
+    assert loggers["httpx"]["level"] == "WARNING"
+    assert loggers["httpcore"]["level"] == "WARNING"

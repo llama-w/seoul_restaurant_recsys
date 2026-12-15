@@ -4,10 +4,10 @@ set -euo pipefail
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode-27.1.0.app/Contents/Developer}"
 cd "$(dirname "$0")/.."
 
-echo "== Core import 검사 (Foundation, Observation만 허용)"
+echo "== Core import 검사 (Foundation, Observation, CryptoKit만 허용. CryptoKit 은 카카오 로그인 PKCE 의 SHA-256)"
 bad=$(grep -rhE '^[[:space:]]*(@[A-Za-z]+[[:space:]]+)?import[[:space:]]' Packages/TastileCore/Sources \
   | sed -E 's/^[[:space:]]*(@[A-Za-z]+[[:space:]]+)?import[[:space:]]+//' | awk '{print $1}' \
-  | grep -vxE 'Foundation|Observation' || true)
+  | grep -vxE 'Foundation|Observation|CryptoKit' || true)
 if [ -n "$bad" ]; then echo "허용되지 않은 import: $bad"; exit 1; fi
 
 echo "== xcodegen generate"

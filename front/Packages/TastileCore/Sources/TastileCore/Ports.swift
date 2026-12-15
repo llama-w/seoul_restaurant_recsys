@@ -2,19 +2,57 @@ import Foundation
 
 /// 백엔드 호출 포트. 실패는 `APIError`로 던진다.
 public protocol TastileAPI: Sendable {
-    func recommend(bounds: Bounds, token: String?) async throws -> RecommendResult
+    /// `category`는 업종 코드 1개 (nil = 전체)
+    func recommend(bounds: Bounds, category: String?, token: String?) async throws -> RecommendResult
+    /// 주소·역·가게 검색 (로그인 불필요). `query`는 정규화된 2~50자
+    func search(query: String) async throws -> [SearchItem]
     func login(email: String, password: String) async throws -> TokenPair
     func signup(email: String, password: String) async throws
+    /// 카카오 로그인 창에서 열 주소 (API 기준 주소 + start)
+    nonisolated func kakaoStartURL(challenge: String) -> URL
+    func kakaoToken(code: String, verifier: String) async throws -> TokenPair
     func createReview(placeId: Int, draft: ReviewDraft, token: String) async throws
+    /// 가게의 선택 버튼 개수 (로그인 불필요, 많은 순)
+    func reviewTags(placeId: Int) async throws -> [ReviewTagCount]
+    /// 리프레시 토큰으로 새 토큰 쌍 (rotation: 같은 리프레시 토큰은 한 번만 쓸 수 있다)
+    func refresh(refreshToken: String) async throws -> TokenPair
+    func me(token: String) async throws -> UserProfile
+    func updateNickname(_ nickname: String, token: String) async throws -> UserProfile
+    /// 음식 버튼 목록 (로그인 불필요)
+    func foodTypes() async throws -> FoodTypes
+    func preferences(token: String) async throws -> FoodPreferences
+    /// 전체 교체. 저장하면 온보딩을 마친 것이다
+    func savePreferences(likes: [String], dislikes: [String], token: String) async throws -> FoodPreferences
+    /// 내 즐겨찾기 (최근 저장 순, 문 닫은 가게는 빠진다)
+    func bookmarks(token: String) async throws -> [PlaceSummary]
+    /// `saved`면 저장(PUT), 아니면 해제(DELETE). 둘 다 이미 그 상태여도 성공
+    func setBookmark(placeId: Int, saved: Bool, token: String) async throws
 }
 
-/// 토큰 저장소 포트 (앱에서는 Keychain). `email`은 내 정보 표시용 (개발 토큰이면 nil).
+/// 토큰 저장소 포트 (앱에서는 Keychain). `email`은 내 정보 표시용 (개발 토큰·카카오면 nil).
 public protocol TokenStore: Sendable {
     func accessToken() -> String?
     func refreshToken() -> String?
     func email() -> String?
-    func save(access: String, refresh: String?, email: String?)
+    /// 카카오로 로그인했는지 (내 정보에 "카카오 계정으로 로그인됨")
+    func isKakao() -> Bool
+    func save(access: String, refresh: String?, email: String?, kakao: Bool)
     func clear()
+}
+
+extension TokenStore {
+    public func save(access: String, refresh: String?, email: String?) {
+        save(access: access, refresh: refresh, email: email, kakao: false)
+    }
+}
+
+/// 로그인 창 포트 (앱에서는 ASWebAuthenticationSession). 콜백 주소를 돌려주고, 사용자가 닫으면 `WebAuthCancelled`.
+public protocol WebAuthenticator {
+    @MainActor func authenticate(url: URL, callbackScheme: String) async throws -> URL
+}
+
+public struct WebAuthCancelled: Error, Equatable {
+    public init() {}
 }
 
 /// 디바운스용 시계 포트. 테스트는 수동 시계로 300ms 대기 없이 돈다. 취소되면 `CancellationError`.

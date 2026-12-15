@@ -82,3 +82,18 @@ async def test_token_is_valid_just_before_expiry(session, clock):
     new_pair = await refresh.execute(pair.refresh_token)
 
     assert new_pair.access_token == "access-1"
+
+
+async def test_refresh_deletes_only_this_users_expired_tokens(session, tokens):
+    refresh, pair = session  # 유저 1
+    await tokens.add(1, "expired-mine", NOW - timedelta(seconds=1))
+    await tokens.add(1, "expiring-now", NOW)
+    await tokens.add(2, "expired-other", NOW - timedelta(days=1))
+
+    new_pair = await refresh.execute(pair.refresh_token)
+
+    assert set(tokens.tokens) == {
+        hash_refresh_token(pair.refresh_token),  # 폐기됐지만 아직 만료 전
+        hash_refresh_token(new_pair.refresh_token),
+        "expired-other",
+    }

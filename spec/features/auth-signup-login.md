@@ -47,6 +47,19 @@
 |---|---|---|
 | 401 | `AUTH_INVALID_REFRESH_TOKEN` | 존재하지 않음, 만료, 이미 폐기됨(재사용 포함) |
 
+로그인·갱신 때 그 유저의 만료된 리프레시 토큰 행을 지운다 ([user-onboarding.md](user-onboarding.md)).
+
+### GET /api/v1/auth/me, PATCH /api/v1/auth/me
+[user-onboarding.md](user-onboarding.md). gateway 가 토큰을 검증하고 넣는 `X-User-Id`로만 유저를 정한다.
+응답 `200`: `{"code": 200, "result": {"id": 1, "nickname": "배고픈 고양이 27"}}`
+PATCH 요청: `{"nickname": "새 닉네임"}` (앞뒤 공백 제거·NFC, 2~12자, 한글·영문·숫자·가운데 공백 한 칸). 응답은 GET 과 같다.
+
+| 상태 | errorCode | 조건 |
+|---|---|---|
+| 400 | `AUTH_INVALID_NICKNAME` | 길이·문자 규칙 위반 (PATCH) |
+| 401 | `AUTH_AUTH_REQUIRED` | `X-User-Id`가 없거나 양의 정수가 아님, 그 계정이 없음 |
+| 409 | `AUTH_NICKNAME_TAKEN` | 다른 계정이 쓰는 닉네임 (대소문자 무시) |
+
 형식이 잘못된 요청 본문(필드 누락 등)은 `400 AUTH_INVALID_REQUEST`.
 
 ### 공통 오류 처리 (전역 핸들러)
@@ -72,6 +85,7 @@
 - [ ] Given 만료된 리프레시 토큰 When 갱신하면 Then `401 AUTH_INVALID_REFRESH_TOKEN`
 - [ ] Given DB에 저장된 리프레시 토큰 Then 원문이 아니라 해시만 저장되어 있다
 - [ ] Given 요청 본문이 잘못됨 When 호출하면 Then `400 AUTH_INVALID_REQUEST`
+- [ ] (2026-12-11) Given 가입·로그인·갱신의 성공 응답을 받은 클라이언트 When 곧바로 다음 요청을 보내면 Then 앞 요청의 저장이 이미 커밋돼 있다 (커밋 → 응답 순서). 커밋이 실패하면 성공 응답이 나가지 않고 `500 AUTH_INTERNAL_ERROR`다
 - [ ] Given 예상하지 못한 예외 When 요청하면 Then `500 AUTH_INTERNAL_ERROR`이고 응답에 내부 정보가 없다
 - [ ] Given 없는 경로나 허용되지 않는 메서드 When 요청하면 Then 404/405가 공통 오류 형식으로 응답된다
 - [ ] Given `X-Request-Id` 헤더 When 요청하면 Then 응답 헤더에 같은 값이 있다 (없으면 생성)

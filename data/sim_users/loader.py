@@ -1,6 +1,7 @@
 """합성 페르소나/이벤트를 rc DB에 적재하고 정리한다. 명부(sim.persona)가 합성 여부의 기준이다."""
 
 import json
+from dataclasses import dataclass
 from pathlib import Path
 
 import psycopg
@@ -117,3 +118,44 @@ def purge(conn: psycopg.Connection) -> tuple[int, int] | None:
     personas = conn.execute("SELECT count(*) FROM sim.persona").fetchone()[0]
     conn.execute(DROP_SCHEMA_SQL)
     return events, personas
+
+
+# 합성 유저 ID 는 100만부터다 (generator.DEFAULT_START_ID). 실제 회원은 100만 미만이다
+SYNTHETIC_MIN_USER_ID = 1_000_000
+COUNT_SYNTHETIC_SQL = (
+    "SELECT event_type, count(*) FROM public.interaction "
+    "WHERE user_id >= %s GROUP BY event_type"
+)
+DELETE_SYNTHETIC_SQL = "DELETE FROM public.interaction WHERE user_id >= %s"
+
+
+@dataclass(frozen=True)
+class SyntheticCounts:
+    """user_id 100만 이상 이벤트의 종류별 건수와 sim.persona 수 (sim 스키마가 없으면 None)."""
+
+    by_event_type: dict[str, int]
+    personas: int | None
+
+    @property
+    def reviews(self) -> int:
+        return self.by_event_type.get("REVIEW", 0)
+
+    @property
+    def others(self) -> int:
+        return sum(self.by_event_type.values()) - self.reviews
+
+
+def count_synthetic(conn: psycopg.Connection) -> SyntheticCounts:
+    rows = conn.execute(COUNT_SYNTHETIC_SQL, (SYNTHETIC_MIN_USER_ID,)).fetchall()
+    personas = None
+    if conn.execute("SELECT to_regclass('sim.persona')").fetchone()[0] is not None:
+        personas = conn.execute("SELECT count(*) FROM sim.persona").fetchone()[0]
+    return SyntheticCounts(dict(rows), personas)
+
+
+def purge_synthetic(conn: psycopg.Connection) -> SyntheticCounts:
+    """user_id 100만 이상 이벤트와 sim 스키마를 지운다. 호출자가 트랜잭션을 관리한다. 지운 건수를 반환한다."""
+    counts = count_synthetic(conn)
+    conn.execute(DELETE_SYNTHETIC_SQL, (SYNTHETIC_MIN_USER_ID,))
+    conn.execute("DROP SCHEMA IF EXISTS sim CASCADE")
+    return counts

@@ -11,6 +11,7 @@ import com.example.seoul_restaurant_recsys_place.domain.NewReview
 import com.example.seoul_restaurant_recsys_place.domain.Review
 import com.example.seoul_restaurant_recsys_place.domain.PlaceSummary
 import com.example.seoul_restaurant_recsys_place.domain.ReviewCreated
+import com.example.seoul_restaurant_recsys_place.domain.ReviewTag
 import com.example.seoul_restaurant_recsys_place.domain.Tile
 import java.time.Duration
 import java.time.Instant
@@ -28,9 +29,11 @@ class CreateReviewServiceTest {
 
     private inner class FakeWritePort(private val failure: RuntimeException? = null) : ReviewWritePort {
         var nextId = 17L
+        var lastTags: Set<ReviewTag>? = null
 
-        override fun create(userId: Long, restaurantId: Long, rating: Int, content: String?): Review {
+        override fun create(userId: Long, restaurantId: Long, rating: Int, content: String?, tags: Set<ReviewTag>): Review {
             calls += "create"
+            lastTags = tags
             failure?.let { throw it }
             return Review(nextId++, restaurantId, userId, rating, content, createdAt, LNG, LAT)
         }
@@ -138,6 +141,29 @@ class CreateReviewServiceTest {
             CreateReviewService(FakeWritePort(RestaurantNotFoundException(913)), FakePublisher(), tileCache).create(command)
         }
         assertTrue(tileCache.evictions.isEmpty())
+    }
+
+    @Test
+    fun `고른 버튼을 리뷰와 함께 저장 port에 넘긴다`() {
+        val port = FakeWritePort()
+
+        CreateReviewService(port, FakePublisher(), tileCache)
+            .create(command.copy(review = NewReview.of(5, null, listOf("SOLO", "VALUE"))))
+
+        assertEquals(setOf(ReviewTag.SOLO, ReviewTag.VALUE), port.lastTags)
+    }
+
+    @Test
+    fun `버튼 유무만 다르면 발행하는 리뷰 이벤트가 같다 (eventId 제외)`() {
+        val publisher = FakePublisher()
+        val service = CreateReviewService(FakeWritePort().apply { nextId = 17 }, publisher, tileCache)
+        val other = CreateReviewService(FakeWritePort().apply { nextId = 17 }, publisher, tileCache)
+
+        service.create(command.copy(review = NewReview.of(5, "맛있어요", listOf("SOLO", "CLEAN"))))
+        other.create(command)
+
+        val (tagged, plain) = publisher.events
+        assertEquals(tagged.copy(eventId = plain.eventId), plain)
     }
 
     private companion object {

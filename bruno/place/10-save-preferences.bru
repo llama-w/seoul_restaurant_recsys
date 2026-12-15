@@ -1,0 +1,35 @@
+meta {
+  name: 10. 음식 취향 저장 (전체 교체)
+  type: http
+  seq: 10
+}
+
+put {
+  url: {{placeUrl}}/api/v1/places/preferences
+  body: json
+  auth: none
+}
+
+headers {
+  X-User-Id: 8999999002
+}
+
+body:json {
+  {
+    "likes": ["SUSHI"],
+    "dislikes": ["CAFE"]
+  }
+}
+
+docs {
+  place 직접 호출이라 `X-User-Id`를 직접 넣는다 (gateway 경유 시에는 토큰에서 주입). 없으면 `401 PLACE_AUTH_REQUIRED`.
+  `likes`·`dislikes`는 둘 다 필수인 음식 코드 배열이고 각각 0~3개. 4개 이상·중복·양쪽에 같은 음식·모르는 코드·형식 오류는 `400 PLACE_INVALID_PREFERENCE`이고 저장하지 않는다.
+  응답 `{onboarded: true, likes, dislikes}`. 저장하면 온보딩을 마친 것으로 본다(빈 목록이어도).
+}
+
+tests {
+  test("200 onboarded", () => {
+    expect(res.status).to.equal(200);
+    expect(res.body.result.onboarded).to.equal(true);
+  });
+}

@@ -2,11 +2,12 @@ import Foundation
 import Security
 import TastileCore
 
-/// 토큰은 Keychain(`kSecClassGenericPassword`, 첫 잠금 해제 후·이 기기만), 표시용 이메일은 UserDefaults.
+/// 토큰은 Keychain(`kSecClassGenericPassword`, 첫 잠금 해제 후·이 기기만), 표시용 이메일·카카오 여부는 UserDefaults.
 final class KeychainTokenStore: TokenStore, @unchecked Sendable {
     private static let accessAccount = "accessToken"
     private static let refreshAccount = "refreshToken"
     private static let emailKey = "tastile.session.email"
+    private static let kakaoKey = "tastile.session.kakao"
 
     private let service: String
     private let defaults: UserDefaults
@@ -19,17 +20,20 @@ final class KeychainTokenStore: TokenStore, @unchecked Sendable {
     func accessToken() -> String? { read(Self.accessAccount) }
     func refreshToken() -> String? { read(Self.refreshAccount) }
     func email() -> String? { defaults.string(forKey: Self.emailKey) }
+    func isKakao() -> Bool { defaults.bool(forKey: Self.kakaoKey) }
 
-    func save(access: String, refresh: String?, email: String?) {
+    func save(access: String, refresh: String?, email: String?, kakao: Bool) {
         write(Self.accessAccount, access)
         if let refresh { write(Self.refreshAccount, refresh) } else { delete(Self.refreshAccount) }
         if let email { defaults.set(email, forKey: Self.emailKey) } else { defaults.removeObject(forKey: Self.emailKey) }
+        if kakao { defaults.set(true, forKey: Self.kakaoKey) } else { defaults.removeObject(forKey: Self.kakaoKey) }
     }
 
     func clear() {
         delete(Self.accessAccount)
         delete(Self.refreshAccount)
         defaults.removeObject(forKey: Self.emailKey)
+        defaults.removeObject(forKey: Self.kakaoKey)
     }
 
     private func query(_ account: String) -> [String: Any] {

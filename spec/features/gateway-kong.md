@@ -35,6 +35,7 @@
 | 이름 | 경로(prefix, `strip_path: false`) | upstream | 인증 |
 |---|---|---|---|
 | `auth` | `/api/v1/auth` | `http://auth:8000` | 없음 |
+| `auth-me` | `/api/v1/auth/me` | `http://auth:8000` | **선택 인증** (places와 같음, 12일차 [user-onboarding](user-onboarding.md)). 더 긴 접두사라 `auth`보다 먼저 잡힌다. 다른 경로로 새도 `X-User-Id`는 지워지므로 auth가 401 |
 | `places` | `/api/v1/places` | `http://place:8080` | **선택 인증** (아래) |
 | `map` | `/map/`, `~/map$` | `http://web:80` | 없음. 지도 페이지 정적 파일 ([web-map-page](web-map-page.md), 8일차 추가). 접두사 `/map`만 쓰면 `/mapx`도 web으로 가서 정확히 `/map`과 `/map/` 아래만 받는다 |
 | `catch-all` | `/` | 없음 (`request-termination`) | 없음. `404 GATEWAY_NOT_FOUND` 봉투 |

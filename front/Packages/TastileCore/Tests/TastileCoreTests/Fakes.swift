@@ -6,20 +6,23 @@ final class FakeTokenStore: TokenStore, @unchecked Sendable {
     private var access: String?
     private var refresh: String?
     private var mail: String?
+    private var kakao = false
 
-    init(access: String? = nil, refresh: String? = nil, email: String? = nil) {
+    init(access: String? = nil, refresh: String? = nil, email: String? = nil, kakao: Bool = false) {
         self.access = access
         self.refresh = refresh
         self.mail = email
+        self.kakao = kakao
     }
 
     func accessToken() -> String? { lock.withLock { access } }
     func refreshToken() -> String? { lock.withLock { refresh } }
     func email() -> String? { lock.withLock { mail } }
-    func save(access: String, refresh: String?, email: String?) {
-        lock.withLock { self.access = access; self.refresh = refresh; self.mail = email }
+    func isKakao() -> Bool { lock.withLock { kakao } }
+    func save(access: String, refresh: String?, email: String?, kakao: Bool) {
+        lock.withLock { self.access = access; self.refresh = refresh; self.mail = email; self.kakao = kakao }
     }
-    func clear() { lock.withLock { access = nil; refresh = nil; mail = nil } }
+    func clear() { lock.withLock { access = nil; refresh = nil; mail = nil; kakao = false } }
 }
 
 /// 호출을 기록하고, 결과는 테스트가 정한다.
@@ -27,22 +30,43 @@ final class FakeAPI: TastileAPI, @unchecked Sendable {
     private let lock = NSLock()
     var loginResult: Result<TokenPair, APIError> = .success(TokenPair(accessToken: "a", refreshToken: "r"))
     var signupResult: Result<Void, APIError> = .success(())
+    var kakaoTokenResult: Result<TokenPair, APIError> = .success(TokenPair(accessToken: "ka", refreshToken: "kr"))
+    private(set) var kakaoTokenCalls: [(code: String, verifier: String)] = []
     var reviewResult: Result<Void, APIError> = .success(())
     var recommendHandler: (@Sendable (Bounds, String?) async throws -> RecommendResult)?
     private(set) var recommendCalls: [(Bounds, String?)] = []
+    /// recommendCalls 와 같은 순서로 보낸 업종 코드 (nil = 전체)
+    private(set) var recommendCategories: [String?] = []
     private(set) var loginCalls: [(String, String)] = []
     private(set) var signupCalls: [(String, String)] = []
     private(set) var reviewCalls: [(Int, ReviewDraft, String)] = []
+    var searchHandler: (@Sendable (String) async throws -> [SearchItem])?
+    private(set) var searchCalls: [String] = []
 
-    func recommend(bounds: Bounds, token: String?) async throws -> RecommendResult {
-        lock.withLock { recommendCalls.append((bounds, token)) }
+    func recommend(bounds: Bounds, category: String?, token: String?) async throws -> RecommendResult {
+        lock.withLock { recommendCalls.append((bounds, token)); recommendCategories.append(category) }
         if let h = recommendHandler { return try await h(bounds, token) }
         return RecommendResult(strategy: .popularity, items: [])
+    }
+
+    func search(query: String) async throws -> [SearchItem] {
+        lock.withLock { searchCalls.append(query) }
+        if let h = searchHandler { return try await h(query) }
+        return []
     }
 
     func login(email: String, password: String) async throws -> TokenPair {
         lock.withLock { loginCalls.append((email, password)) }
         return try loginResult.get()
+    }
+
+    nonisolated func kakaoStartURL(challenge: String) -> URL {
+        KakaoLogin.startURL(base: URL(string: "http://gw.test")!, challenge: challenge)
+    }
+
+    func kakaoToken(code: String, verifier: String) async throws -> TokenPair {
+        lock.withLock { kakaoTokenCalls.append((code, verifier)) }
+        return try kakaoTokenResult.get()
     }
 
     func signup(email: String, password: String) async throws {
@@ -52,8 +76,100 @@ final class FakeAPI: TastileAPI, @unchecked Sendable {
 
     func createReview(placeId: Int, draft: ReviewDraft, token: String) async throws {
         lock.withLock { reviewCalls.append((placeId, draft, token)) }
+        if let h = reviewHandler { return try await h(token) }
         try reviewResult.get()
     }
+
+    // MARK: 갱신·내 정보·취향 (user-onboarding.md)
+
+    var reviewHandler: (@Sendable (String) async throws -> Void)?
+    /// 기본은 401 (갱신하지 못함): 갱신을 다루지 않는 기존 테스트가 예전처럼 로그아웃 분기를 탄다
+    var refreshHandler: (@Sendable (String) async throws -> TokenPair)? = { _ in
+        throw APIError.client(errorCode: "AUTH_INVALID_REFRESH_TOKEN", message: "x")
+    }
+    private(set) var refreshCalls: [String] = []
+    var meResult: Result<UserProfile, APIError> = .success(UserProfile(id: 1, nickname: "배고픈 고양이 27"))
+    private(set) var meTokens: [String] = []
+    var updateNicknameResult: Result<UserProfile, APIError>?
+    private(set) var nicknameCalls: [(String, String)] = []
+    var foodTypesResult: Result<FoodTypes, APIError> = .success(FakeAPI.sampleFoodTypes)
+    private(set) var foodTypesCalls = 0
+    var preferencesResult: Result<FoodPreferences, APIError> = .success(FoodPreferences(onboarded: true, likes: [], dislikes: []))
+    private(set) var preferencesTokens: [String] = []
+    var savePreferencesResult: Result<Void, APIError> = .success(())
+    private(set) var savedPreferences: [(likes: [String], dislikes: [String], token: String)] = []
+
+    func refresh(refreshToken: String) async throws -> TokenPair {
+        lock.withLock { refreshCalls.append(refreshToken) }
+        guard let h = refreshHandler else { return TokenPair(accessToken: "a2", refreshToken: "r2") }
+        return try await h(refreshToken)
+    }
+
+    func me(token: String) async throws -> UserProfile {
+        lock.withLock { meTokens.append(token) }
+        return try meResult.get()
+    }
+
+    func updateNickname(_ nickname: String, token: String) async throws -> UserProfile {
+        lock.withLock { nicknameCalls.append((nickname, token)) }
+        if let r = updateNicknameResult { return try r.get() }
+        return UserProfile(id: 1, nickname: nickname.trimmingCharacters(in: .whitespaces))
+    }
+
+    func foodTypes() async throws -> FoodTypes {
+        lock.withLock { foodTypesCalls += 1 }
+        return try foodTypesResult.get()
+    }
+
+    func preferences(token: String) async throws -> FoodPreferences {
+        lock.withLock { preferencesTokens.append(token) }
+        return try preferencesResult.get()
+    }
+
+    func savePreferences(likes: [String], dislikes: [String], token: String) async throws -> FoodPreferences {
+        lock.withLock { savedPreferences.append((likes, dislikes, token)) }
+        try savePreferencesResult.get()
+        return FoodPreferences(onboarded: true, likes: likes, dislikes: dislikes)
+    }
+
+    // MARK: 즐겨찾기 (place-bookmarks.md)
+
+    var bookmarksResult: Result<[PlaceSummary], APIError> = .success([])
+    private(set) var bookmarkListTokens: [String] = []
+    /// (placeId, saved) 를 받는다. 없으면 성공
+    var bookmarkHandler: (@Sendable (Int, Bool) async throws -> Void)?
+    private(set) var bookmarkCalls: [(placeId: Int, saved: Bool, token: String)] = []
+
+    func bookmarks(token: String) async throws -> [PlaceSummary] {
+        lock.withLock { bookmarkListTokens.append(token) }
+        return try bookmarksResult.get()
+    }
+
+    func setBookmark(placeId: Int, saved: Bool, token: String) async throws {
+        lock.withLock { bookmarkCalls.append((placeId, saved, token)) }
+        try await bookmarkHandler?(placeId, saved)
+    }
+
+    // MARK: 리뷰 선택 버튼 (place-review-tags.md)
+
+    var reviewTagsResult: Result<[ReviewTagCount], APIError> = .success([])
+    private(set) var reviewTagsCalls: [Int] = []
+
+    func reviewTags(placeId: Int) async throws -> [ReviewTagCount] {
+        lock.withLock { reviewTagsCalls.append(placeId) }
+        return try reviewTagsResult.get()
+    }
+
+    /// 종류 2개, 음식 5개, 먼저 보일 3개
+    static let sampleFoodTypes = FoodTypes(
+        featured: ["PORK", "SUSHI", "CAFE"],
+        groups: [
+            FoodTypeGroup(name: "한식", items: [FoodType(code: "PORK", name: "돼지고기"), FoodType(code: "STEW", name: "국/찌개")]),
+            FoodTypeGroup(name: "일식·카페", items: [FoodType(code: "SUSHI", name: "초밥/사시미"),
+                                                    FoodType(code: "CAFE", name: "카페"),
+                                                    FoodType(code: "BAKERY", name: "빵/도넛")]),
+        ]
+    )
 }
 
 /// 수동 시계: `advance`로 시간을 진행시키면 기한이 지난 sleep이 깬다.
@@ -103,5 +219,19 @@ func waitUntil(_ condition: () -> Bool) async {
     for _ in 0..<2000 {
         if condition() { return }
         try? await Task.sleep(for: .milliseconds(1))
+    }
+}
+
+/// 로그인 창 대역: 받은 주소를 기록하고, 정해 둔 콜백 주소(또는 오류)를 돌려준다.
+@MainActor
+final class FakeWebAuth: WebAuthenticator {
+    var result: Result<URL, Error>
+    private(set) var calls: [(url: URL, scheme: String)] = []
+
+    init(_ result: Result<URL, Error>) { self.result = result }
+
+    func authenticate(url: URL, callbackScheme: String) async throws -> URL {
+        calls.append((url, callbackScheme))
+        return try result.get()
     }
 }

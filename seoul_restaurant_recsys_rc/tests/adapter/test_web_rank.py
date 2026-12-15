@@ -96,7 +96,7 @@ def test_invalid_user_id(value):
         {"candidateIds": [1.5]},
         {"candidateIds": [True]},
         {"candidateIds": [1, 1]},
-        {"candidateIds": list(range(1, 1002))},
+        {"candidateIds": list(range(1, 5002))},
         {"candidateIds": [1], "extra": 1},
         {"candidateIds": None},
     ],
@@ -117,11 +117,13 @@ def test_malformed_body_is_invalid_candidates():
     assert res.json()["result"]["errorCode"] == "RECOMMEND_INVALID_CANDIDATES"
 
 
-def test_1000_candidates_ok_and_empty_ok():
-    res = client().post(
-        URL, json={"candidateIds": list(range(1, 1001))}, headers=HEADERS
+def test_5000_candidates_ok_and_empty_ok():
+    svc = FakeService()
+    res = client(svc).post(
+        URL, json={"candidateIds": list(range(1, 5001))}, headers=HEADERS
     )
     assert res.status_code == 200
+    assert svc.calls == [(7, list(range(1, 5001)))]
     res = client().post(URL, json={"candidateIds": []}, headers=HEADERS)
     assert res.status_code == 200
 

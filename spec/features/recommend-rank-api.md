@@ -25,7 +25,7 @@ place가 넘긴 화면 후보 음식점 ID를 유저 벡터와 음식점 벡터�
 
 ### `POST /internal/v1/rank`
 - 헤더 `X-User-Id`(필수, 양의 정수), 본문 `{"candidateIds": [101, 205, ...]}`
-- `candidateIds`: 0~1000개, 각 원소는 양의 정수, 중복 없음. **순서에 의미가 있다**: place가 인기순으로 보낸다
+- `candidateIds`: 0~5000개 ([place-recommend-candidates.md](place-recommend-candidates.md), 2026-12-11), 각 원소는 양의 정수, 중복 없음. **순서에 의미가 있다**: place가 인기순으로 보낸다
 - 처리 (`def` 엔드포인트, 스레드풀에서 실행. 내적은 CPU 연산이라 `async def`에 두지 않는다):
   1. `GET rc:model:current` → 없으면 **전략 `popularity`**, 입력 순서 그대로 반환 (학습 전)
   2. `HGET rc:model:{run}:users {userId}` → 없으면 **전략 `popularity`**, 입력 순서 그대로 (콜드 스타트)
@@ -47,7 +47,7 @@ place가 넘긴 화면 후보 음식점 ID를 유저 벡터와 음식점 벡터�
 | 상태 | errorCode | 조건 |
 |---|---|---|
 | 400 | `RECOMMEND_INVALID_USER_ID` | `X-User-Id` 누락, 정수 아님, 0 이하 |
-| 400 | `RECOMMEND_INVALID_CANDIDATES` | 본문 형식 오류, `candidateIds` 누락, 1000개 초과, 0 이하 원소, 중복 |
+| 400 | `RECOMMEND_INVALID_CANDIDATES` | 본문 형식 오류, `candidateIds` 누락, 5000개 초과, 0 이하 원소, 중복 |
 | 404 / 405 | `RECOMMEND_NOT_FOUND` / `RECOMMEND_METHOD_NOT_ALLOWED` | 공통 |
 | 503 | `RECOMMEND_UNAVAILABLE` | Redis 연결 실패/타임아웃 |
 | 500 | `RECOMMEND_INTERNAL_ERROR` | 예상하지 못한 예외 |
@@ -87,7 +87,7 @@ place가 넘긴 화면 후보 음식점 ID를 유저 벡터와 음식점 벡터�
 ### 웹 슬라이스 (FastAPI TestClient, 서비스 fake)
 - [ ] Given 정상 요청 Then `200`, 본문 `code == 200`, `result`에 `strategy`/`modelRunId`/`rankedIds`
 - [ ] Given `X-User-Id` 누락, `abc`, `0`, `-1` 각각 Then `400 RECOMMEND_INVALID_USER_ID`
-- [ ] Given `candidateIds` 누락, 문자열 원소, `0` 원소, 중복, 1001개 각각 Then `400 RECOMMEND_INVALID_CANDIDATES`. 1000개는 `200`
+- [ ] Given `candidateIds` 누락, 문자열 원소, `0` 원소, 중복, 5001개 각각 Then `400 RECOMMEND_INVALID_CANDIDATES`. 5000개는 `200` (2026-12-11 1000 → 5000)
 - [ ] Given 서비스가 추천 불가 오류 Then `503 RECOMMEND_UNAVAILABLE`
 - [ ] Given 서비스가 예상하지 못한 예외 Then `500 RECOMMEND_INTERNAL_ERROR`이고 본문에 예외 메시지/스택이 없다
 - [ ] Given 없는 경로, `GET /internal/v1/rank` Then 404/405가 공통 형식
@@ -128,8 +128,8 @@ place가 넘긴 화면 후보 음식점 ID를 유저 벡터와 음식점 벡터�
 | 동점/벡터 없는 음식점은 입력 순서 유지 | 입력이 인기순이므로 "모르는 음식점은 인기순으로 뒤에"가 자연스럽다 | 평가와 같은 id 오름차순(인기와 무관한 순서) |
 | 콜드 스타트 기준 = 유저 벡터 없음 | rc API가 DB를 읽지 않고 Redis만 본다. 학습된 유저는 이력이 최소 1쌍 | 기획서의 "N건 미만" 임계값(근거 없는 N, `interaction` 조회 필요) |
 | Redis 장애는 503, 콜드 스타트는 200 | 장애는 place의 폴백 경로로 드러나야 한다. 콜드 스타트는 정상 동작 | 장애도 200 `popularity`로 숨김(장애 감지 불가) |
-| 요청마다 Redis에서 읽기 | 포인터 `SET` 한 번으로 즉시 모델 전환되고 갱신 경로가 따로 필요 없다. 후보 ≤ 1000이라 `HMGET` 1회 | 기동 시 전량 메모리 적재(빠르지만 전환 감지/재적재 필요, 6일차 증분 갱신과 충돌) |
-| `rankedIds`는 자르지 않은 전체 순열 | 계약이 단순하고 place가 슬라이스한다. 1000개 ID라도 수 KB | `limit` 파라미터(계약 필드 증가, 이득 작음) |
+| 요청마다 Redis에서 읽기 | 포인터 `SET` 한 번으로 즉시 모델 전환되고 갱신 경로가 따로 필요 없다. 후보 ≤ 5000이라 `HMGET` 1회 (2026-12-11 1000 → 5000) | 기동 시 전량 메모리 적재(빠르지만 전환 감지/재적재 필요, 6일차 증분 갱신과 충돌) |
+| `rankedIds`는 자르지 않은 전체 순열 | 계약이 단순하고 place가 슬라이스한다. 5000개 ID라도 수십 KB | `limit` 파라미터(계약 필드 증가, 이득 작음) |
 | 점수 미노출, `strategy`/`modelRunId`만 | 점수는 모델마다 스케일이 달라 소비자가 쓸 데가 없다. 전략/버전은 디버깅과 7일차 수치에 필요 | 점수 포함 |
 | 이미 접촉한 음식점 제외 안 함 | 지도에서 단골집이 사라지면 오히려 어색하다. 제외하려면 `interaction` 조회가 필요해 API가 DB에 의존 | 평가처럼 제외(평가 스펙은 "제품 결정은 4일차에 다시"로 남김) |
 | `X-User-Id`는 헤더 | `api.md`의 유저 식별 규약. place가 받은 헤더를 그대로 전달 | 본문 `userId` |

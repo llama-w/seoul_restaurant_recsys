@@ -39,11 +39,13 @@ class PlacePersistenceAdapterTest {
         active: Boolean = true,
         reviewCount: Int? = null,
         ratingAvg: Double? = null,
+        roadAddress: String? = null,
     ): Long {
         val id = jdbc.sql(
             """
-            INSERT INTO restaurant (source, source_id, name, category_code, geom, is_active)
-            VALUES ('test', :sourceId, :name, :category, ST_SetSRID(ST_MakePoint(:lng, :lat), 4326), :active)
+            INSERT INTO restaurant (source, source_id, name, category_code, geom, is_active, road_address, jibun_address)
+            VALUES ('test', :sourceId, :name, :category, ST_SetSRID(ST_MakePoint(:lng, :lat), 4326), :active,
+                    :roadAddress, '지번 주소')
             RETURNING id
             """.trimIndent()
         )
@@ -53,6 +55,7 @@ class PlacePersistenceAdapterTest {
             .param("lng", lng)
             .param("lat", lat)
             .param("active", active)
+            .param("roadAddress", roadAddress)
             .query(Long::class.java)
             .single()
         if (reviewCount != null) {
@@ -138,6 +141,17 @@ class PlacePersistenceAdapterTest {
     }
 
     @Test
+    fun `도로명 주소를 매핑하고 없으면 지번 주소로 대신하지 않고 null`() {
+        insertRestaurant("주소있음", 127.0, 37.51, reviewCount = 2, roadAddress = "서울특별시 중구 세종대로 110")
+        insertRestaurant("주소없음", 127.0, 37.52, reviewCount = 1)
+
+        val byName = adapter.findActiveInBbox(bbox, null, 50).associateBy { it.name }
+
+        assertEquals("서울특별시 중구 세종대로 110", byName.getValue("주소있음").roadAddress)
+        assertNull(byName.getValue("주소없음").roadAddress)
+    }
+
+    @Test
     fun `bbox 안에 음식점이 없으면 빈 목록을 반환한다`() {
         assertTrue(adapter.findActiveInBbox(bbox, null, 50).isEmpty())
     }
@@ -151,5 +165,74 @@ class PlacePersistenceAdapterTest {
     @Test
     fun `ASIAN 카테고리가 존재한다`() {
         assertTrue(adapter.categoryExists("ASIAN"))
+    }
+
+    // ---- 소분류 조건 (spec/features/user-onboarding.md)
+
+    private fun setRaw(id: Long, raw: String?) {
+        jdbc.sql("UPDATE restaurant SET raw_category = :raw WHERE id = :id").param("raw", raw).param("id", id).update()
+    }
+
+    @Test
+    fun `싫은 소분류는 빼고 소분류가 없는 음식점은 남기며 rawCategory를 매핑한다`() {
+        setRaw(insertRestaurant("카페", 127.0, 37.51, reviewCount = 3), "I21201")
+        setRaw(insertRestaurant("빵집", 127.0, 37.52, reviewCount = 2), "I21001")
+        insertRestaurant("소분류없음", 127.0, 37.53, reviewCount = 1)
+
+        val result = adapter.findActiveInBbox(bbox, null, 50, excludedRawCategories = setOf("I21201", "I20101"))
+
+        assertEquals(listOf("빵집", "소분류없음"), result.map { it.name })
+        assertEquals(listOf("I21001", null), result.map { it.rawCategory })
+    }
+
+    @Test
+    fun `onlyRawCategories가 있으면 그 소분류만, 빈 집합이면 하나도 없다`() {
+        setRaw(insertRestaurant("초밥", 127.0, 37.51), "I20301")
+        setRaw(insertRestaurant("해산물", 127.0, 37.52), "I20113")
+        insertRestaurant("소분류없음", 127.0, 37.53)
+
+        val names = adapter.findActiveInBbox(bbox, null, 50, onlyRawCategories = setOf("I20301", "I20113")).map { it.name }
+
+        assertEquals(setOf("초밥", "해산물"), names.toSet())
+        assertEquals(emptyList(), adapter.findActiveInBbox(bbox, null, 50, onlyRawCategories = emptySet()))
+    }
+
+    @Test
+    fun `nearCenterFirst면 리뷰 수가 같을 때 가운데(127_0, 37_55)에서 가까운 순, 아니면 id 순`() {
+        // 가운데에서 경도 0.02 동쪽(약 1.6km)이 위도 0.019 북쪽(약 2.1km)보다 가깝다: 경도 1도가 더 짧다
+        insertRestaurant("먼북쪽", 127.0, 37.569, reviewCount = 0)
+        insertRestaurant("동쪽", 127.02, 37.55, reviewCount = 0)
+        insertRestaurant("가운데", 127.0, 37.55)
+        insertRestaurant("인기", 127.09, 37.59, reviewCount = 5)
+
+        val near = adapter.findActiveInBbox(bbox, null, 50, nearCenterFirst = true).map { it.name }
+        val byId = adapter.findActiveInBbox(bbox, null, 50).map { it.name }
+
+        assertEquals(listOf("인기", "가운데", "동쪽", "먼북쪽"), near)
+        assertEquals(listOf("인기", "먼북쪽", "동쪽", "가운데"), byId)
+    }
+
+    @Test
+    fun `spreadOverGrid면 리뷰 있는 가게를 먼저, 나머지는 4x5 칸을 돌아가며 칸 가운데에서 가까운 순으로 고른다`() {
+        // bbox 가로 0.2 / 4 = 0.05, 세로 0.1 / 5 = 0.02. 서남쪽 칸(0,0)의 가운데는 (126.925, 37.51)
+        insertRestaurant("서남-가운데", 126.925, 37.51)
+        insertRestaurant("서남-가장자리", 126.901, 37.501)
+        insertRestaurant("서남-옆", 126.93, 37.51)
+        insertRestaurant("동북", 127.09, 37.59)
+        insertRestaurant("인기", 127.0, 37.55, reviewCount = 3, ratingAvg = 1.0)
+
+        val spread = adapter.findActiveInBbox(bbox, null, 50, nearCenterFirst = true, spreadOverGrid = true).map { it.name }
+        val firstThree = adapter.findActiveInBbox(bbox, null, 3, spreadOverGrid = true).map { it.name }
+
+        assertEquals(listOf("인기", "서남-가운데", "동북", "서남-옆", "서남-가장자리"), spread)
+        assertEquals(listOf("인기", "서남-가운데", "동북"), firstThree)
+    }
+
+    @Test
+    fun `spreadOverGrid는 bbox 경계 위의 가게도 가장 가까운 칸에 넣는다`() {
+        insertRestaurant("동북-모서리", 127.1, 37.6)
+        insertRestaurant("서남-모서리", 126.9, 37.5)
+
+        assertEquals(setOf("동북-모서리", "서남-모서리"), adapter.findActiveInBbox(bbox, null, 50, spreadOverGrid = true).map { it.name }.toSet())
     }
 }
