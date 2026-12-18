@@ -81,6 +81,8 @@ struct NaverMapView: UIViewRepresentable {
         private var clusterer: NMCClusterer<PlaceKey>?
         private var keys: [Int: PlaceKey] = [:]
         private let selectedMarker = NMFMarker()
+        /// 지금 그려진 고른 핀의 가게 id (바뀔 때만 이미지를 다시 만든다)
+        private var selectedPinKey: Int?
         /// 마지막 카메라 이동이 선택 때문인지 (사용자 제스처 등 다른 이동이 오면 거짓)
         private var movingForSelection = false
         /// 같은 선택·같은 가림 높이에 대해 한 번만 옮긴다
@@ -104,8 +106,6 @@ struct NaverMapView: UIViewRepresentable {
             let clusterer = builder.build()
             clusterer.mapView = map
             self.clusterer = clusterer
-            selectedMarker.iconImage = NMFOverlayImage(image: PinImage.selected(), reuseIdentifier: "pin-selected")
-            selectedMarker.anchor = CGPoint(x: 0.5, y: 0.5)
             selectedMarker.zIndex = 300
             selectedMarker.isForceShowIcon = true
             selectedMarker.touchHandler = { _ in true }
@@ -183,10 +183,17 @@ struct NaverMapView: UIViewRepresentable {
                 if !added.isEmpty { clusterer.addAll(added) }
             }
             guard let selected else {
+                selectedPinKey = nil
                 selectedMarker.mapView = nil
                 return
             }
             selectedMarker.position = NMGLatLng(lat: selected.lat, lng: selected.lng)
+            if selectedPinKey != selected.id {
+                selectedPinKey = selected.id
+                let pin = PinImage.selected(emoji: CategoryLabel.emoji(for: selected.category), name: selected.name)
+                selectedMarker.iconImage = NMFOverlayImage(image: pin.image, reuseIdentifier: "pin-selected-\(selected.id)")
+                selectedMarker.anchor = pin.anchor
+            }
             if selectedMarker.mapView == nil { selectedMarker.mapView = map }
         }
 
@@ -259,9 +266,50 @@ enum PinImage {
         circle(canvas: touchSize, diameter: dotSize, border: 2)
     }
 
-    /// 고른 가게: 크게, 두꺼운 테두리
+    /// 상세 미리보기의 단순한 큰 점 (지도 홈의 고른 핀과 다르다)
     static func selected() -> UIImage {
         circle(canvas: 40, diameter: 30, border: 4)
+    }
+
+    /// 고른 가게: 주황 말풍선 핀(안에 업종 그림 문자)과 그 아래 이름 말풍선. 핀 끝이 가게 좌표다.
+    static func selected(emoji: String, name: String) -> (image: UIImage, anchor: CGPoint) {
+        let pinDiameter: CGFloat = 40, tail: CGFloat = 8, gap: CGFloat = 4, border: CGFloat = 2
+        let bubbleFont = UIFont.systemFont(ofSize: 13, weight: .bold)
+        let label = PinLabel.bubbleName(name) as NSString
+        let attrs: [NSAttributedString.Key: Any] = [.font: bubbleFont, .foregroundColor: UIColor(DesignTokens.onSurface)]
+        let textSize = label.size(withAttributes: attrs)
+        let bubble = CGSize(width: ceil(textSize.width) + 20, height: 24)
+        let width = max(pinDiameter + 4, bubble.width + 4)
+        let pinHeight = pinDiameter + tail
+        let height = pinHeight + gap + bubble.height + 4
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: width, height: height))
+        let image = renderer.image { ctx in
+            let cg = ctx.cgContext
+            let cx = width / 2
+            let circle = CGRect(x: cx - pinDiameter / 2, y: 2, width: pinDiameter, height: pinDiameter)
+            let path = UIBezierPath(ovalIn: circle)
+            path.move(to: CGPoint(x: cx - 7, y: circle.maxY - 3))
+            path.addLine(to: CGPoint(x: cx, y: pinHeight))
+            path.addLine(to: CGPoint(x: cx + 7, y: circle.maxY - 3))
+            path.close()
+            cg.setShadow(offset: CGSize(width: 0, height: 1), blur: 3, color: UIColor.black.withAlphaComponent(0.3).cgColor)
+            UIColor(DesignTokens.warmOrange).setFill()
+            path.fill()
+            cg.setShadow(offset: .zero, blur: 0)
+            UIColor.white.setStroke()
+            path.lineWidth = border
+            path.stroke()
+            let emojiAttrs: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 20)]
+            let es = (emoji as NSString).size(withAttributes: emojiAttrs)
+            (emoji as NSString).draw(at: CGPoint(x: cx - es.width / 2, y: circle.midY - es.height / 2), withAttributes: emojiAttrs)
+            let bubbleRect = CGRect(x: cx - bubble.width / 2, y: pinHeight + gap, width: bubble.width, height: bubble.height)
+            cg.setShadow(offset: CGSize(width: 0, height: 1), blur: 3, color: UIColor.black.withAlphaComponent(0.25).cgColor)
+            UIColor.white.setFill()
+            UIBezierPath(roundedRect: bubbleRect, cornerRadius: bubble.height / 2).fill()
+            cg.setShadow(offset: .zero, blur: 0)
+            label.draw(at: CGPoint(x: bubbleRect.midX - textSize.width / 2, y: bubbleRect.midY - textSize.height / 2), withAttributes: attrs)
+        }
+        return (image, CGPoint(x: 0.5, y: pinHeight / height))
     }
 
     /// 합쳐진 점: 합쳐진 추천 가게 수

@@ -15,7 +15,9 @@ final class AppEnvironment {
     let naver = NaverAuth()
 
     init() {
-        let raw = (Bundle.main.object(forInfoDictionaryKey: "TastileAPIBaseURL") as? String) ?? ""
+        // XCUITest가 서버가 꺼진 상태를 만들 때 쓴다
+        let override = ProcessInfo.processInfo.environment["TASTILE_API_BASE_URL"]
+        let raw = override ?? (Bundle.main.object(forInfoDictionaryKey: "TastileAPIBaseURL") as? String) ?? ""
         let base = URL(string: raw.isEmpty ? "http://localhost:9000" : raw)!
         api = APIClient(baseURL: base)
         let tokens = KeychainTokenStore()
