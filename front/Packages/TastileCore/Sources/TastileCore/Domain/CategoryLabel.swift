@@ -17,6 +17,23 @@ public enum CategoryLabel {
         "PUB": "🍺", "ASIAN": "🍜", "ETC": "🍴",
     ]
 
+    /// 음식 취향 코드(place `FoodType`)가 속한 업종 코드
+    private static let foodCategories: [String: String] = [
+        "KOREAN_SET_MEAL": "KOREAN", "STEW": "KOREAN", "JOKBAL": "KOREAN", "JEON": "KOREAN", "NOODLE": "KOREAN",
+        "NAENGMYEON": "KOREAN", "PORK": "KOREAN", "BEEF": "KOREAN", "GOPCHANG": "KOREAN", "CHICKEN_DUCK": "KOREAN",
+        "RAW_FISH": "KOREAN", "SEAFOOD": "KOREAN",
+        "CHINESE": "CHINESE", "MALATANG": "CHINESE",
+        "SUSHI": "JAPANESE", "DONKATSU": "JAPANESE", "RAMEN": "JAPANESE",
+        "WESTERN": "WESTERN", "PASTA_STEAK": "WESTERN", "PIZZA": "WESTERN",
+        "VIETNAMESE": "ASIAN", "SOUTHEAST_ASIAN": "ASIAN",
+        "BUNSIK": "SNACK", "BURGER": "FASTFOOD", "SANDWICH_SALAD": "FASTFOOD", "CHICKEN": "CHICKEN",
+        "CAFE": "CAFE", "BAKERY": "CAFE", "ICE_CREAM": "CAFE", "RICE_CAKE": "CAFE",
+        "BEER": "PUB", "IZAKAYA": "PUB",
+    ]
+
+    /// 음식 취향 알약의 그림 문자. 모르는 코드는 `기타`의 🍴.
+    public static func emoji(forFood code: String) -> String { emoji(for: foodCategories[code] ?? "ETC") }
+
     /// `전체` 알약의 그림 문자
     public static let allEmoji = "🍽"
 
