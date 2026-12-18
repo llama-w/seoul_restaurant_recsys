@@ -35,6 +35,7 @@ final class MyReviewsUITests: XCTestCase {
         let token = ProcessInfo.processInfo.environment["TASTILE_TEST_TOKEN"] ?? ""
         try XCTSkipIf(token.isEmpty, "TEST_RUNNER_TASTILE_TEST_TOKEN 없음")
         let app = XCUIApplication()
+        app.launchArguments += ["-ShowDeveloperSection", "YES"]
         openMyInfoLoggedOut(app)
         let field = element(app, "dev.token")
         XCTAssertTrue(field.waitForExistence(timeout: 10))
