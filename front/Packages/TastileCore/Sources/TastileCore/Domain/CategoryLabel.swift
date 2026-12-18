@@ -11,13 +11,25 @@ public enum CategoryLabel {
         "PUB": "주점", "ASIAN": "아시안", "ETC": "기타",
     ]
 
+    private static let emojis: [String: String] = [
+        "KOREAN": "🍚", "CHINESE": "🥟", "JAPANESE": "🍣", "WESTERN": "🍝",
+        "SNACK": "🍢", "CHICKEN": "🍗", "FASTFOOD": "🍔", "CAFE": "☕",
+        "PUB": "🍺", "ASIAN": "🍜", "ETC": "🍴",
+    ]
+
+    /// `전체` 알약의 그림 문자
+    public static let allEmoji = "🍽"
+
+    /// 업종 그림 문자. 모르는 코드는 `기타`의 🍴.
+    public static func emoji(for code: String) -> String { emojis[code] ?? "🍴" }
+
     /// 모르는 코드는 `기타`.
     public static func label(for code: String) -> String { labels[code] ?? "기타" }
 
     /// 업종 결과가 0개일 때 시트 문구. 받침이 있으면 `이`, 없으면 `가`.
     public static func emptyMessage(for code: String) -> String {
         let name = label(for: code)
-        return "이 지역에는 \(name)\(hasFinalConsonant(name) ? "이" : "가") 없어요"
+        return "이 지역에는 \(name)\(hasFinalConsonant(name) ? "이" : "가") 없어요 🥲"
     }
 
     private static func hasFinalConsonant(_ word: String) -> Bool {

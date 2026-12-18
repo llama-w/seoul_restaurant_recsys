@@ -71,3 +71,29 @@ struct DomainTests {
         #expect(RatingFormat.stars(nil) == [F.empty, .empty, .empty, .empty, .empty])
     }
 }
+
+struct CategoryEmojiTests {
+    @Test func emojiTableMatchesTheSpecAndUnknownIsETC() {
+        let expected: [(String, String)] = [
+            ("KOREAN", "🍚"), ("CHINESE", "🥟"), ("JAPANESE", "🍣"), ("WESTERN", "🍝"), ("SNACK", "🍢"),
+            ("CHICKEN", "🍗"), ("FASTFOOD", "🍔"), ("CAFE", "☕"), ("PUB", "🍺"), ("ASIAN", "🍜"), ("ETC", "🍴"),
+        ]
+        for (code, emoji) in expected { #expect(CategoryLabel.emoji(for: code) == emoji) }
+        #expect(CategoryLabel.emoji(for: "UNKNOWN") == "🍴")
+        #expect(CategoryLabel.allEmoji == "🍽")
+    }
+}
+
+struct PinLabelTests {
+    @Test func bubbleNameKeepsTenCharactersThenEllipsis() {
+        #expect(PinLabel.bubbleName("을지다락") == "을지다락")
+        #expect(PinLabel.bubbleName("열글자열글자열글자열") == "열글자열글자열글자열")
+        #expect(PinLabel.bubbleName("열한글자열한글자열한글") == "열한글자열한글자열한…")
+    }
+}
+
+struct CardRatingTextTests {
+    @Test func noReviewCardTextSaysNoReviewYet() {
+        #expect(RatingFormat.noReviewYetText == "아직 리뷰 없음")
+    }
+}

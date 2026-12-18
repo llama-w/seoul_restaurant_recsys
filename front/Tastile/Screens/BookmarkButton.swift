@@ -8,6 +8,9 @@ struct BookmarkButton: View {
     let bookmarks: BookmarkModel
     let onLogin: () -> Void
     var size: CGFloat = 44
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// 하트를 켤 때마다 올라가 한 번 통통 튄다
+    @State private var bounce = 0
 
     var body: some View {
         let saved = bookmarks.isSaved(place.id)
@@ -19,10 +22,14 @@ struct BookmarkButton: View {
             Image(systemName: saved ? "heart.fill" : "heart")
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(saved ? DesignTokens.warmOrange : DesignTokens.onSurfaceVariant)
+                .symbolEffect(.bounce, value: bounce)
                 .frame(width: size, height: size)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressable)
+        .onChange(of: saved) { _, isSaved in
+            if isSaved && !reduceMotion { bounce += 1 }
+        }
         .accessibilityLabel(saved ? "저장 해제" : "저장")
         .accessibilityAddTraits(saved ? .isSelected : [])
         .accessibilityIdentifier("bookmark.\(place.id)")

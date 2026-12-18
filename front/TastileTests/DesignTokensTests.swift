@@ -16,4 +16,11 @@ final class DesignTokensTests: XCTestCase {
         XCTAssertEqual(rgb(DesignTokens.primary), [0xA9, 0x32, 0x00])
         XCTAssertEqual(rgb(DesignTokens.onSurface), [0x26, 0x18, 0x14])
     }
+
+    func testRedesignTokens() {
+        XCTAssertEqual(rgb(DesignTokens.primaryContainerSoft), [0xFF, 0xED, 0xE8])
+        XCTAssertEqual(DesignTokens.Radius.control, 16)
+        XCTAssertEqual(DesignTokens.Shadow.radius, 12)
+        XCTAssertEqual(DesignTokens.Shadow.y, 4)
+    }
 }

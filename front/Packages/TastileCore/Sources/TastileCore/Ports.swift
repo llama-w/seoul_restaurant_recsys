@@ -25,6 +25,8 @@ public protocol TastileAPI: Sendable {
     func savePreferences(likes: [String], dislikes: [String], token: String) async throws -> FoodPreferences
     /// 내 즐겨찾기 (최근 저장 순, 문 닫은 가게는 빠진다)
     func bookmarks(token: String) async throws -> [PlaceSummary]
+    /// 내가 남긴 리뷰 (최근 순, 최대 100개)
+    func myReviews(token: String) async throws -> [MyReviewItem]
     /// `saved`면 저장(PUT), 아니면 해제(DELETE). 둘 다 이미 그 상태여도 성공
     func setBookmark(placeId: Int, saved: Bool, token: String) async throws
 }

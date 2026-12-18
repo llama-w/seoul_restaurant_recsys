@@ -47,7 +47,7 @@ public final class ReviewModel {
     public static let fiveStarConfirm = "네, 소울 음식점이에요"
     public static let fiveStarCancel = "다시 고를게요"
 
-    public static func caption(for rating: Int?) -> String {
+    public nonisolated static func caption(for rating: Int?) -> String {
         switch rating {
         case 1?: "1점 · 두 번은 안 갈 듯"
         case 2?: "2점 · 조금 아쉬워요"

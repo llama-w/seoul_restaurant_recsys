@@ -15,6 +15,8 @@ enum DesignTokens {
     static let background = Color(hex: 0xFFF8F6)
     static let surfaceLowest = Color(hex: 0xFFFFFF)
     static let surfaceLow = Color(hex: 0xFFF1ED)
+    /// 복숭아 (primary-container 옅은 값): 업종 그림 문자 원, 고른 카드 바탕
+    static let primaryContainerSoft = Color(hex: 0xFFEDE8)
     static let surfaceContainer = Color(hex: 0xFFE9E3)
     static let outlineVariant = Color(hex: 0xE3BFB4)
     static let error = Color(hex: 0xBA1A1A)
@@ -33,11 +35,63 @@ enum DesignTokens {
         static let card: CGFloat = 12
         /// 상세·리뷰 쓰기의 카드 (rounded.lg)
         static let panel: CGFloat = 16
+        /// 검색·정렬 카드
+        static let control: CGFloat = 16
+    }
+
+    enum Size {
+        static let searchRow: CGFloat = 48
+        static let categoryPill: CGFloat = 34
+        static let emojiBadge: CGFloat = 40
+        static let selectedBorder: CGFloat = 1.5
+        static let pressedScale: CGFloat = 0.96
+    }
+
+    /// 부드러운 그림자 하나로 통일 (진한 글씨색 8%, 반지름 12, 아래로 4)
+    enum Shadow {
+        static let color = onSurface.opacity(0.08)
+        static let radius: CGFloat = 12
+        static let y: CGFloat = 4
     }
 
     enum Motion {
         static let fast: Double = 0.12
         static let sheet: Double = 0.26
+    }
+}
+
+extension View {
+    func softShadow() -> some View {
+        shadow(color: DesignTokens.Shadow.color, radius: DesignTokens.Shadow.radius, y: DesignTokens.Shadow.y)
+    }
+}
+
+/// 누르는 동안 0.96배로 작아졌다가 스프링으로 돌아온다. "동작 줄이기"가 켜져 있으면 하지 않는다.
+struct PressableStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        PressableBody(configuration: configuration)
+    }
+
+    private struct PressableBody: View {
+        let configuration: ButtonStyleConfiguration
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        var body: some View {
+            configuration.label
+                .scaleEffect(configuration.isPressed && !reduceMotion ? DesignTokens.Size.pressedScale : 1)
+                .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.5), value: configuration.isPressed)
+        }
+    }
+}
+
+extension ButtonStyle where Self == PressableStyle {
+    static var pressable: PressableStyle { PressableStyle() }
+}
+
+extension Font {
+    /// 시스템 글꼴의 둥근 모양 (제목, 정렬 토글, 업종 알약, 가게 이름)
+    static func rounded(_ style: Font.TextStyle, weight: Font.Weight = .bold) -> Font {
+        .system(style, design: .rounded, weight: weight)
     }
 }
 

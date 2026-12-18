@@ -51,12 +51,25 @@ targets:
     dependencies:
       - target: Tastile
       - package: TastileCore
+  TastileUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - TastileUITests
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.llamaw.tastile.uitests
+        GENERATE_INFOPLIST_FILE: YES
+    dependencies:
+      - target: Tastile
 schemes:
   Tastile:
     build:
       targets:
         Tastile: all
         TastileTests: [test]
+        TastileUITests: [test]
     test:
       targets:
         - TastileTests
+        - TastileUITests

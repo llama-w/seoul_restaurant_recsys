@@ -38,7 +38,9 @@ struct RootTabView: View {
                             onLogin: { showsLogin = true })
                 .tabItem { Label("즐겨찾기", systemImage: "heart") }
                 .tag(Tab.bookmarks)
-            MyInfoScreen(session: env.session, profile: env.profile, api: env.api, onLogin: { showsLogin = true })
+            MyInfoScreen(session: env.session, profile: env.profile, myReviews: env.myReviews, bookmarks: env.bookmarks,
+                         map: env.map, naver: env.naver, api: env.api,
+                         onLogin: { showsLogin = true }, onShowMap: { tab = .map })
                 .tabItem { Label("내 정보", systemImage: "person") }
                 .tag(Tab.me)
         }

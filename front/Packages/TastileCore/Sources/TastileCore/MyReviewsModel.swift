@@ -1,0 +1,109 @@
+import Foundation
+import Observation
+
+/// 내 리뷰 목록 응답 한 건 (`GET /places/reviews/mine`). `createdAt`은 ISO-8601 문자열 그대로 둔다.
+public struct MyReviewItem: Sendable, Decodable, Equatable {
+    public let reviewId: Int
+    public let rating: Int
+    public let tags: [String]
+    public let createdAt: String
+    public let place: PlaceSummary
+
+    public init(reviewId: Int, rating: Int, tags: [String], createdAt: String, place: PlaceSummary) {
+        self.reviewId = reviewId
+        self.rating = rating
+        self.tags = tags
+        self.createdAt = createdAt
+        self.place = place
+    }
+}
+
+public struct MyReviewList: Sendable, Decodable {
+    public let items: [MyReviewItem]
+}
+
+/// 카드가 그릴 값 (place-my-reviews.md "동작").
+public struct MyReviewCard: Equatable, Identifiable, Sendable {
+    public let id: Int
+    public let place: PlaceSummary
+    public let rating: Int
+    /// 별 캡션 (`또 가고 싶어요`). 점수는 뺀다
+    public let caption: String
+    /// 고른 선택 버튼 이름 (버튼 순서, 모르는 코드는 뺀다)
+    public let tagNames: [String]
+    /// `2026.12.18` (한국 시간). 해석하지 못하면 빈 문자열
+    public let dateText: String
+
+    public var placeName: String { place.name }
+    public var categoryLabel: String { CategoryLabel.label(for: place.category) }
+
+    public init(_ item: MyReviewItem) {
+        id = item.reviewId
+        place = item.place
+        rating = item.rating
+        caption = Self.caption(for: item.rating)
+        let chosen = Set(item.tags.compactMap(ReviewTag.init(rawValue:)))
+        tagNames = ReviewTag.ordered(chosen).map(\.label)
+        dateText = Self.dateText(item.createdAt)
+    }
+
+    private static func caption(for rating: Int) -> String {
+        let full = ReviewModel.caption(for: rating)
+        return full.components(separatedBy: " · ").last ?? full
+    }
+
+    private static func dateText(_ iso: String) -> String {
+        let plain = ISO8601DateFormatter()
+        let fractional = ISO8601DateFormatter()
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        guard let date = plain.date(from: iso) ?? fractional.date(from: iso) else { return "" }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = TimeZone(identifier: "Asia/Seoul")
+        f.dateFormat = "yyyy.MM.dd"
+        return f.string(from: date)
+    }
+}
+
+/// 내가 남긴 리뷰 화면. 열 때마다 `load`. 실패하면 직전 카드를 두고 `failed`.
+@MainActor @Observable
+public final class MyReviewsModel {
+    public enum State: Equatable, Sendable { case loading, loaded, empty, failed }
+
+    public static let emptyText = "아직 남긴 리뷰가 없어요"
+    public static let emptyAction = "지도에서 찾아보기"
+    public static let failureText = "불러오지 못했어요"
+    public static let retryText = "다시 시도"
+
+    public private(set) var cards: [MyReviewCard] = []
+    public private(set) var state: State = .loading
+
+    private let api: TastileAPI
+    private let session: SessionModel
+
+    public init(api: TastileAPI, session: SessionModel) {
+        self.api = api
+        self.session = session
+    }
+
+    public func load() async {
+        guard session.isLoggedIn else {
+            cards = []
+            state = .empty
+            return
+        }
+        let revision = session.revision
+        do {
+            let items = try await session.authorized { token in
+                guard let token else { throw APIError.loginRequired }
+                return try await self.api.myReviews(token: token)
+            }
+            guard revision == session.revision else { return }
+            cards = items.map(MyReviewCard.init)
+            state = cards.isEmpty ? .empty : .loaded
+        } catch {
+            guard revision == session.revision else { return }
+            state = .failed
+        }
+    }
+}

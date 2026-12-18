@@ -11,6 +11,9 @@ public enum RatingFormat {
         }
     }
     /// 소수 1자리 반올림(4.35 -> 4.4). 평점이 없으면 `리뷰 없음`.
+    /// 지도 시트 가게 카드: 리뷰가 없을 때 (`한식 · 아직 리뷰 없음`)
+    public static let noReviewYetText = "아직 리뷰 없음"
+
     public static func ratingText(_ avg: Double?) -> String {
         guard let avg else { return "리뷰 없음" }
         return String(format: "%.1f", (avg * 10).rounded() / 10)

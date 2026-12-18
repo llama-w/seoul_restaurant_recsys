@@ -9,23 +9,58 @@ import UIKit
 struct MyInfoScreen: View {
     let session: SessionModel
     let profile: ProfileModel
+    let myReviews: MyReviewsModel
+    let bookmarks: BookmarkModel
+    let map: MapModel
+    let naver: NaverAuth
     let api: APIClient
     let onLogin: () -> Void
+    /// `지도에서 찾아보기`: 지도 탭으로 옮긴다
+    let onShowMap: () -> Void
 
+    enum Route: Hashable {
+        case reviews
+        case detail(PlaceSummary)
+        case review(PlaceSummary)
+    }
+
+    @State private var path: [Route] = []
     @State private var editingNickname = false
     @State private var nicknameDraft = ""
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             List {
                 Section { account }
-                if session.isLoggedIn { tasteSection }
+                if session.isLoggedIn { reviewsSection; tasteSection }
                 #if DEBUG
                 DeveloperSection(session: session, api: api)
                 #endif
             }
             .navigationTitle("내 정보")
             .task(id: session.revision) { await profile.load() }
+            .task(id: session.revision) { await myReviews.load() }
+            .navigationDestination(for: Route.self) { route in
+                switch route {
+                case .reviews:
+                    MyReviewsScreen(model: myReviews, onOpen: { path.append(.detail($0)) }, onShowMap: {
+                        path = []
+                        onShowMap()
+                    })
+                case .detail(let place):
+                    PlaceDetailScreen(place: place, api: api, showsMap: naver.showsMap, bookmarks: bookmarks, onLogin: onLogin) {
+                        if session.isLoggedIn { path.append(.review(place)) } else { onLogin() }
+                    }
+                case .review(let place):
+                    ReviewWriteScreen(model: ReviewModel(place: place, api: api, session: session,
+                                                         onReviewed: { [map] in map.reviewed() })) { outcome in
+                        switch outcome {
+                        case .reviewed: path = [.reviews]
+                        case .loginRequired: onLogin()
+                        }
+                    }
+                }
+            }
             .alert("닉네임 바꾸기", isPresented: $editingNickname) {
                 TextField("2~12자", text: $nicknameDraft)
                     .accessibilityIdentifier("myinfo.nicknameField")
@@ -34,6 +69,19 @@ struct MyInfoScreen: View {
             } message: {
                 Text("실명이나 연락처는 쓰지 마세요")
             }
+        }
+    }
+
+    private var reviewsSection: some View {
+        Section {
+            NavigationLink(value: Route.reviews) {
+                HStack {
+                    Text("내가 남긴 리뷰").foregroundStyle(DesignTokens.onSurface)
+                    Spacer()
+                    Text("\(myReviews.cards.count)").foregroundStyle(DesignTokens.onSurfaceVariant)
+                }
+            }
+            .accessibilityIdentifier("myinfo.reviews")
         }
     }
 
