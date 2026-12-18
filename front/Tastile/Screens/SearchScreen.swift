@@ -105,7 +105,7 @@ private struct SearchRow: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, DesignTokens.Space.md).padding(.vertical, DesignTokens.Space.sm + 2)
+        .padding(.horizontal, DesignTokens.Space.md).padding(.vertical, DesignTokens.Size.rowInset)
         .frame(maxWidth: .infinity, alignment: .leading)
         .whiteCard()
         .contentShape(Rectangle())

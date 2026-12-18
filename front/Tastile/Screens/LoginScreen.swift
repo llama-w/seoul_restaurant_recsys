@@ -98,9 +98,9 @@ struct LoginScreen: View {
 
     private var divider: some View {
         HStack(spacing: DesignTokens.Space.sm) {
-            Rectangle().fill(DesignTokens.outlineVariant).frame(height: 1)
+            Rectangle().fill(DesignTokens.outlineVariant).frame(height: DesignTokens.Size.hairline)
             Text("또는 이메일로").font(.footnote).foregroundStyle(DesignTokens.onSurfaceVariant).fixedSize()
-            Rectangle().fill(DesignTokens.outlineVariant).frame(height: 1)
+            Rectangle().fill(DesignTokens.outlineVariant).frame(height: DesignTokens.Size.hairline)
         }
     }
 

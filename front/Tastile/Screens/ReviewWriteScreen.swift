@@ -154,7 +154,7 @@ struct ReviewWriteScreen: View {
                     Image(systemName: showsContent ? "chevron.up" : "chevron.down")
                 }
                 .foregroundStyle(DesignTokens.onSurface)
-                .frame(minHeight: 44)
+                .frame(minHeight: DesignTokens.Size.selectablePill)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -164,13 +164,13 @@ struct ReviewWriteScreen: View {
                     if model.content.isEmpty {
                         Text("원하시면 음식이나 분위기에 대한 한줄평을 남겨주세요.")
                             .font(.body).foregroundStyle(DesignTokens.onSurfaceVariant)
-                            .padding(.horizontal, 5).padding(.vertical, 8)
+                            .padding(.horizontal, DesignTokens.Size.editorInset).padding(.vertical, DesignTokens.Space.sm)
                             .allowsHitTesting(false)
                     }
                     TextEditor(text: $model.content)
                         .font(.body).foregroundStyle(DesignTokens.onSurface)
                         .scrollContentBackground(.hidden)
-                        .frame(minHeight: 120)
+                        .frame(minHeight: DesignTokens.Size.editorMin)
                         .accessibilityIdentifier("review.content")
                 }
                 .padding(DesignTokens.Space.sm)

@@ -10,7 +10,7 @@ struct TasteEditScreen: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: DesignTokens.Space.md) {
-                Text("음식 취향을 골라 주세요 😋").font(.rounded(.title3)).foregroundStyle(DesignTokens.onSurface)
+                Text("좋아하는 음식을 골라 주세요 😋").font(.rounded(.title3)).foregroundStyle(DesignTokens.onSurface)
                 if let types = model.foodTypes, loaded {
                     section("좋아하는 음식", caption: "추천 위쪽에 더 자주 나와요 (리뷰 5개 전까지)") {
                         FoodButtonGroups(groups: types.groups, picker: model.likes, idPrefix: "like") { model.toggleLike($0) }

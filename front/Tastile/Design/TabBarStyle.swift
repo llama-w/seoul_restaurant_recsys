@@ -1,35 +1,63 @@
 import SwiftUI
 import UIKit
 
-/// 아래 탭 막대: 고른 탭의 아이콘과 글씨는 주황, 뒤 알약은 복숭아.
-enum TabBarStyle {
+/// 화면 큰 제목·가운데 제목을 둥근 굵은 글꼴로 맞춘다.
+enum NavBarStyle {
     static func apply() {
-        let appearance = UITabBarAppearance()
-        appearance.configureWithDefaultBackground()
-        appearance.backgroundColor = UIColor(DesignTokens.surfaceLowest)
-        appearance.selectionIndicatorImage = pillImage()
-        let orange = UIColor(DesignTokens.warmOrange)
-        let normal = UIColor(DesignTokens.onSurfaceVariant)
-        for item in [appearance.stackedLayoutAppearance, appearance.inlineLayoutAppearance, appearance.compactInlineLayoutAppearance] {
-            item.selected.iconColor = orange
-            item.selected.titleTextAttributes = [.foregroundColor: orange]
-            item.normal.iconColor = normal
-            item.normal.titleTextAttributes = [.foregroundColor: normal]
-        }
-        UITabBar.appearance().standardAppearance = appearance
-        UITabBar.appearance().scrollEdgeAppearance = appearance
+        let appearance = UINavigationBarAppearance()
+        appearance.configureWithTransparentBackground()
+        appearance.largeTitleTextAttributes = [.font: roundedFont(.largeTitle), .foregroundColor: UIColor(DesignTokens.onSurface)]
+        appearance.titleTextAttributes = [.font: roundedFont(.headline), .foregroundColor: UIColor(DesignTokens.onSurface)]
+        UINavigationBar.appearance().standardAppearance = appearance
+        UINavigationBar.appearance().scrollEdgeAppearance = appearance
     }
 
-    /// 복숭아 알약: 늘려 써도 끝이 둥글게 가운데를 늘리는 이미지
-    private static func pillImage() -> UIImage {
-        let height = DesignTokens.Size.categoryPill + DesignTokens.Space.md
-        let width = height * 2
-        let size = CGSize(width: width, height: height)
-        let image = UIGraphicsImageRenderer(size: size).image { _ in
-            UIColor(DesignTokens.primaryContainerSoft).setFill()
-            UIBezierPath(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: height / 2).fill()
+    private static func roundedFont(_ style: UIFont.TextStyle) -> UIFont {
+        let base = UIFont.preferredFont(forTextStyle: style)
+        let descriptor = base.fontDescriptor.addingAttributes([.traits: [UIFontDescriptor.TraitKey.weight: UIFont.Weight.bold]])
+        let rounded = descriptor.withDesign(.rounded) ?? descriptor
+        return UIFont(descriptor: rounded, size: base.pointSize)
+    }
+}
+
+/// 직접 그린 아래 탭 막대: 고른 탭의 아이콘·글씨는 주황, 뒤 알약은 복숭아, 고르면 아이콘이 한 번 통 튄다.
+struct CustomTabBar: View {
+    struct Item: Identifiable {
+        let id: String
+        let title: String
+        let icon: String
+        let selectedIcon: String
+    }
+
+    let items: [Item]
+    let selectedID: String
+    let onSelect: (String) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack {
+            ForEach(items) { item in
+                let selected = item.id == selectedID
+                Button { onSelect(item.id) } label: {
+                    VStack(spacing: DesignTokens.Space.xs) {
+                        Image(systemName: selected ? item.selectedIcon : item.icon)
+                            .font(.system(size: DesignTokens.Size.tabIcon, weight: .semibold))
+                            .symbolEffect(.bounce, options: .nonRepeating, isActive: selected && !reduceMotion)
+                        Text(item.title).font(.rounded(.caption2))
+                    }
+                    .foregroundStyle(selected ? DesignTokens.warmOrange : DesignTokens.onSurfaceVariant)
+                    .frame(maxWidth: .infinity, minHeight: DesignTokens.Size.tabBar)
+                    .background(selected ? DesignTokens.primaryContainerSoft : Color.clear, in: Capsule())
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("tab.\(item.id)")
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .accessibilityLabel(item.title)
+            }
         }
-        return image.resizableImage(withCapInsets: UIEdgeInsets(top: 0, left: height / 2, bottom: 0, right: height / 2),
-                                    resizingMode: .stretch)
+        .padding(.horizontal, DesignTokens.Space.md).padding(.vertical, DesignTokens.Space.xs)
+        .background(DesignTokens.surfaceLowest.ignoresSafeArea(edges: .bottom))
+        .softShadow()
     }
 }

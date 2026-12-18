@@ -13,7 +13,7 @@ final class MyReviewsUITests: XCTestCase {
     private func openMyInfoLoggedOut(_ app: XCUIApplication) {
         app.launch()
         skipOnboarding(app)
-        app.tabBars.buttons["내 정보"].tap()
+        app.buttons["tab.me"].tap()
         let logout = element(app, "myinfo.logout")
         if logout.waitForExistence(timeout: 5) { logout.tap() }
     }

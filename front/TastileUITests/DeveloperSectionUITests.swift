@@ -13,7 +13,7 @@ final class DeveloperSectionUITests: XCTestCase {
         app.launch()
         let skip = app.buttons["건너뛰기"]
         if skip.waitForExistence(timeout: 5) { skip.tap() }
-        app.tabBars.buttons["내 정보"].tap()
+        app.buttons["tab.me"].tap()
         return app
     }
 
