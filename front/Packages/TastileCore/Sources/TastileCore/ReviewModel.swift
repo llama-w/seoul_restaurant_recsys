@@ -58,6 +58,18 @@ public final class ReviewModel {
         }
     }
 
+    /// 별 아래 캡션 앞 표정 그림 문자. 1~5 밖은 없음.
+    public nonisolated static func emoji(for rating: Int?) -> String? {
+        switch rating {
+        case 1?: "😣"
+        case 2?: "😕"
+        case 3?: "🙂"
+        case 4?: "😋"
+        case 5?: "🥰"
+        default: nil
+        }
+    }
+
     /// 고른 별점이 추천에 하는 일 (place 의 취향 점수와 맞춘다)
     public static func guide(for rating: Int?) -> String? {
         switch rating {

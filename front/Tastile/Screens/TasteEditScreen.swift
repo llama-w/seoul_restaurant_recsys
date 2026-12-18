@@ -9,7 +9,8 @@ struct TasteEditScreen: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: DesignTokens.Space.lg) {
+            VStack(alignment: .leading, spacing: DesignTokens.Space.md) {
+                Text("좋아하는 음식을 골라 주세요 😋").font(.rounded(.title3)).foregroundStyle(DesignTokens.onSurface)
                 if let types = model.foodTypes, loaded {
                     section("좋아하는 음식", caption: "추천 위쪽에 더 자주 나와요 (리뷰 5개 전까지)") {
                         FoodButtonGroups(groups: types.groups, picker: model.likes, idPrefix: "like") { model.toggleLike($0) }
@@ -24,26 +25,30 @@ struct TasteEditScreen: View {
                     Text(message).font(.footnote).foregroundStyle(DesignTokens.error)
                 }
             }
-            .padding(DesignTokens.Space.lg)
+            .padding(DesignTokens.Space.md)
         }
-        .background(DesignTokens.background)
+        .background(DesignTokens.background.ignoresSafeArea())
         .navigationTitle("음식 취향 바꾸기")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-                Button("저장") { Task { if await model.saveTaste() { dismiss() } } }
-                    .disabled(!loaded || model.isSaving)
-                    .accessibilityIdentifier("taste.save")
-            }
+        .safeAreaInset(edge: .bottom) {
+            Button("저장") { Task { if await model.saveTaste() { dismiss() } } }
+                .buttonStyle(.primaryAction(enabled: loaded && !model.isSaving))
+                .disabled(!loaded || model.isSaving)
+                .accessibilityIdentifier("taste.save")
+                .padding(DesignTokens.Space.md)
+                .background(DesignTokens.background)
         }
         .task { loaded = await model.loadTaste() }
     }
 
     private func section<Content: View>(_ title: String, caption: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: DesignTokens.Space.sm) {
-            Text(title).font(.headline).foregroundStyle(DesignTokens.onSurface)
+            Text(title).font(.rounded(.headline)).foregroundStyle(DesignTokens.onSurface)
             Text(caption).font(.footnote).foregroundStyle(DesignTokens.onSurfaceVariant)
             content()
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(DesignTokens.Space.md)
+        .whiteCard()
     }
 }

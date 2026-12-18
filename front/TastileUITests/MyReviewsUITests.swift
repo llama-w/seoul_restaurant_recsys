@@ -13,7 +13,7 @@ final class MyReviewsUITests: XCTestCase {
     private func openMyInfoLoggedOut(_ app: XCUIApplication) {
         app.launch()
         skipOnboarding(app)
-        app.tabBars.buttons["내 정보"].tap()
+        app.buttons["tab.me"].tap()
         let logout = element(app, "myinfo.logout")
         if logout.waitForExistence(timeout: 5) { logout.tap() }
     }
@@ -35,6 +35,7 @@ final class MyReviewsUITests: XCTestCase {
         let token = ProcessInfo.processInfo.environment["TASTILE_TEST_TOKEN"] ?? ""
         try XCTSkipIf(token.isEmpty, "TEST_RUNNER_TASTILE_TEST_TOKEN 없음")
         let app = XCUIApplication()
+        app.launchArguments += ["-ShowDeveloperSection", "YES"]
         openMyInfoLoggedOut(app)
         let field = element(app, "dev.token")
         XCTAssertTrue(field.waitForExistence(timeout: 10))

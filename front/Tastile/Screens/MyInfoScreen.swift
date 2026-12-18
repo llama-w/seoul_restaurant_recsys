@@ -4,8 +4,8 @@ import TastileCore
 import UIKit
 #endif
 
-/// 내 정보: 로그인 상태(이메일, "카카오 계정으로 로그인됨" 또는 "붙여넣은 토큰"), 로그아웃,
-/// 닉네임과 "음식 취향 바꾸기"(user-onboarding.md). 디버그 빌드에서만 "개발자" 영역.
+/// 내 정보: 맨 위 프로필 카드(닉네임, 로그인 상태 한 줄, 바꾸기), 아래 카드들(내가 남긴 리뷰, 음식 취향 바꾸기, 로그아웃).
+/// 디버그 빌드에서만 맨 아래 버전 줄을 7번 누르면 "개발자" 영역이 나타난다 (앱을 다시 켜면 숨는다).
 struct MyInfoScreen: View {
     let session: SessionModel
     let profile: ProfileModel
@@ -27,16 +27,25 @@ struct MyInfoScreen: View {
     @State private var path: [Route] = []
     @State private var editingNickname = false
     @State private var nicknameDraft = ""
+    #if DEBUG
+    /// `-ShowDeveloperSection YES` 실행 인자로 처음부터 보이게 할 수 있다 (UI 테스트)
+    @State private var developer = DeveloperUnlock(forced: UserDefaults.standard.bool(forKey: "ShowDeveloperSection"))
+    #endif
 
     var body: some View {
         NavigationStack(path: $path) {
-            List {
-                Section { account }
-                if session.isLoggedIn { reviewsSection; tasteSection }
-                #if DEBUG
-                DeveloperSection(session: session, api: api)
-                #endif
+            ScrollView {
+                VStack(spacing: DesignTokens.Space.sm) {
+                    profileCard
+                    if session.isLoggedIn { reviewsRow; tasteRow; logoutRow }
+                    #if DEBUG
+                    if developer.isUnlocked { DeveloperSection(session: session, api: api) }
+                    versionLine
+                    #endif
+                }
+                .padding(DesignTokens.Space.md)
             }
+            .background(DesignTokens.background.ignoresSafeArea())
             .navigationTitle("내 정보")
             .task(id: session.revision) { await profile.load() }
             .task(id: session.revision) { await myReviews.load() }
@@ -72,75 +81,110 @@ struct MyInfoScreen: View {
         }
     }
 
-    private var reviewsSection: some View {
-        Section {
-            NavigationLink(value: Route.reviews) {
-                HStack {
-                    Text("내가 남긴 리뷰").foregroundStyle(DesignTokens.onSurface)
-                    Spacer()
-                    Text("\(myReviews.cards.count)").foregroundStyle(DesignTokens.onSurfaceVariant)
+    /// 맨 위 카드: 복숭아 원 안 🙂, 닉네임, 상태 한 줄, `바꾸기`
+    private var profileCard: some View {
+        VStack(alignment: .leading, spacing: DesignTokens.Space.sm) {
+            HStack(spacing: DesignTokens.Space.md) {
+                Text("🙂").font(.title2)
+                    .frame(width: DesignTokens.Size.button, height: DesignTokens.Size.button)
+                    .background(DesignTokens.primaryContainerSoft, in: Circle())
+                    .accessibilityHidden(true)
+                if session.isLoggedIn {
+                    VStack(alignment: .leading, spacing: DesignTokens.Space.xs) {
+                        Text(profile.nickname ?? "-").font(.rounded(.title3)).foregroundStyle(DesignTokens.onSurface)
+                            .accessibilityIdentifier("myinfo.nickname")
+                        Text(session.displayName ?? SessionModel.pastedTokenName)
+                            .font(.footnote).foregroundStyle(DesignTokens.onSurfaceVariant)
+                            .accessibilityIdentifier("myinfo.name")
+                    }
+                    Spacer(minLength: 0)
+                    Button("바꾸기") {
+                        nicknameDraft = profile.nickname ?? ""
+                        editingNickname = true
+                    }
+                    .font(.rounded(.footnote)).foregroundStyle(DesignTokens.warmOrange)
+                    .padding(.horizontal, DesignTokens.Space.md).frame(height: DesignTokens.Size.categoryPill)
+                    .background(DesignTokens.primaryContainerSoft, in: Capsule())
+                    .buttonStyle(.pressable)
+                    .disabled(profile.nickname == nil)
+                    .accessibilityIdentifier("myinfo.editNickname")
+                } else {
+                    Text("로그인하지 않았어요").font(.rounded(.body)).foregroundStyle(DesignTokens.onSurfaceVariant)
+                    Spacer(minLength: 0)
                 }
             }
-            .accessibilityIdentifier("myinfo.reviews")
-        }
-    }
-
-    @ViewBuilder
-    private var tasteSection: some View {
-        Section {
-            HStack {
-                VStack(alignment: .leading, spacing: DesignTokens.Space.xs) {
-                    Text("닉네임").font(.footnote).foregroundStyle(DesignTokens.onSurfaceVariant)
-                    Text(profile.nickname ?? "-").foregroundStyle(DesignTokens.onSurface)
-                        .accessibilityIdentifier("myinfo.nickname")
-                }
-                Spacer()
-                Button("바꾸기") {
-                    nicknameDraft = profile.nickname ?? ""
-                    editingNickname = true
-                }
-                .buttonStyle(.bordered).tint(DesignTokens.primary)
-                .disabled(profile.nickname == nil)
-                .accessibilityIdentifier("myinfo.editNickname")
+            if !session.isLoggedIn {
+                Button("로그인", action: onLogin)
+                    .buttonStyle(.primaryAction)
+                    .accessibilityIdentifier("myinfo.login")
             }
             if let message = profile.nicknameMessage {
                 Text(message).font(.footnote).foregroundStyle(DesignTokens.error)
                     .accessibilityIdentifier("myinfo.nicknameMessage")
             }
-            NavigationLink("음식 취향 바꾸기") { TasteEditScreen(model: profile) }
-                .accessibilityIdentifier("myinfo.taste")
-        } footer: {
-            Text("닉네임은 내 정보에만 보여요")
         }
+        .padding(DesignTokens.Space.md)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .whiteCard()
     }
 
-    @ViewBuilder
-    private var account: some View {
-        if session.isLoggedIn {
-            HStack {
-                VStack(alignment: .leading, spacing: DesignTokens.Space.xs) {
-                    Text(session.displayName ?? SessionModel.pastedTokenName)
-                        .font(.headline).foregroundStyle(DesignTokens.onSurface)
-                        .accessibilityIdentifier("myinfo.name")
-                    if !session.isKakao { // 카카오는 이름 자리에 이미 "로그인됨"이 있다
-                        Text("로그인됨").font(.footnote).foregroundStyle(DesignTokens.onSurfaceVariant)
-                    }
-                }
-                Spacer()
-                Button("로그아웃") { session.logout() }
-                    .buttonStyle(.bordered).tint(DesignTokens.primary)
-                    .accessibilityIdentifier("myinfo.logout")
-            }
-        } else {
-            HStack {
-                Text("로그인하지 않았어요").foregroundStyle(DesignTokens.onSurfaceVariant)
-                Spacer()
-                Button("로그인", action: onLogin)
-                    .buttonStyle(.borderedProminent).tint(DesignTokens.warmOrange)
-                    .accessibilityIdentifier("myinfo.login")
-            }
+    private var reviewsRow: some View {
+        NavigationLink(value: Route.reviews) {
+            row("내가 남긴 리뷰", trailing: "\(myReviews.cards.count)")
         }
+        .buttonStyle(.pressable)
+        .accessibilityIdentifier("myinfo.reviews")
     }
+
+    private var tasteRow: some View {
+        NavigationLink { TasteEditScreen(model: profile) } label: { row("음식 취향 바꾸기", trailing: nil) }
+            .buttonStyle(.pressable)
+            .accessibilityIdentifier("myinfo.taste")
+    }
+
+    private func row(_ title: String, trailing: String?) -> some View {
+        HStack {
+            Text(title).font(.rounded(.body, weight: .semibold)).foregroundStyle(DesignTokens.onSurface)
+            Spacer()
+            if let trailing { Text(trailing).font(.rounded(.body)).foregroundStyle(DesignTokens.onSurfaceVariant) }
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(DesignTokens.onSurfaceVariant)
+        }
+        .padding(DesignTokens.Space.md)
+        .frame(maxWidth: .infinity, minHeight: DesignTokens.Size.button)
+        .whiteCard()
+        .contentShape(Rectangle())
+    }
+
+    private var logoutRow: some View {
+        Button { session.logout() } label: {
+            Text("로그아웃").font(.rounded(.body, weight: .semibold)).foregroundStyle(DesignTokens.error)
+                .frame(maxWidth: .infinity, minHeight: DesignTokens.Size.button)
+                .whiteCard()
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.pressable)
+        .accessibilityIdentifier("myinfo.logout")
+    }
+
+    #if DEBUG
+    /// 앱 버전 줄. 7번 누르면 `개발자` 영역이 나타난다.
+    private var versionLine: some View {
+        Button { developer.tap() } label: {
+            Text(Self.versionText).font(.caption).foregroundStyle(DesignTokens.onSurfaceVariant)
+                .padding(DesignTokens.Space.md)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("myinfo.version")
+    }
+
+    private static var versionText: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "1.0"
+        let build = info?["CFBundleVersion"] as? String ?? "1"
+        return "Tastile \(version) (\(build))"
+    }
+    #endif
 }
 
 #if DEBUG
@@ -153,7 +197,9 @@ private struct DeveloperSection: View {
     @FocusState private var tokenFocused: Bool
 
     var body: some View {
-        Section("개발자") {
+        VStack(alignment: .leading, spacing: DesignTokens.Space.sm) {
+            Text("개발자").font(.rounded(.headline)).foregroundStyle(DesignTokens.onSurface)
+                .accessibilityIdentifier("myinfo.developer")
             TextField("개발 토큰 붙여넣기", text: $token)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
                 .font(.system(.footnote, design: .monospaced))
@@ -177,6 +223,9 @@ private struct DeveloperSection: View {
                     .disabled(requestId == nil)
             }
         }
+        .padding(DesignTokens.Space.md)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .whiteCard()
         .task(id: session.revision) { requestId = await api.lastRequestId }
     }
 }

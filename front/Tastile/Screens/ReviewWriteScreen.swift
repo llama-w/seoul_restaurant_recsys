@@ -6,6 +6,9 @@ import TastileCore
 struct ReviewWriteScreen: View {
     @State private var model: ReviewModel
     @State private var showsContent = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// 별을 누를 때마다 올라가 고른 별이 한 번 통 튄다
+    @State private var starBounce = 0
     /// 등록됨 → 지도로, 로그인 필요 → 로그인 화면
     let onOutcome: (ReviewModel.Outcome) -> Void
 
@@ -55,7 +58,7 @@ struct ReviewWriteScreen: View {
     private var header: some View {
         HStack(spacing: DesignTokens.Space.md) {
             VStack(alignment: .leading, spacing: DesignTokens.Space.xs) {
-                Text(model.place.name).font(.headline).foregroundStyle(DesignTokens.onSurface)
+                Text(model.place.name).font(.rounded(.headline)).foregroundStyle(DesignTokens.onSurface)
                 Text(subtitle).font(.footnote).foregroundStyle(DesignTokens.onSurfaceVariant).lineLimit(1)
             }
             Spacer()
@@ -71,23 +74,29 @@ struct ReviewWriteScreen: View {
 
     private var ratingCard: some View {
         VStack(spacing: DesignTokens.Space.sm) {
-            Text(ReviewModel.ratingTitle).font(.headline).foregroundStyle(DesignTokens.onSurface)
+            Text(ReviewModel.ratingTitle).font(.rounded(.headline)).foregroundStyle(DesignTokens.onSurface)
                 .accessibilityIdentifier("review.title")
-            Text(ReviewModel.caption(for: model.rating))
-                .font(.subheadline).foregroundStyle(model.rating == nil ? DesignTokens.onSurfaceVariant : DesignTokens.primary)
+            Text(caption)
+                .font(.rounded(.title3)).foregroundStyle(model.rating == nil ? DesignTokens.onSurfaceVariant : DesignTokens.primary)
+                .multilineTextAlignment(.center)
                 .accessibilityIdentifier("review.caption")
             Text(ReviewModel.ratingHint)
                 .font(.footnote).foregroundStyle(DesignTokens.onSurfaceVariant)
                 .accessibilityIdentifier("review.hint")
-            HStack(spacing: DesignTokens.Space.sm) {
+            HStack(spacing: DesignTokens.Space.xs) {
                 ForEach(1...5, id: \.self) { value in
                     let on = value <= (model.rating ?? 0)
-                    Button { model.rating = value } label: {
+                    Button {
+                        model.rating = value
+                        if !reduceMotion { starBounce += 1 }
+                    } label: {
                         Image(systemName: on ? "star.fill" : "star")
-                            .font(.title)
-                            .foregroundStyle(on ? DesignTokens.starAmber : DesignTokens.outlineVariant)
-                            .frame(width: 44, height: 44)
+                            .font(.system(size: DesignTokens.Size.reviewStarFont))
+                            .foregroundStyle(on ? DesignTokens.warmOrange : DesignTokens.outlineVariant)
+                            .symbolEffect(.bounce, value: on ? starBounce : 0)
+                            .frame(width: DesignTokens.Size.reviewStar, height: DesignTokens.Size.reviewStar)
                     }
+                    .buttonStyle(.pressable)
                     .accessibilityLabel("\(value)점")
                     .accessibilityIdentifier("review.star.\(value)")
                     .accessibilityAddTraits(model.rating == value ? .isSelected : [])
@@ -105,30 +114,31 @@ struct ReviewWriteScreen: View {
         .modifier(Panel())
     }
 
+    /// `😋 4점 · 또 가고 싶어요`
+    private var caption: String {
+        let text = ReviewModel.caption(for: model.rating)
+        guard let face = ReviewModel.emoji(for: model.rating) else { return text }
+        return "\(face) \(text)"
+    }
+
     private var tagsCard: some View {
         VStack(alignment: .leading, spacing: DesignTokens.Space.sm) {
-            Text(ReviewModel.tagsTitle).font(.subheadline.weight(.semibold)).foregroundStyle(DesignTokens.onSurface)
+            Text(ReviewModel.tagsTitle).font(.rounded(.subheadline)).foregroundStyle(DesignTokens.onSurface)
                 .accessibilityIdentifier("review.tagsTitle")
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: DesignTokens.Space.sm)],
-                      alignment: .leading, spacing: DesignTokens.Space.sm) {
+            FlowLayout {
                 ForEach(ReviewTag.allCases, id: \.self) { tag in tagButton(tag) }
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .modifier(Panel())
     }
 
     private func tagButton(_ tag: ReviewTag) -> some View {
         let selected = model.tags.contains(tag)
         return Button { model.toggle(tag) } label: {
-            Text(tag.label).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .foregroundStyle(selected ? Color.white : DesignTokens.onSurface)
-                .background(selected ? DesignTokens.warmOrange : DesignTokens.surfaceLowest,
-                            in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
-                .overlay(RoundedRectangle(cornerRadius: DesignTokens.Radius.card)
-                    .stroke(selected ? DesignTokens.warmOrange : DesignTokens.outlineVariant))
+            SelectablePill(emoji: tag.emoji, title: tag.label, selected: selected)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressable)
         .accessibilityIdentifier("review.tag.\(tag.rawValue)")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -139,12 +149,12 @@ struct ReviewWriteScreen: View {
                 withAnimation(.easeOut(duration: DesignTokens.Motion.fast)) { showsContent.toggle() }
             } label: {
                 HStack {
-                    Text("상세 리뷰 더 쓰기 (선택)").font(.subheadline.weight(.semibold))
+                    Text("상세 리뷰 더 쓰기 (선택)").font(.rounded(.subheadline))
                     Spacer()
                     Image(systemName: showsContent ? "chevron.up" : "chevron.down")
                 }
                 .foregroundStyle(DesignTokens.onSurface)
-                .frame(minHeight: 44)
+                .frame(minHeight: DesignTokens.Size.selectablePill)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -154,19 +164,19 @@ struct ReviewWriteScreen: View {
                     if model.content.isEmpty {
                         Text("원하시면 음식이나 분위기에 대한 한줄평을 남겨주세요.")
                             .font(.body).foregroundStyle(DesignTokens.onSurfaceVariant)
-                            .padding(.horizontal, 5).padding(.vertical, 8)
+                            .padding(.horizontal, DesignTokens.Size.editorInset).padding(.vertical, DesignTokens.Space.sm)
                             .allowsHitTesting(false)
                     }
                     TextEditor(text: $model.content)
                         .font(.body).foregroundStyle(DesignTokens.onSurface)
                         .scrollContentBackground(.hidden)
-                        .frame(minHeight: 120)
+                        .frame(minHeight: DesignTokens.Size.editorMin)
                         .accessibilityIdentifier("review.content")
                 }
                 .padding(DesignTokens.Space.sm)
-                .background(DesignTokens.surfaceLowest, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
+                .background(DesignTokens.surfaceLow, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
                 .overlay(RoundedRectangle(cornerRadius: DesignTokens.Radius.card)
-                    .stroke(model.isOverLimit ? DesignTokens.error : DesignTokens.outlineVariant))
+                    .stroke(model.isOverLimit ? DesignTokens.error : Color.clear))
                 Text(model.countText)
                     .font(.system(.caption, design: .monospaced))
                     .foregroundStyle(model.isOverLimit ? DesignTokens.error : DesignTokens.onSurfaceVariant)
@@ -183,11 +193,9 @@ struct ReviewWriteScreen: View {
                 if let outcome = await model.submit() { onOutcome(outcome) }
             }
         } label: {
-            Text("평점 등록하기").font(.body.weight(.semibold)).foregroundStyle(.white)
-                .frame(maxWidth: .infinity, minHeight: 48)
-                .background(model.canSubmit ? DesignTokens.primary : DesignTokens.outlineVariant,
-                            in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
+            Text("평점 등록하기")
         }
+        .buttonStyle(.primaryAction(enabled: model.canSubmit))
         .disabled(!model.canSubmit)
         .accessibilityIdentifier("review.submit")
     }
@@ -197,7 +205,6 @@ private struct Panel: ViewModifier {
     func body(content: Content) -> some View {
         content
             .padding(DesignTokens.Space.md)
-            .background(DesignTokens.surfaceLowest, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.panel))
-            .overlay(RoundedRectangle(cornerRadius: DesignTokens.Radius.panel).stroke(DesignTokens.outlineVariant))
+            .whiteCard(radius: DesignTokens.Radius.panel)
     }
 }

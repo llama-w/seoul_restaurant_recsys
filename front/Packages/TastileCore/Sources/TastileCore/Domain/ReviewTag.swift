@@ -18,6 +18,20 @@ public enum ReviewTag: String, CaseIterable, Sendable, Hashable {
         }
     }
 
+    /// 선택 버튼 이름 앞 그림 문자
+    public var emoji: String {
+        switch self {
+        case .solo: "🧍"
+        case .group: "👨‍👩‍👧"
+        case .value: "💰"
+        case .waiting: "⏳"
+        case .clean: "✨"
+        }
+    }
+
+    /// 모르는 코드는 없음
+    public static func emoji(forCode code: String) -> String? { ReviewTag(rawValue: code)?.emoji }
+
     /// 고른 버튼을 화면 순서대로
     static func ordered(_ tags: Set<ReviewTag>) -> [ReviewTag] { allCases.filter(tags.contains) }
 }
@@ -34,9 +48,19 @@ public struct ReviewTagCount: Equatable, Sendable {
 
     /// `혼밥하기 좋아요 8명`. 많은 순(같으면 버튼 순서), 0명은 뺀다
     public static func lines(_ counts: [ReviewTagCount]) -> [String] {
+        mostFirst(counts).map { "\($0.tag.label) \($0.count)명" }
+    }
+
+    /// 많은 순(같으면 버튼 순서), 0명은 뺀다
+    public static func mostFirst(_ counts: [ReviewTagCount]) -> [ReviewTagCount] {
         counts.filter { $0.count > 0 }
             .sorted { ($0.count, rank($1.tag)) > ($1.count, rank($0.tag)) }
-            .map { "\($0.tag.label) \($0.count)명" }
+    }
+
+    /// 상세가 그릴 알약. 불러오지 못하면 빈 목록 (영역을 그리지 않는다)
+    public static func loadCounts(api: TastileAPI, placeId: Int) async -> [ReviewTagCount] {
+        guard let counts = try? await api.reviewTags(placeId: placeId) else { return [] }
+        return mostFirst(counts)
     }
 
     /// 상세가 그릴 줄. 불러오지 못하면 빈 목록 (영역을 그리지 않는다)

@@ -21,6 +21,9 @@ enum DesignTokens {
     static let outlineVariant = Color(hex: 0xE3BFB4)
     static let error = Color(hex: 0xBA1A1A)
     static let errorContainer = Color(hex: 0xFFDAD6)
+    /// 카카오 디자인 가이드: 노란 배경, 85% 검정 글자 (규정이라 그대로 쓴다)
+    static let kakaoYellow = Color(hex: 0xFEE500)
+    static let kakaoLabel = Color.black.opacity(0.85)
 
     enum Space {
         static let xs: CGFloat = 4
@@ -37,6 +40,8 @@ enum DesignTokens {
         static let panel: CGFloat = 16
         /// 검색·정렬 카드
         static let control: CGFloat = 16
+        /// 주 버튼·보조 버튼
+        static let button: CGFloat = 16
     }
 
     enum Size {
@@ -45,6 +50,21 @@ enum DesignTokens {
         static let emojiBadge: CGFloat = 40
         static let selectedBorder: CGFloat = 1.5
         static let pressedScale: CGFloat = 0.96
+        static let button: CGFloat = 52
+        static let bigEmoji: CGFloat = 36
+        static let heroEmoji: CGFloat = 56
+        static let reviewStar: CGFloat = 56
+        static let reviewStarFont: CGFloat = 36
+        static let mapPreview: CGFloat = 160
+        static let selectablePill: CGFloat = 44
+        static let hairline: CGFloat = 1
+        static let editorMin: CGFloat = 120
+        static let editorInset: CGFloat = 5
+        static let rowInset: CGFloat = 10
+        /// 아래 탭 막대 높이 + 위 여백 (하트 저장 실패 문구가 탭 막대 위에 뜨는 자리)
+        static let tabBarClearance: CGFloat = 96
+        static let tabBar: CGFloat = 56
+        static let tabIcon: CGFloat = 22
     }
 
     /// 부드러운 그림자 하나로 통일 (진한 글씨색 8%, 반지름 12, 아래로 4)
