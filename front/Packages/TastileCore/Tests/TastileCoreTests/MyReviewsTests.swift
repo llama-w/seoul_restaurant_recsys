@@ -1,0 +1,116 @@
+import Testing
+import Foundation
+@testable import TastileCore
+
+/// 내 리뷰 목록 (spec/features/place-my-reviews.md): 응답 해석 → 카드 값, 빈 상태, 실패와 다시 시도.
+@MainActor
+struct MyReviewsTests {
+    let base = URL(string: "http://localhost:9000")!
+
+    static let json = """
+    {"code":200,"result":{"items":[
+      {"reviewId":12,"rating":4,"tags":["VALUE","SOLO","NEW_ONE"],"createdAt":"2026-12-18T10:20:30Z",
+       "place":{"id":913,"name":"을지로 국수집","category":"KOREAN","lat":37.5,"lng":127.0,"reviewCount":3,"ratingAvg":4.2,"roadAddress":null}},
+      {"reviewId":11,"rating":1,"tags":[],"createdAt":"2026-12-17T15:30:00Z",
+       "place":{"id":7,"name":"카페","category":"CAFE","lat":37.5,"lng":127.0,"reviewCount":0,"ratingAvg":null,"roadAddress":"서울 어딘가"}}
+    ]}}
+    """
+
+    func item(rating: Int = 4, tags: [String] = [], createdAt: String = "2026-12-18T10:20:30Z") -> MyReviewItem {
+        MyReviewItem(reviewId: 1, rating: rating, tags: tags, createdAt: createdAt,
+                     place: PlaceSummary(id: 1, name: "가게", category: "KOREAN", lat: 37.5, lng: 127, reviewCount: 0, ratingAvg: nil))
+    }
+
+    @Test func requestIsAuthorizedGetToMine() {
+        let r = Requests.myReviews(base: base, token: "t")
+        #expect(r.httpMethod == "GET")
+        #expect(r.url?.absoluteString == "http://localhost:9000/api/v1/places/reviews/mine")
+        #expect(r.value(forHTTPHeaderField: "Authorization") == "Bearer t")
+    }
+
+    @Test func decodesItemsWithPlace() throws {
+        let items = try decodeEnvelope(MyReviewList.self, from: Data(Self.json.utf8)).items
+        #expect(items.map(\.reviewId) == [12, 11])
+        #expect(items[0].place.name == "을지로 국수집")
+        #expect(items[0].tags == ["VALUE", "SOLO", "NEW_ONE"])
+        #expect(items[1].place.ratingAvg == nil)
+    }
+
+    @Test func cardShowsStarCaptionWithoutScoreAndKnownTagsInButtonOrder() {
+        let card = MyReviewCard(item(rating: 4, tags: ["VALUE", "SOLO", "NEW_ONE"]))
+        #expect(card.rating == 4)
+        #expect(card.caption == "또 가고 싶어요")
+        #expect(card.tagNames == ["혼밥하기 좋아요", "가성비 좋아요"]) // 모르는 코드는 건너뛴다
+        #expect(card.categoryLabel == "한식")
+        #expect(card.placeName == "가게")
+        #expect(MyReviewCard(item(rating: 1)).caption == "두 번은 안 갈 듯")
+        #expect(MyReviewCard(item(rating: 5)).caption == "나의 소울 음식점")
+        #expect(MyReviewCard(item(rating: 4)).tagNames.isEmpty)
+    }
+
+    @Test func dateIsKoreanTimeYyyyMmDd() {
+        #expect(MyReviewCard(item(createdAt: "2026-12-18T10:20:30Z")).dateText == "2026.12.18")
+        // UTC 12/17 15:30 = 한국 12/18 00:30
+        #expect(MyReviewCard(item(createdAt: "2026-12-17T15:30:00Z")).dateText == "2026.12.18")
+        #expect(MyReviewCard(item(createdAt: "2026-12-17T14:59:59.500Z")).dateText == "2026.12.17")
+        #expect(MyReviewCard(item(createdAt: "broken")).dateText == "")
+    }
+
+    @MainActor final class Rig {
+        let api = FakeAPI()
+        let session: SessionModel
+        let model: MyReviewsModel
+        init(token: String? = "t") {
+            let store = FakeTokenStore(access: token, refresh: token == nil ? nil : "r", email: nil)
+            session = SessionModel(api: api, tokens: store)
+            model = MyReviewsModel(api: api, session: session)
+        }
+    }
+
+    @Test func loadFillsCardsInServerOrder() async {
+        let rig = Rig()
+        rig.api.myReviewsResult = .success([item(), item(rating: 2)])
+        await rig.model.load()
+        #expect(rig.model.state == .loaded)
+        #expect(rig.model.cards.map(\.rating) == [4, 2])
+        #expect(rig.api.myReviewsTokens == ["t"])
+    }
+
+    @Test func emptyListShowsEmptyState() async {
+        let rig = Rig()
+        await rig.model.load()
+        #expect(rig.model.state == .empty)
+        #expect(MyReviewsModel.emptyText == "아직 남긴 리뷰가 없어요")
+        #expect(MyReviewsModel.emptyAction == "지도에서 찾아보기")
+    }
+
+    @Test func failureShowsMessageAndRetryRecovers() async {
+        let rig = Rig()
+        rig.api.myReviewsResult = .failure(.upstream(message: "HTTP 500"))
+        await rig.model.load()
+        #expect(rig.model.state == .failed)
+        #expect(MyReviewsModel.failureText == "불러오지 못했어요")
+        #expect(MyReviewsModel.retryText == "다시 시도")
+        rig.api.myReviewsResult = .success([item()])
+        await rig.model.load()
+        #expect(rig.model.state == .loaded)
+        #expect(rig.model.cards.count == 1)
+    }
+
+    @Test func loggedOutClearsCardsWithoutCalling() async {
+        let rig = Rig(token: nil)
+        await rig.model.load()
+        #expect(rig.model.cards.isEmpty)
+        #expect(rig.api.myReviewsTokens.isEmpty)
+    }
+
+    @Test func failureKeepsPreviousCards() async {
+        let rig = Rig()
+        rig.api.myReviewsResult = .success([item()])
+        await rig.model.load()
+        rig.api.myReviewsResult = .failure(.network("x"))
+        await rig.model.load()
+        #expect(rig.model.state == .failed)
+        #expect(rig.model.cards.count == 1)
+    }
+}
