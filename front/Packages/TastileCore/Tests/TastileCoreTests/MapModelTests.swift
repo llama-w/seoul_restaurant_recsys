@@ -141,12 +141,13 @@ struct MapModelTests {
         let rig = Rig()
         #expect(rig.model.sheetTitle == "맛집")
         #expect(rig.model.activeChip == nil)
-        rig.api.recommendHandler = { _, _ in RecommendResult(strategy: .als, items: []) }
+        let twenty = (1...20).map { Self.place($0, "KOREAN") }
+        rig.api.recommendHandler = { _, _ in RecommendResult(strategy: .als, items: twenty) }
         rig.model.reload(bounds: b1)
         await waitUntil { rig.model.strategy == .als }
         #expect(rig.model.sheetTitle == "내 취향 맛집 20")
         #expect(rig.model.activeChip == .personalized)
-        rig.api.recommendHandler = { _, _ in RecommendResult(strategy: .popularity, items: []) }
+        rig.api.recommendHandler = { _, _ in RecommendResult(strategy: .popularity, items: twenty) }
         rig.model.reload(bounds: b1)
         await waitUntil { rig.model.strategy == .popularity }
         #expect(rig.model.sheetTitle == "인기 맛집 20")
@@ -159,10 +160,10 @@ struct MapModelTests {
 
     @Test func preferenceStrategyIsShownAsMyTaste() async {
         let rig = Rig()
-        rig.api.recommendHandler = { _, _ in RecommendResult(strategy: .preference, items: []) }
+        rig.api.recommendHandler = { _, _ in RecommendResult(strategy: .preference, items: [Self.place(1, "KOREAN")]) }
         rig.model.reload(bounds: b1)
         await waitUntil { rig.model.strategy == .preference }
-        #expect(rig.model.sheetTitle == "내 취향 맛집 20")
+        #expect(rig.model.sheetTitle == "내 취향 맛집 1")
         #expect(rig.model.activeChip == .personalized)
     }
 
@@ -361,11 +362,13 @@ struct MapModelTests {
         rig.model.selectCategory("KOREAN")
         await waitUntil { rig.api.recommendCategories.last == "KOREAN" && rig.model.items.count == 12 }
         try? await Task.sleep(for: .milliseconds(20))
-        #expect(rig.model.sheetTitle == "내 취향 한식 맛집 12")
+        #expect(rig.model.sheetTitle == "내 취향 맛집 12")
+        #expect(rig.model.sheetSubtitle == "이 지도 안 · 한식")
         rig.api.recommendHandler = { _, _ in RecommendResult(strategy: .popularity, items: [Self.place(1, "CAFE")]) }
         rig.model.selectCategory("CAFE")
         await waitUntil { rig.model.strategy == .popularity }
-        #expect(rig.model.sheetTitle == "인기 카페/디저트 맛집 1")
+        #expect(rig.model.sheetTitle == "인기 맛집 1")
+        #expect(rig.model.sheetSubtitle == "이 지도 안 · 카페/디저트")
         #expect(rig.model.emptyMessage == nil)
     }
 
@@ -378,17 +381,17 @@ struct MapModelTests {
         rig.api.recommendHandler = { _, _ in RecommendResult(strategy: .als, items: []) }
         rig.model.selectCategory("KOREAN")
         await waitUntil { rig.model.items.isEmpty }
-        #expect(rig.model.emptyMessage == "이 지역에는 한식이 없어요")
+        #expect(rig.model.emptyMessage == "이 지역에는 한식이 없어요 🥲")
         rig.model.selectCategory("FASTFOOD")
-        await waitUntil { rig.model.emptyMessage == "이 지역에는 패스트푸드가 없어요" }
+        await waitUntil { rig.model.emptyMessage == "이 지역에는 패스트푸드가 없어요 🥲" }
         #expect(rig.model.items.isEmpty)
     }
 
     @Test func emptyMessageParticleFollowsFinalConsonant() {
-        #expect(CategoryLabel.emptyMessage(for: "KOREAN") == "이 지역에는 한식이 없어요")
-        #expect(CategoryLabel.emptyMessage(for: "CHICKEN") == "이 지역에는 치킨이 없어요")
-        #expect(CategoryLabel.emptyMessage(for: "CAFE") == "이 지역에는 카페/디저트가 없어요")
-        #expect(CategoryLabel.emptyMessage(for: "ETC") == "이 지역에는 기타가 없어요")
+        #expect(CategoryLabel.emptyMessage(for: "KOREAN") == "이 지역에는 한식이 없어요 🥲")
+        #expect(CategoryLabel.emptyMessage(for: "CHICKEN") == "이 지역에는 치킨이 없어요 🥲")
+        #expect(CategoryLabel.emptyMessage(for: "CAFE") == "이 지역에는 카페/디저트가 없어요 🥲")
+        #expect(CategoryLabel.emptyMessage(for: "ETC") == "이 지역에는 기타가 없어요 🥲")
     }
 
     /// (2026-12-11) 고른 핀을 보이게 하려고 앱이 옮긴 카메라는 추천을 다시 부르지 않는다. 그 뒤 사용자 이동은 부른다
@@ -497,6 +500,7 @@ struct MapModelTests {
         let whole = rig.model.sheetTitle
         _ = rig.model.clusterTapped(ids: [4, 2], zoom: 21, maxZoom: 21)
         #expect(rig.model.sheetTitle == "이 자리 가게 2")
+        #expect(rig.model.sheetSubtitle == nil)
         rig.model.userMovedMap()
         #expect(rig.model.sheetTitle == whole)
     }
@@ -537,5 +541,73 @@ struct MapModelTests {
         #expect(rig.api.recommendCalls.last?.1 == "new")
         #expect(rig.api.recommendCalls.last?.0 == b1)
     }
-}
 
+    // MARK: 지도 홈 다시 만들기 (front-map-home-redesign.md)
+
+    @Test func subtitleIsThisMapAndAppendsTheCategory() async {
+        let rig = Rig()
+        rig.api.recommendHandler = { _, _ in RecommendResult(strategy: .popularity, items: [Self.place(1, "KOREAN")]) }
+        rig.model.reload(bounds: b1)
+        await waitUntil { rig.model.items.count == 1 }
+        #expect(rig.model.sheetSubtitle == "이 지도 안")
+        rig.model.selectCategory("KOREAN")
+        await waitUntil { rig.api.recommendCategories.last == "KOREAN" }
+        try? await Task.sleep(for: .milliseconds(20))
+        #expect(rig.model.sheetSubtitle == "이 지도 안 · 한식")
+    }
+
+    @Test func emptyStateOffersShowAllOnlyWithACategoryAndShowAllReloads() async {
+        let rig = Rig()
+        rig.api.recommendHandler = { _, _ in RecommendResult(strategy: .popularity, items: []) }
+        rig.model.reload(bounds: b1)
+        await waitUntil { rig.model.strategy == .popularity }
+        #expect(!rig.model.canShowAllCategories)
+        rig.model.selectCategory("KOREAN")
+        await waitUntil { rig.model.emptyMessage != nil }
+        #expect(rig.model.canShowAllCategories)
+        let calls = rig.api.recommendCalls.count
+        rig.model.showAllCategories()
+        #expect(rig.model.selectedCategory == nil)
+        await waitUntil { rig.api.recommendCalls.count > calls }
+        #expect(rig.api.recommendCategories.last == .some(nil))
+        await waitUntil { !rig.model.canShowAllCategories }
+    }
+
+    @Test func isLoadingUntilTheFirstResponseEvenIfItFails() async {
+        let rig = Rig()
+        #expect(rig.model.isLoading)
+        rig.api.recommendHandler = { _, _ in throw APIError.upstream(message: "HTTP 502") }
+        rig.model.reload(bounds: b1)
+        await waitUntil { rig.model.loadFailed }
+        #expect(!rig.model.isLoading)
+
+        let ok = Rig()
+        ok.api.recommendHandler = { _, _ in RecommendResult(strategy: .popularity, items: []) }
+        ok.model.reload(bounds: b1)
+        await waitUntil { ok.model.strategy != nil }
+        #expect(!ok.model.isLoading)
+    }
+
+    @Test func reloginAlertComesBeforeLoadFailedAlert() async {
+        let rig = Rig(token: "tok")
+        #expect(rig.model.alert == nil)
+        rig.api.recommendHandler = { _, _ in throw APIError.upstream(message: "HTTP 502") }
+        rig.model.reload(bounds: b1)
+        await waitUntil { rig.model.loadFailed }
+        #expect(rig.model.alert == .loadFailed)
+        rig.session.expire()
+        #expect(rig.model.alert == .relogin)
+    }
+
+    @Test func guestSortIsAlwaysPopularAndTasteNeedsLogin() async {
+        let guest = Rig()
+        #expect(guest.model.activeSort == .popular)
+        #expect(guest.model.tasteChipNeedsLogin)
+        let member = Rig(token: "t")
+        #expect(member.model.activeSort == .personalized)
+        member.api.recommendHandler = { _, _ in RecommendResult(strategy: .popularity, items: []) }
+        member.model.reload(bounds: b1)
+        await waitUntil { member.model.strategy == .popularity }
+        #expect(member.model.activeSort == .popular)
+    }
+}

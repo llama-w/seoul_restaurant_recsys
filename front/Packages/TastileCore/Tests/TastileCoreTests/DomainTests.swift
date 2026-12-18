@@ -71,3 +71,15 @@ struct DomainTests {
         #expect(RatingFormat.stars(nil) == [F.empty, .empty, .empty, .empty, .empty])
     }
 }
+
+struct CategoryEmojiTests {
+    @Test func emojiTableMatchesTheSpecAndUnknownIsETC() {
+        let expected: [(String, String)] = [
+            ("KOREAN", "🍚"), ("CHINESE", "🥟"), ("JAPANESE", "🍣"), ("WESTERN", "🍝"), ("SNACK", "🍢"),
+            ("CHICKEN", "🍗"), ("FASTFOOD", "🍔"), ("CAFE", "☕"), ("PUB", "🍺"), ("ASIAN", "🍜"), ("ETC", "🍴"),
+        ]
+        for (code, emoji) in expected { #expect(CategoryLabel.emoji(for: code) == emoji) }
+        #expect(CategoryLabel.emoji(for: "UNKNOWN") == "🍴")
+        #expect(CategoryLabel.allEmoji == "🍽")
+    }
+}

@@ -28,6 +28,8 @@ public final class MapModel {
     public private(set) var strategy: Strategy?
     /// 5xx·연결 실패 배너 ("추천을 불러오지 못했어요"). 직전 결과는 지우지 않는다.
     public private(set) var loadFailed = false
+    /// 첫 응답(또는 실패)이 왔는지. 오기 전에는 시트가 불러오는 중 자리표시를 보여 준다.
+    private var hasResponded = false
     public private(set) var selectedPlaceId: Int?
     /// 고른 업종 코드 (nil = 전체). 앱을 다시 켜면 전체.
     public private(set) var selectedCategory: String?
@@ -86,6 +88,22 @@ public final class MapModel {
         return .showList
     }
 
+    /// 정렬 토글에서 켜진 칸. 비로그인은 늘 `인기`, 로그인은 지금 보이는 추천 종류 (응답 전에는 `취향`).
+    public var activeSort: Chip {
+        guard session.isLoggedIn else { return .popular }
+        return activeChip ?? .personalized
+    }
+
+    public var isLoading: Bool { !hasResponded }
+
+    /// 시트 바로 위 알림 알약. 재로그인이 불러오기 실패보다 먼저다.
+    public enum Alert: Equatable, Sendable { case relogin, loadFailed }
+
+    public var alert: Alert? {
+        if session.reloginRequired { return .relogin }
+        return loadFailed ? .loadFailed : nil
+    }
+
     public var activeChip: Chip? {
         switch strategy {
         case .als?, .preference?: .personalized
@@ -96,25 +114,33 @@ public final class MapModel {
 
     public var sheetTitle: String {
         if isListNarrowed { return "이 자리 가게 \(listItems.count)" } // 숫자 동그라미로 좁힌 동안
-        guard let code = loadedCategory else {
-            switch strategy {
-            case .als?, .preference?: return "내 취향 맛집 20"
-            case .popularity?: return "인기 맛집 20"
-            default: return "맛집"
-            }
-        }
-        let name = CategoryLabel.label(for: code)
         switch strategy {
-        case .als?, .preference?: return "내 취향 \(name) 맛집 \(items.count)"
-        case .popularity?: return "인기 \(name) 맛집 \(items.count)"
-        default: return "\(name) 맛집 \(items.count)"
+        case .als?, .preference?: return "내 취향 맛집 \(items.count)"
+        case .popularity?: return "인기 맛집 \(items.count)"
+        default: return "맛집"
         }
+    }
+
+    /// 시트 부제. 숫자 동그라미로 좁힌 동안은 없다.
+    public var sheetSubtitle: String? {
+        if isListNarrowed { return nil }
+        guard let code = loadedCategory else { return "이 지도 안" }
+        return "이 지도 안 · \(CategoryLabel.label(for: code))"
     }
 
     /// 업종을 골랐는데 결과가 0개일 때 시트 문구 (그 밖에는 nil)
     public var emptyMessage: String? {
         guard let code = loadedCategory, strategy != nil, items.isEmpty else { return nil }
         return CategoryLabel.emptyMessage(for: code)
+    }
+
+    /// 빈 상태의 `전체 보기` 버튼을 보일지 (업종을 골랐을 때만)
+    public var canShowAllCategories: Bool { emptyMessage != nil && loadedCategory != nil }
+
+    /// `전체 보기`: 업종을 전체로 돌리고 바로 다시 부른다.
+    public func showAllCategories() {
+        selectedCategory = nil
+        reload()
     }
 
     /// 업종 줄을 눌렀을 때. 고른 업종을 다시 누르면 전체. 디바운스 없이 바로 다시 부른다.
@@ -198,12 +224,14 @@ public final class MapModel {
             narrowedIds = nil
             strategy = result.strategy
             loadFailed = false
+            hasResponded = true
             if let id = selectedPlaceId, !result.items.contains(where: { $0.id == id }) { selectedPlaceId = nil }
         } catch is CancellationError {
             return
         } catch {
             guard !Task.isCancelled else { return }
             loadFailed = true
+            hasResponded = true
         }
     }
 
