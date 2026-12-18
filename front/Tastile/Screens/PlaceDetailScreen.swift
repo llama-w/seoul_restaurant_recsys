@@ -10,110 +10,97 @@ struct PlaceDetailScreen: View {
     /// 비로그인이 하트를 누르면 (로그인하면 이 상세로 돌아온다)
     let onLogin: () -> Void
     let onWriteReview: () -> Void
-    /// `혼밥하기 좋아요 8명` (많은 순). 비었으면 영역을 그리지 않는다
-    @State private var tagLines: [String] = []
+    /// 많은 순, 0명 제외. 비었으면 영역을 그리지 않는다
+    @State private var tagCounts: [ReviewTagCount] = []
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: DesignTokens.Space.lg) {
+            VStack(alignment: .leading, spacing: DesignTokens.Space.md) {
                 summaryCard
-                if !tagLines.isEmpty { tags }
+                if !tagCounts.isEmpty { tags }
                 if showsMap { preview }
             }
             .padding(DesignTokens.Space.md)
         }
-        .task(id: place.id) { tagLines = await ReviewTagCount.load(api: api, placeId: place.id) }
+        .task(id: place.id) { tagCounts = await ReviewTagCount.loadCounts(api: api, placeId: place.id) }
         .background(DesignTokens.background.ignoresSafeArea())
         .navigationTitle("식당 상세")
         .navigationBarTitleDisplayMode(.inline)
+        .safeAreaInset(edge: .bottom) {
+            Button(action: onWriteReview) { Text("평점 남기기 ✍️") }
+                .buttonStyle(.primaryAction)
+                .accessibilityIdentifier("detail.writeReview")
+                .padding(.horizontal, DesignTokens.Space.md).padding(.vertical, DesignTokens.Space.sm)
+                .background(DesignTokens.background)
+        }
     }
 
+    /// 맨 위 카드: 업종 그림 원, 가게 이름, `업종 · ★ 4.8 (342)`, 주소. 하트는 오른쪽 위.
     private var summaryCard: some View {
-        VStack(alignment: .leading, spacing: DesignTokens.Space.md) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: DesignTokens.Space.sm) {
-                    Text(CategoryLabel.label(for: place.category))
-                        .font(.caption.weight(.semibold)).foregroundStyle(DesignTokens.primary)
-                        .padding(.horizontal, DesignTokens.Space.sm).padding(.vertical, DesignTokens.Space.xs)
-                        .background(DesignTokens.surfaceContainer, in: Capsule())
-                    Text(place.name)
-                        .font(.title2.weight(.bold)).foregroundStyle(DesignTokens.onSurface)
-                        .accessibilityIdentifier("detail.name")
+        HStack(alignment: .top, spacing: DesignTokens.Space.md) {
+            EmojiBadge(emoji: CategoryLabel.emoji(for: place.category))
+            VStack(alignment: .leading, spacing: DesignTokens.Space.xs) {
+                Text(place.name)
+                    .font(.rounded(.title2)).foregroundStyle(DesignTokens.onSurface)
+                    .accessibilityIdentifier("detail.name")
+                rating
+                if let address = place.roadAddress {
+                    Label(address, systemImage: "mappin.and.ellipse")
+                        .font(.subheadline).foregroundStyle(DesignTokens.onSurfaceVariant)
+                        .accessibilityIdentifier("detail.address")
                 }
-                Spacer()
-                BookmarkButton(place: place, bookmarks: bookmarks, onLogin: onLogin)
             }
-            rating
-            if let address = place.roadAddress {
-                Divider().overlay(DesignTokens.outlineVariant)
-                Label(address, systemImage: "mappin.and.ellipse")
-                    .font(.subheadline).foregroundStyle(DesignTokens.onSurfaceVariant)
-                    .accessibilityIdentifier("detail.address")
-            }
-            Button(action: onWriteReview) {
-                Label("리뷰 쓰기", systemImage: "square.and.pencil")
-                    .font(.body.weight(.semibold)).foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, minHeight: 48)
-                    .background(DesignTokens.primary, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
-            }
-            .accessibilityIdentifier("detail.writeReview")
+            .frame(maxWidth: .infinity, alignment: .leading)
+            BookmarkButton(place: place, bookmarks: bookmarks, onLogin: onLogin)
         }
         .padding(DesignTokens.Space.md)
-        .background(DesignTokens.surfaceLowest, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.panel))
-        .overlay(RoundedRectangle(cornerRadius: DesignTokens.Radius.panel).stroke(DesignTokens.outlineVariant))
+        .whiteCard(radius: DesignTokens.Radius.panel)
     }
 
-    @ViewBuilder
+    /// `한식 · ★ 4.8 (342)`. 리뷰가 없으면 `한식 · 아직 리뷰 없음`
     private var rating: some View {
-        if place.ratingAvg != nil {
-            HStack(spacing: DesignTokens.Space.sm) {
-                HStack(spacing: 2) {
-                    ForEach(Array(RatingFormat.stars(place.ratingAvg).enumerated()), id: \.offset) { _, fill in
-                        Image(systemName: Self.symbol(fill)).foregroundStyle(DesignTokens.starAmber)
-                    }
-                }
-                .accessibilityHidden(true)
+        HStack(spacing: 6) {
+            Text(CategoryLabel.label(for: place.category))
+            Text("·")
+            if place.ratingAvg != nil {
+                Image(systemName: "star.fill").foregroundStyle(DesignTokens.starAmber).imageScale(.small)
                 Text(RatingFormat.ratingText(place.ratingAvg))
-                    .font(.headline).foregroundStyle(DesignTokens.onSurface)
-                Text(RatingFormat.reviewCountLabel(place.reviewCount))
-                    .font(.subheadline).foregroundStyle(DesignTokens.onSurfaceVariant)
+                Text(RatingFormat.reviewCountText(place.reviewCount))
+            } else {
+                Text(RatingFormat.noReviewYetText)
             }
-        } else {
-            Text(RatingFormat.ratingText(nil)).font(.subheadline).foregroundStyle(DesignTokens.onSurfaceVariant)
         }
+        .font(.subheadline).foregroundStyle(DesignTokens.onSurfaceVariant)
+        .accessibilityElement(children: .combine)
     }
 
     private var tags: some View {
         VStack(alignment: .leading, spacing: DesignTokens.Space.sm) {
-            Text("방문자들이 고른 것").font(.headline).foregroundStyle(DesignTokens.onSurface)
-            ForEach(tagLines, id: \.self) { line in
-                Label(line, systemImage: "checkmark.circle.fill")
-                    .font(.subheadline).foregroundStyle(DesignTokens.onSurface)
+            Text("방문자들이 고른 것").font(.rounded(.headline)).foregroundStyle(DesignTokens.onSurface)
+            FlowLayout {
+                ForEach(tagCounts, id: \.tag) { line in
+                    HStack(spacing: DesignTokens.Space.xs) {
+                        Text(line.tag.label)
+                        Text("\(line.count)").fontWeight(.bold)
+                    }
+                    .font(.rounded(.footnote, weight: .semibold)).foregroundStyle(DesignTokens.warmOrange)
+                    .padding(.horizontal, DesignTokens.Space.md).frame(height: DesignTokens.Size.categoryPill)
+                    .background(DesignTokens.primaryContainerSoft, in: Capsule())
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(DesignTokens.Space.md)
-        .background(DesignTokens.surfaceLowest, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.panel))
-        .overlay(RoundedRectangle(cornerRadius: DesignTokens.Radius.panel).stroke(DesignTokens.outlineVariant))
+        .whiteCard(radius: DesignTokens.Radius.panel)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("detail.tags")
     }
 
     private var preview: some View {
-        VStack(alignment: .leading, spacing: DesignTokens.Space.sm) {
-            Text("위치 미리보기").font(.headline).foregroundStyle(DesignTokens.onSurface)
-            PlacePreviewMap(place: place)
-                .frame(height: 160)
-                .clipShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
-                .accessibilityIdentifier("detail.preview")
-        }
-    }
-
-    private static func symbol(_ fill: RatingFormat.StarFill) -> String {
-        switch fill {
-        case .full: "star.fill"
-        case .half: "star.leadinghalf.filled"
-        case .empty: "star"
-        }
+        PlacePreviewMap(place: place)
+            .frame(height: DesignTokens.Size.mapPreview)
+            .clipShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.panel))
+            .softShadow()
+            .accessibilityIdentifier("detail.preview")
     }
 }
