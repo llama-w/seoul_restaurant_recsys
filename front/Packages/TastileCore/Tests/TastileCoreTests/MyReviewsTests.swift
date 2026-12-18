@@ -53,6 +53,7 @@ struct MyReviewsTests {
         // UTC 12/17 15:30 = 한국 12/18 00:30
         #expect(MyReviewCard(item(createdAt: "2026-12-17T15:30:00Z")).dateText == "2026.12.18")
         #expect(MyReviewCard(item(createdAt: "2026-12-17T14:59:59.500Z")).dateText == "2026.12.17")
+        #expect(MyReviewCard(item(createdAt: "2026-12-18T09:10:45.799835Z")).dateText == "2026.12.18") // 서버는 마이크로초까지 준다
         #expect(MyReviewCard(item(createdAt: "broken")).dateText == "")
     }
 
