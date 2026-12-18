@@ -15,7 +15,7 @@ struct LoginScreen: View {
     /// `이메일로 계속하기`를 누르면 입력 칸이 펼쳐진다
     @State private var showsEmail = false
 
-    /// Assets.xcassets 의 로고 (앱 아이콘과 같은 그림)
+    /// Assets.xcassets 의 로고 (앱 아이콘과 같은 그림). 화면은 🍽 로 그리지만 에셋 검사가 이 이름을 쓴다
     static let logoImageName = "Logo"
 
     var body: some View {
@@ -35,7 +35,7 @@ struct LoginScreen: View {
                             emailToggle
                         }
                         Button("로그인 없이 지도 둘러보기", action: onShowMap)
-                            .font(.footnote.weight(.semibold)).foregroundStyle(DesignTokens.primary)
+                            .font(.rounded(.footnote, weight: .semibold)).foregroundStyle(DesignTokens.primary)
                     }
                     .padding(DesignTokens.Space.lg)
                     .frame(maxWidth: .infinity, minHeight: proxy.size.height) // 여유가 있으면 가운데
@@ -51,7 +51,8 @@ struct LoginScreen: View {
         HStack {
             Button { dismiss() } label: {
                 Image(systemName: "arrow.left").foregroundStyle(DesignTokens.onSurface)
-                    .frame(width: 40, height: 40).background(DesignTokens.surfaceLowest, in: Circle())
+                    .frame(width: DesignTokens.Size.emojiBadge, height: DesignTokens.Size.emojiBadge)
+                    .background(DesignTokens.surfaceLowest, in: Circle()).softShadow()
             }
             .accessibilityLabel("닫기")
             Spacer()
@@ -62,15 +63,14 @@ struct LoginScreen: View {
 
     private var header: some View {
         VStack(spacing: DesignTokens.Space.sm) {
-            Image(Self.logoImageName).resizable().frame(width: 72, height: 72)
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .accessibilityHidden(true)
-            Text("Tastile").font(.largeTitle.weight(.bold)).foregroundStyle(DesignTokens.onSurface)
-            Text("로그인하고 내 리뷰와 취향을 관리해보세요").font(.subheadline).foregroundStyle(DesignTokens.onSurfaceVariant)
+            Text("🍽").font(.system(size: DesignTokens.Size.heroEmoji)).accessibilityHidden(true)
+            Text("Tastile").font(.rounded(.largeTitle)).foregroundStyle(DesignTokens.onSurface)
+            Text("내 입맛에 맞는 맛집 지도").font(.rounded(.subheadline, weight: .semibold))
+                .foregroundStyle(DesignTokens.onSurfaceVariant)
         }
     }
 
-    /// 카카오 디자인 가이드: 노란 배경(#FEE500), 85% 검정 글자
+    /// 카카오 디자인 가이드: 카카오 노란색 그대로 (`KakaoButtonStyle`)
     private var kakaoButton: some View {
         Button {
             busy = true
@@ -82,24 +82,18 @@ struct LoginScreen: View {
         } label: {
             HStack(spacing: DesignTokens.Space.sm) {
                 Image(systemName: "message.fill")
-                Text("카카오로 시작하기").font(.body.weight(.semibold))
+                Text("카카오로 시작하기")
             }
-            .frame(maxWidth: .infinity, minHeight: 56)
-            .foregroundStyle(Color.black.opacity(0.85))
-            .background(Color(red: 0xFE / 255, green: 0xE5 / 255, blue: 0), in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
         }
+        .buttonStyle(KakaoButtonStyle())
         .disabled(busy)
         .accessibilityIdentifier("login.kakao")
     }
 
     private var emailToggle: some View {
-        Button { withAnimation { showsEmail = true } } label: {
-            Text("이메일로 계속하기").font(.body.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 48)
-                .foregroundStyle(DesignTokens.onSurface)
-                .background(DesignTokens.surfaceLowest, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
-                .overlay(RoundedRectangle(cornerRadius: DesignTokens.Radius.card).stroke(DesignTokens.outlineVariant))
-        }
-        .accessibilityIdentifier("login.emailToggle")
+        Button("이메일로 계속하기") { withAnimation { showsEmail = true } }
+            .buttonStyle(.secondaryAction)
+            .accessibilityIdentifier("login.emailToggle")
     }
 
     private var divider: some View {
@@ -131,20 +125,12 @@ struct LoginScreen: View {
     private var buttons: some View {
         let enabled = !busy && SessionModel.canSubmit(email: email, password: password)
         return VStack(spacing: DesignTokens.Space.sm) {
-            Button { submit { await session.login(email: email, password: password) } } label: {
-                Text("로그인").font(.body.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 48)
-                    .foregroundStyle(.white)
-                    .background(enabled ? DesignTokens.warmOrange : DesignTokens.outlineVariant,
-                                in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
-            }
-            .accessibilityIdentifier("login.submit")
-            Button { submit { await session.signUp(email: email, password: password) } } label: {
-                Text("이메일로 가입하기").font(.body.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 48)
-                    .foregroundStyle(DesignTokens.onSurface)
-                    .background(DesignTokens.surfaceLowest, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
-                    .overlay(RoundedRectangle(cornerRadius: DesignTokens.Radius.card).stroke(DesignTokens.outlineVariant))
-            }
-            .accessibilityIdentifier("login.signup")
+            Button("로그인") { submit { await session.login(email: email, password: password) } }
+                .buttonStyle(.primaryAction(enabled: enabled))
+                .accessibilityIdentifier("login.submit")
+            Button("이메일로 가입하기") { submit { await session.signUp(email: email, password: password) } }
+                .buttonStyle(.secondaryAction)
+                .accessibilityIdentifier("login.signup")
         }
         .disabled(!enabled)
     }
@@ -163,7 +149,6 @@ private struct InputStyle: ViewModifier {
     func body(content: Content) -> some View {
         content
             .padding(DesignTokens.Space.md)
-            .background(DesignTokens.surfaceLowest, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
-            .overlay(RoundedRectangle(cornerRadius: DesignTokens.Radius.card).stroke(DesignTokens.outlineVariant))
+            .whiteCard()
     }
 }
