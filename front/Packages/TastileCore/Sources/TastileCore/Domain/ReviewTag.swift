@@ -18,6 +18,20 @@ public enum ReviewTag: String, CaseIterable, Sendable, Hashable {
         }
     }
 
+    /// 선택 버튼 이름 앞 그림 문자
+    public var emoji: String {
+        switch self {
+        case .solo: "🧍"
+        case .group: "👨‍👩‍👧"
+        case .value: "💰"
+        case .waiting: "⏳"
+        case .clean: "✨"
+        }
+    }
+
+    /// 모르는 코드는 없음
+    public static func emoji(forCode code: String) -> String? { ReviewTag(rawValue: code)?.emoji }
+
     /// 고른 버튼을 화면 순서대로
     static func ordered(_ tags: Set<ReviewTag>) -> [ReviewTag] { allCases.filter(tags.contains) }
 }
