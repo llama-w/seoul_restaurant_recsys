@@ -4,6 +4,7 @@ import com.example.seoul_restaurant_recsys_place.application.port.`in`.BookmarkU
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.CreateReviewUseCase
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.FoodPreferenceUseCase
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.GetTileUseCase
+import com.example.seoul_restaurant_recsys_place.application.port.`in`.MyReviewsUseCase
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.RecommendPlacesUseCase
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.ReviewTagUseCase
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.SearchLocationsUseCase
@@ -11,6 +12,7 @@ import com.example.seoul_restaurant_recsys_place.application.port.`in`.SearchPla
 import com.example.seoul_restaurant_recsys_place.application.port.out.BookmarkPort
 import com.example.seoul_restaurant_recsys_place.application.port.out.FoodPreferencePort
 import com.example.seoul_restaurant_recsys_place.application.port.out.LocationSearchPort
+import com.example.seoul_restaurant_recsys_place.application.port.out.MyReviewPort
 import com.example.seoul_restaurant_recsys_place.application.port.out.PlaceQueryPort
 import com.example.seoul_restaurant_recsys_place.application.port.out.RankingPort
 import com.example.seoul_restaurant_recsys_place.application.port.out.ReviewEventPublisher
@@ -21,6 +23,7 @@ import com.example.seoul_restaurant_recsys_place.application.service.BookmarkSer
 import com.example.seoul_restaurant_recsys_place.application.service.CreateReviewService
 import com.example.seoul_restaurant_recsys_place.application.service.FoodPreferenceService
 import com.example.seoul_restaurant_recsys_place.application.service.GetTileService
+import com.example.seoul_restaurant_recsys_place.application.service.MyReviewService
 import com.example.seoul_restaurant_recsys_place.application.service.RecommendPlacesService
 import com.example.seoul_restaurant_recsys_place.application.service.ReviewTagService
 import com.example.seoul_restaurant_recsys_place.application.service.SearchLocationsService
@@ -67,6 +70,9 @@ class UseCaseConfig {
 
     @Bean
     fun reviewTagUseCase(reviewTagQueryPort: ReviewTagQueryPort): ReviewTagUseCase = ReviewTagService(reviewTagQueryPort)
+
+    @Bean
+    fun myReviewsUseCase(myReviewPort: MyReviewPort): MyReviewsUseCase = MyReviewService(myReviewPort)
 
     @Bean
     fun getTileUseCase(placeQueryPort: PlaceQueryPort, tileCachePort: TileCachePort): GetTileUseCase =
