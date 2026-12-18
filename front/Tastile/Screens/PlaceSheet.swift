@@ -81,7 +81,7 @@ struct PlaceSheet: View {
     /// 빈 상태: 큰 🍽와 빈 문구. 업종을 골랐으면 `전체 보기`로 업종을 푼다.
     private func empty(_ message: String) -> some View {
         VStack(spacing: DesignTokens.Space.sm) {
-            Text(CategoryLabel.allEmoji).font(.system(size: 36)).accessibilityHidden(true)
+            Text(CategoryLabel.allEmoji).font(.system(size: DesignTokens.Size.bigEmoji)).accessibilityHidden(true)
             Text(message).font(.body).foregroundStyle(DesignTokens.onSurfaceVariant)
             if model.canShowAllCategories {
                 Button { model.showAllCategories() } label: {
@@ -113,16 +113,13 @@ struct PlaceSheet: View {
     }
 }
 
-private struct PlaceRow: View {
+/// 가게 카드의 한 줄 (지도 시트, 즐겨찾기)
+struct PlaceRow: View {
     let item: PlaceSummary
 
     var body: some View {
         HStack(spacing: DesignTokens.Space.md) {
-            Text(CategoryLabel.emoji(for: item.category))
-                .font(.title3)
-                .frame(width: DesignTokens.Size.emojiBadge, height: DesignTokens.Size.emojiBadge)
-                .background(DesignTokens.primaryContainerSoft, in: Circle())
-                .accessibilityHidden(true)
+            EmojiBadge(emoji: CategoryLabel.emoji(for: item.category))
             VStack(alignment: .leading, spacing: DesignTokens.Space.xs) {
                 Text(item.name).font(.rounded(.body)).foregroundStyle(DesignTokens.onSurface).lineLimit(1)
                 HStack(spacing: 6) {

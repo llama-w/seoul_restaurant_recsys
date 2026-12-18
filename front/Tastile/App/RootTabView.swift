@@ -4,6 +4,12 @@ struct RootTabView: View {
     enum Tab: Hashable { case map, bookmarks, me }
 
     let env: AppEnvironment
+
+    init(env: AppEnvironment) {
+        self.env = env
+        TabBarStyle.apply()
+    }
+
     @State private var tab: Tab = .map
     @State private var showsLogin = false
 
@@ -32,16 +38,16 @@ struct RootTabView: View {
         TabView(selection: $tab) {
             MapScreen(model: env.map, location: env.location, session: env.session, naver: env.naver, api: env.api,
                       bookmarks: env.bookmarks, onLogin: { showsLogin = true })
-                .tabItem { Label("지도", systemImage: "map") }
+                .tabItem { Label("지도", systemImage: tab == .map ? "map.fill" : "map") }
                 .tag(Tab.map)
             BookmarksScreen(bookmarks: env.bookmarks, session: env.session, map: env.map, naver: env.naver, api: env.api,
-                            onLogin: { showsLogin = true })
-                .tabItem { Label("즐겨찾기", systemImage: "heart") }
+                            onLogin: { showsLogin = true }, onShowMap: { tab = .map })
+                .tabItem { Label("즐겨찾기", systemImage: tab == .bookmarks ? "heart.fill" : "heart") }
                 .tag(Tab.bookmarks)
             MyInfoScreen(session: env.session, profile: env.profile, myReviews: env.myReviews, bookmarks: env.bookmarks,
                          map: env.map, naver: env.naver, api: env.api,
                          onLogin: { showsLogin = true }, onShowMap: { tab = .map })
-                .tabItem { Label("내 정보", systemImage: "person") }
+                .tabItem { Label("내 정보", systemImage: tab == .me ? "person.fill" : "person") }
                 .tag(Tab.me)
         }
         .tint(DesignTokens.warmOrange)
