@@ -83,3 +83,17 @@ struct CategoryEmojiTests {
         #expect(CategoryLabel.allEmoji == "🍽")
     }
 }
+
+struct PinLabelTests {
+    @Test func bubbleNameKeepsTenCharactersThenEllipsis() {
+        #expect(PinLabel.bubbleName("을지다락") == "을지다락")
+        #expect(PinLabel.bubbleName("열글자열글자열글자열") == "열글자열글자열글자열")
+        #expect(PinLabel.bubbleName("열한글자열한글자열한글") == "열한글자열한글자열한…")
+    }
+}
+
+struct CardRatingTextTests {
+    @Test func noReviewCardTextSaysNoReviewYet() {
+        #expect(RatingFormat.noReviewYetText == "아직 리뷰 없음")
+    }
+}
