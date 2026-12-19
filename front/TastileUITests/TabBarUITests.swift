@@ -6,6 +6,7 @@ final class TabBarUITests: XCTestCase {
 
     func testCustomTabBarSwitchesTabsAndMarksSelection() {
         let app = XCUIApplication()
+        app.disableHeroAnimation()
         app.launch()
         let skip = app.buttons["건너뛰기"]
         if skip.waitForExistence(timeout: 5) { skip.tap() }

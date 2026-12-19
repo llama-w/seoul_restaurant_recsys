@@ -19,6 +19,9 @@ enum DesignTokens {
     static let primaryContainerSoft = Color(hex: 0xFFEDE8)
     static let surfaceContainer = Color(hex: 0xFFE9E3)
     static let outlineVariant = Color(hex: 0xE3BFB4)
+    /// 내 기록 주인공 영역의 세로 그라데이션: 연한 민트 → 크림
+    static let heroTop = Color(hex: 0xDDF3EA)
+    static let heroBottom = background
     static let error = Color(hex: 0xBA1A1A)
     static let errorContainer = Color(hex: 0xFFDAD6)
     /// 카카오 디자인 가이드: 노란 배경, 85% 검정 글자 (규정이라 그대로 쓴다)
@@ -67,9 +70,17 @@ enum DesignTokens {
         static let tabIcon: CGFloat = 22
         /// 내 기록 오른쪽 위 프로필 동그라미
         static let profileButton: CGFloat = 36
-        /// 취향 나무 카드의 그림 원
-        static let treeBadge: CGFloat = 64
-        /// 단계 축하 카드가 나타날 때 시작 배율
+        /// 내 기록 주인공 영역
+        static let hero: CGFloat = 300
+        static let heroCharacter: CGFloat = 140
+        static let heroShadow = CGSize(width: 120, height: 16)
+        static let heroSnack: CGFloat = 28
+        /// 떠다니는 음식 그림이 위아래로 움직이는 폭
+        static let heroFloat: CGFloat = 8
+        static let progressBar: CGFloat = 10
+        /// 내 기록의 반반 버튼
+        static let actionCard: CGFloat = 72
+        /// 등급 축하 카드가 나타날 때 시작 배율
         static let levelUpScale: CGFloat = 0.8
     }
 
@@ -80,10 +91,19 @@ enum DesignTokens {
         static let y: CGFloat = 4
     }
 
+    /// 떠다니는 음식 그림: 주인공 영역 안의 자리(0~1)와 반 주기(초, 왕복은 두 배)
+    enum Hero {
+        static let snacks: [(emoji: String, x: CGFloat, y: CGFloat, halfPeriod: Double)] = [
+            ("💛", 0.14, 0.26, 1.0), ("🍜", 0.86, 0.34, 1.3), ("🍣", 0.11, 0.56, 1.7),
+            ("🥟", 0.88, 0.62, 1.1), ("☕", 0.24, 0.72, 1.5), ("🍰", 0.76, 0.16, 2.0),
+        ]
+        static let shadowOpacity: Double = 0.12
+    }
+
     enum Motion {
         static let fast: Double = 0.12
         static let sheet: Double = 0.26
-        /// 단계 축하 카드가 떠 있는 시간(초)
+        /// 등급·칭호 축하 카드가 떠 있는 시간(초)
         static let levelUp: Double = 2
     }
 }

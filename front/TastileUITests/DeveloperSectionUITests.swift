@@ -13,6 +13,7 @@ final class DeveloperSectionUITests: XCTestCase {
         app.pasteDevToken("ui-test-token")
         app.terminate()
         app.launchArguments = []
+        app.disableHeroAnimation()
         app.launch()
         app.buttons["tab.records"].tap()
         app.element("records.profile").tap()

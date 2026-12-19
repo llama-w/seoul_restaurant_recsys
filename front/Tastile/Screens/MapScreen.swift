@@ -17,7 +17,7 @@ struct MapScreen: View {
     let bookmarks: BookmarkModel
     /// 로그인 화면을 띄운다 (닫히면 이 스택의 화면 그대로 돌아온다)
     let onLogin: () -> Void
-    /// 리뷰를 등록했을 때 (지도 새로고침, 취향 나무)
+    /// 리뷰를 등록했을 때 (지도 새로고침, 먹 등급)
     let onReviewed: () -> Void
 
     static let collapsedSheetHeight: CGFloat = 200
@@ -29,6 +29,8 @@ struct MapScreen: View {
     @State private var path: [Route] = []
     /// 검색 화면 (열 때마다 새 모델: 지난 검색어를 남기지 않는다)
     @State private var search: SearchModel?
+    /// 이미 화면에 반영한 `model.focusCount`
+    @State private var handledFocus = 0
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -51,6 +53,15 @@ struct MapScreen: View {
                     }
                 }
         }
+    }
+
+    /// 즐겨찾기에서 가게를 골랐을 때: 열려 있던 상세·검색을 닫고 시트를 접어 핀이 보이게 한다
+    private func showFocusedPlace() {
+        guard handledFocus != model.focusCount else { return }
+        handledFocus = model.focusCount
+        path = []
+        search = nil
+        expanded = false
     }
 
     /// 검색 결과: 그 위치로 지도를 옮기고(멈추면 추천을 한 번 부른다), 가게면 상세도 연다. 고른 업종은 그대로다.
@@ -106,11 +117,14 @@ struct MapScreen: View {
         }
         // 앱을 켤 때 한 번 위치 권한을 묻고 시작 위치를 정한다 (두 번째부터는 아무것도 하지 않는다)
         .task { await location.start() }
+        // 가려져 있을 때는 onChange가 오지 않을 수 있어 onAppear에서도 확인한다
+        .onChange(of: model.focusCount) { showFocusedPlace() }
         // 로그인·로그아웃·토큰 변경 뒤 새 상태로 다시 불러온다 (탭이 가려져 있어도)
         // 탭이 가려져 있을 때는 onChange가 오지 않을 수 있어 지도 탭으로 돌아올 때도 확인한다
         .onChange(of: session.revision) { model.reloadIfSessionChanged() }
         // 즐겨찾기를 바꾼 뒤 지도로 돌아오면(상세에서 뒤로, 다른 탭에서) 다시 부른다 (place-bookmarks.md)
         .onAppear {
+            showFocusedPlace()
             model.reloadIfSessionChanged()
             model.reloadIfStale()
         }

@@ -115,66 +115,86 @@ struct MyReviewsTests {
         #expect(rig.model.cards.count == 1)
     }
 
-    // MARK: 취향 나무 (front-my-records.md)
+    // MARK: 먹 등급과 칭호 (front-meok-levels-hero.md)
 
-    private func items(_ count: Int) -> [MyReviewItem] { Array(repeating: item(), count: count) }
+    private func items(_ count: Int, tags: [String] = []) -> [MyReviewItem] {
+        Array(repeating: item(tags: tags), count: count)
+    }
 
     @Test func reviewCountIsUnknownUntilLoaded() async {
         let rig = Rig()
         #expect(rig.model.reviewCount == nil)
+        #expect(rig.model.reviewCountText == "-")
         rig.api.myReviewsResult = .failure(.network("x"))
         await rig.model.load()
         #expect(rig.model.reviewCount == nil)
+        #expect(rig.model.reviewCountText == "-")
         rig.api.myReviewsResult = .success(items(2))
         await rig.model.load()
         #expect(rig.model.reviewCount == 2)
+        #expect(rig.model.reviewCountText == "2")
     }
 
-    @Test func reviewCountFromAnotherLoginIsUnknown() async {
+    @Test func reviewCountAndTitlesFromAnotherLoginAreUnknown() async {
         let rig = Rig()
-        rig.api.myReviewsResult = .success(items(2))
+        rig.api.myReviewsResult = .success(items(5, tags: ["SOLO"]))
         await rig.model.load()
+        #expect(rig.model.titles == [.soloGourmet, .lover(category: "KOREAN")])
         rig.session.pasteDevToken("other")
         #expect(rig.model.reviewCount == nil)
+        #expect(rig.model.titles.isEmpty)
     }
 
-    @Test func reviewThatRaisesTheStageSetsLevelUp() async {
+    @Test func reviewThatRaisesTheLevelCelebratesIt() async {
         let rig = Rig()
         rig.api.myReviewsResult = .success(items(2))
         await rig.model.load()
         rig.api.myReviewsResult = .success(items(3))
         await rig.model.reviewed().value
-        #expect(rig.model.levelUp == .leaf)
+        #expect(rig.model.celebration == .level(.foodie))
         #expect(rig.model.cards.count == 3)
-        rig.model.dismissLevelUp()
-        #expect(rig.model.levelUp == nil)
+        rig.model.dismissCelebration()
+        #expect(rig.model.celebration == nil)
     }
 
-    @Test func reviewWithinTheSameStageDoesNotCelebrate() async {
+    @Test func levelUpIsCelebratedBeforeNewTitles() async {
+        let rig = Rig()
+        rig.api.myReviewsResult = .success(items(9, tags: []))
+        await rig.model.load()
+        rig.api.myReviewsResult = .success(items(10, tags: ["VALUE"]))
+        await rig.model.reviewed().value
+        #expect(rig.model.celebration == .level(.boss))
+        rig.model.dismissCelebration()
+        #expect(rig.model.celebration == .title(.bargainHunter))
+        rig.model.dismissCelebration()
+        #expect(rig.model.celebration == nil)
+    }
+
+    @Test func reviewWithinTheSameLevelDoesNotCelebrate() async {
         let rig = Rig()
         rig.api.myReviewsResult = .success(items(3))
         await rig.model.load()
         rig.api.myReviewsResult = .success(items(4))
         await rig.model.reviewed().value
-        #expect(rig.model.levelUp == nil)
+        #expect(rig.model.celebration == nil)
     }
 
     @Test func unknownPreviousCountDoesNotCelebrate() async {
         let rig = Rig()
-        rig.api.myReviewsResult = .success(items(3))
+        rig.api.myReviewsResult = .success(items(5, tags: ["SOLO"]))
         await rig.model.reviewed().value
-        #expect(rig.model.levelUp == nil)
-        #expect(rig.model.reviewCount == 3)
+        #expect(rig.model.celebration == nil)
+        #expect(rig.model.reviewCount == 5)
     }
 
-    @Test func logoutClearsLevelUp() async {
+    @Test func logoutClearsCelebrations() async {
         let rig = Rig()
         await rig.model.load()
         rig.api.myReviewsResult = .success(items(1))
         await rig.model.reviewed().value
-        #expect(rig.model.levelUp == .sprout)
+        #expect(rig.model.celebration == .level(.snacker))
         rig.session.logout()
         await rig.model.load()
-        #expect(rig.model.levelUp == nil)
+        #expect(rig.model.celebration == nil)
     }
 }

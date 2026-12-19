@@ -50,13 +50,13 @@ struct NaverMapView: UIViewRepresentable {
         c.onSelect = onSelect
         c.onClusterTap = onClusterTap
         c.onUserMove = onUserMove
-        c.follow(cameraRequest, on: map)
+        let followed = c.follow(cameraRequest, on: map)
         c.showMyLocation(myLocation, on: map)
         if map.contentInset.bottom != bottomInset {
             map.contentInset = UIEdgeInsets(top: 0, left: 0, bottom: bottomInset, right: 0)
         }
         c.sync(items: items, selected: selected, on: map)
-        c.keepVisible(selected, coveredTop: coveredTop, coveredBottom: coveredBottom, on: map)
+        c.adjust(to: selected, followed: followed, coveredTop: coveredTop, coveredBottom: coveredBottom, on: map)
     }
 
     static func dismantleUIView(_ map: NMFMapView, coordinator: Coordinator) {
@@ -77,6 +77,8 @@ struct NaverMapView: UIViewRepresentable {
         var onClusterTap: (([Int], Double, Double) -> MapModel.ClusterTapAction)?
         var onUserMove: (() -> Void)?
         private var lastRequestId: Int?
+        /// 지금 옮기는 중인 카메라 요청 (멈추거나 다른 이동이 끊으면 nil)
+        private var movingRequestId: Int?
         private weak var map: NMFMapView?
         private var clusterer: NMCClusterer<PlaceKey>?
         private var keys: [Int: PlaceKey] = [:]
@@ -117,15 +119,36 @@ struct NaverMapView: UIViewRepresentable {
         }
 
         /// 새 카메라 요청이면 그 위치·줌으로 옮긴다 (멈춘 뒤 `onIdle`이 한 번 불린다).
-        func follow(_ request: MapModel.CameraRequest?, on map: NMFMapView) {
-            guard let request, request.id != lastRequestId else { return }
+        @discardableResult
+        func follow(_ request: MapModel.CameraRequest?, on map: NMFMapView) -> Bool {
+            guard let request, request.id != lastRequestId else { return false }
             lastRequestId = request.id
             let update = NMFCameraUpdate(
                 scrollTo: NMGLatLng(lat: request.center.lat, lng: request.center.lng), zoomTo: request.zoom)
             update.animation = .easeOut
             update.animationDuration = DesignTokens.Motion.sheet
             update.reason = Self.requestReason
-            map.moveCamera(update)
+            movingRequestId = request.id
+            map.moveCamera(update) { [weak self] _ in
+                // 앞선 요청의 끝이 새 요청의 표시를 지우지 않게
+                if self?.movingRequestId == request.id { self?.movingRequestId = nil }
+            }
+            return true
+        }
+
+        /// 고른 핀이 가려지면 옮긴다. 요청한 곳으로 옮기는 동안(시트가 접히며 가림 높이가 바뀌어도)은 옮기지 않는다:
+        /// 옮기는 중인 위치로 계산한 보정이 그 이동을 끊는다
+        func adjust(to item: PlaceSummary?, followed: Bool, coveredTop: CGFloat, coveredBottom: CGFloat, on map: NMFMapView) {
+            if followed || movingRequestId != nil {
+                markVisible(item, coveredTop: coveredTop, coveredBottom: coveredBottom)
+            } else {
+                keepVisible(item, coveredTop: coveredTop, coveredBottom: coveredBottom, on: map)
+            }
+        }
+
+        /// 지금 고른 핀은 카메라 요청이 화면 가운데로 데려온다: 따로 옮기지 않는다
+        func markVisible(_ item: PlaceSummary?, coveredTop: CGFloat, coveredBottom: CGFloat) {
+            lastFocus = item.map { ($0.id, coveredTop, coveredBottom) }
         }
 
         func showMyLocation(_ location: Coordinate?, on map: NMFMapView) {

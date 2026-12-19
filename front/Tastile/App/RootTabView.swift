@@ -36,18 +36,19 @@ struct RootTabView: View {
         // 앱이 켜질 때와 로그인·로그아웃 때 온보딩이 필요한지 보고, 즐겨찾기를 불러온다(로그아웃이면 비운다)
         .task(id: env.session.revision) { await env.onboarding.check() }
         .task(id: env.session.revision) { await env.bookmarks.load() }
-        // 리뷰를 쓰기 전 개수를 알아야 단계가 올랐는지 알 수 있다
+        // 리뷰를 쓰기 전 개수를 알아야 등급이 올랐는지 알 수 있다
         .task(id: env.session.revision) { await env.myReviews.load() }
-        // 취향 나무가 자랐을 때 가운데 카드
+        // 승급했거나 칭호를 얻었을 때 가운데 카드
         .overlay {
             ZStack {
-                if let stage = env.myReviews.levelUp {
-                    LevelUpCard(stage: stage) { env.myReviews.dismissLevelUp() }
+                if let celebration = env.myReviews.celebration {
+                    CelebrationCard(celebration: celebration) { env.myReviews.dismissCelebration() }
+                        .id(celebration) // 다음 카드는 2초를 새로 센다
                         .transition(reduceMotion ? .opacity
                                     : .scale(scale: DesignTokens.Size.levelUpScale).combined(with: .opacity))
                 }
             }
-            .animation(.spring(response: DesignTokens.Motion.sheet), value: env.myReviews.levelUp)
+            .animation(.spring(response: DesignTokens.Motion.sheet), value: env.myReviews.celebration)
         }
         // 하트 저장·해제 실패 문구 (어느 탭에서든 탭 바 위에)
         .overlay(alignment: .bottom) {
@@ -65,6 +66,11 @@ struct RootTabView: View {
     private func reviewed() {
         env.map.reviewed()
         env.myReviews.reviewed()
+    }
+
+    private func showOnMap(_ place: PlaceSummary) {
+        env.map.focus(on: place)
+        tab = .map
     }
 
     private func openProfile() {
@@ -97,7 +103,7 @@ struct RootTabView: View {
                                     .tag(Tab.map).toolbar(.hidden, for: .tabBar)
                 RecordsScreen(bookmarks: env.bookmarks, myReviews: env.myReviews, session: env.session, naver: env.naver,
                               api: env.api, onLogin: { showsLogin = true }, onProfile: openProfile, onReviewed: reviewed,
-                              onShowMap: { tab = .map })
+                              onShowMap: { tab = .map }, onSelectPlace: showOnMap)
                                     .tag(Tab.records).toolbar(.hidden, for: .tabBar)
             }
             CustomTabBar(items: Self.items, selectedID: tab.rawValue) { tab = Tab(rawValue: $0) ?? .map }
