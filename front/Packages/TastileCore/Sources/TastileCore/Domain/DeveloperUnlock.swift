@@ -1,4 +1,4 @@
-/// `내 정보`의 `개발자` 영역을 숨기는 장치: 버전 줄을 7번 누르면 열린다. 앱을 다시 켜면 다시 숨는다.
+/// 프로필 화면의 `개발자` 영역을 숨기는 장치: 버전 줄을 7번 누르면 열린다. 앱을 다시 켜면 다시 숨는다.
 public struct DeveloperUnlock: Equatable, Sendable {
     public static let requiredTaps = 7
 

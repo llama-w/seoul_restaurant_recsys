@@ -34,7 +34,7 @@ public final class BookmarkModel {
         self.onChanged = onChanged
     }
 
-    /// 즐겨찾기 탭 목록 (최근 저장 순)
+    /// 내 기록의 즐겨찾기 목록 (최근 저장 순)
     public var items: [PlaceSummary] { entries.filter { savedIds.contains($0.id) } }
 
     public func isSaved(_ placeId: Int) -> Bool { savedIds.contains(placeId) }
