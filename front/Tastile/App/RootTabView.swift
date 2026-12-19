@@ -88,19 +88,21 @@ struct RootTabView: View {
     }
 
     private var tabs: some View {
-        TabView(selection: $tab) {
-            MapScreen(model: env.map, location: env.location, session: env.session, naver: env.naver, api: env.api,
-                      bookmarks: env.bookmarks, onLogin: { showsLogin = true }, onReviewed: reviewed)
-                                .tag(Tab.map).toolbar(.hidden, for: .tabBar)
-            RecordsScreen(bookmarks: env.bookmarks, myReviews: env.myReviews, session: env.session, naver: env.naver,
-                          api: env.api, onLogin: { showsLogin = true }, onProfile: openProfile, onReviewed: reviewed,
-                          onShowMap: { tab = .map })
-                                .tag(Tab.records).toolbar(.hidden, for: .tabBar)
-        }
-        .tint(DesignTokens.warmOrange)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+        // 탭 막대를 TabView 의 safeAreaInset 으로 두면 안쪽 화면에 안전 영역이 전해지지 않아
+        // 상세의 `평점 남기기`와 지도 시트 아래가 막대 뒤에 가려진다. 그래서 위아래로 쌓는다
+        VStack(spacing: 0) {
+            TabView(selection: $tab) {
+                MapScreen(model: env.map, location: env.location, session: env.session, naver: env.naver, api: env.api,
+                          bookmarks: env.bookmarks, onLogin: { showsLogin = true }, onReviewed: reviewed)
+                                    .tag(Tab.map).toolbar(.hidden, for: .tabBar)
+                RecordsScreen(bookmarks: env.bookmarks, myReviews: env.myReviews, session: env.session, naver: env.naver,
+                              api: env.api, onLogin: { showsLogin = true }, onProfile: openProfile, onReviewed: reviewed,
+                              onShowMap: { tab = .map })
+                                    .tag(Tab.records).toolbar(.hidden, for: .tabBar)
+            }
             CustomTabBar(items: Self.items, selectedID: tab.rawValue) { tab = Tab(rawValue: $0) ?? .map }
         }
+        .tint(DesignTokens.warmOrange)
         .sheet(isPresented: $showsProfile, onDismiss: {
             if loginAfterProfile {
                 loginAfterProfile = false
