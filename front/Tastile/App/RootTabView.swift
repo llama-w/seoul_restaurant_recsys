@@ -1,7 +1,8 @@
 import SwiftUI
+import TastileCore
 
 struct RootTabView: View {
-    enum Tab: Hashable { case map, bookmarks, me }
+    enum Tab: String { case map, records }
 
     let env: AppEnvironment
 
@@ -12,6 +13,15 @@ struct RootTabView: View {
 
     @State private var tab: Tab = .map
     @State private var showsLogin = false
+    @State private var showsProfile = false
+    /// 프로필 시트가 다 닫힌 뒤 로그인 화면을 띄운다 (시트 위에는 겹쳐 띄울 수 없다)
+    @State private var loginAfterProfile = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    #if DEBUG
+    /// `-ShowDeveloperSection YES` 실행 인자로 처음부터 보이게 하고, 로그인 전에도 프로필을 열 수 있다 (UI 테스트)
+    private static let forcesDeveloper = UserDefaults.standard.bool(forKey: "ShowDeveloperSection")
+    @State private var developer = DeveloperUnlock(forced: forcesDeveloper)
+    #endif
 
     var body: some View {
         ZStack {
@@ -26,6 +36,19 @@ struct RootTabView: View {
         // 앱이 켜질 때와 로그인·로그아웃 때 온보딩이 필요한지 보고, 즐겨찾기를 불러온다(로그아웃이면 비운다)
         .task(id: env.session.revision) { await env.onboarding.check() }
         .task(id: env.session.revision) { await env.bookmarks.load() }
+        // 리뷰를 쓰기 전 개수를 알아야 단계가 올랐는지 알 수 있다
+        .task(id: env.session.revision) { await env.myReviews.load() }
+        // 취향 나무가 자랐을 때 가운데 카드
+        .overlay {
+            ZStack {
+                if let stage = env.myReviews.levelUp {
+                    LevelUpCard(stage: stage) { env.myReviews.dismissLevelUp() }
+                        .transition(reduceMotion ? .opacity
+                                    : .scale(scale: DesignTokens.Size.levelUpScale).combined(with: .opacity))
+                }
+            }
+            .animation(.spring(response: DesignTokens.Motion.sheet), value: env.myReviews.levelUp)
+        }
         // 하트 저장·해제 실패 문구 (어느 탭에서든 탭 바 위에)
         .overlay(alignment: .bottom) {
             BookmarkToast(bookmarks: env.bookmarks)
@@ -35,44 +58,55 @@ struct RootTabView: View {
     }
 
     private static let items = [
-        CustomTabBar.Item(id: "map", title: "지도", icon: "map", selectedIcon: "map.fill"),
-        CustomTabBar.Item(id: "bookmarks", title: "즐겨찾기", icon: "heart", selectedIcon: "heart.fill"),
-        CustomTabBar.Item(id: "me", title: "내 정보", icon: "person", selectedIcon: "person.fill"),
+        CustomTabBar.Item(id: Tab.map.rawValue, title: "지도", icon: "map", selectedIcon: "map.fill"),
+        CustomTabBar.Item(id: Tab.records.rawValue, title: "내 기록", icon: "leaf", selectedIcon: "leaf.fill"),
     ]
 
-    private static func id(_ tab: Tab) -> String {
-        switch tab {
-        case .map: "map"
-        case .bookmarks: "bookmarks"
-        case .me: "me"
-        }
+    private func reviewed() {
+        env.map.reviewed()
+        env.myReviews.reviewed()
     }
 
-    private static func tab(_ id: String) -> Tab {
-        switch id {
-        case "bookmarks": .bookmarks
-        case "me": .me
-        default: .map
+    private func openProfile() {
+        var opensSheet = env.session.isLoggedIn
+        #if DEBUG
+        opensSheet = opensSheet || Self.forcesDeveloper
+        #endif
+        if opensSheet { showsProfile = true } else { showsLogin = true }
+    }
+
+    private var profileSheet: some View {
+        let login = {
+            loginAfterProfile = true
+            showsProfile = false
         }
+        #if DEBUG
+        return ProfileScreen(session: env.session, profile: env.profile, api: env.api, developer: $developer, onLogin: login)
+        #else
+        return ProfileScreen(session: env.session, profile: env.profile, api: env.api, onLogin: login)
+        #endif
     }
 
     private var tabs: some View {
         TabView(selection: $tab) {
             MapScreen(model: env.map, location: env.location, session: env.session, naver: env.naver, api: env.api,
-                      bookmarks: env.bookmarks, onLogin: { showsLogin = true })
+                      bookmarks: env.bookmarks, onLogin: { showsLogin = true }, onReviewed: reviewed)
                                 .tag(Tab.map).toolbar(.hidden, for: .tabBar)
-            BookmarksScreen(bookmarks: env.bookmarks, session: env.session, map: env.map, naver: env.naver, api: env.api,
-                            onLogin: { showsLogin = true }, onShowMap: { tab = .map })
-                                .tag(Tab.bookmarks).toolbar(.hidden, for: .tabBar)
-            MyInfoScreen(session: env.session, profile: env.profile, myReviews: env.myReviews, bookmarks: env.bookmarks,
-                         map: env.map, naver: env.naver, api: env.api,
-                         onLogin: { showsLogin = true }, onShowMap: { tab = .map })
-                                .tag(Tab.me).toolbar(.hidden, for: .tabBar)
+            RecordsScreen(bookmarks: env.bookmarks, myReviews: env.myReviews, session: env.session, naver: env.naver,
+                          api: env.api, onLogin: { showsLogin = true }, onProfile: openProfile, onReviewed: reviewed,
+                          onShowMap: { tab = .map })
+                                .tag(Tab.records).toolbar(.hidden, for: .tabBar)
         }
         .tint(DesignTokens.warmOrange)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            CustomTabBar(items: Self.items, selectedID: Self.id(tab)) { tab = Self.tab($0) }
+            CustomTabBar(items: Self.items, selectedID: tab.rawValue) { tab = Tab(rawValue: $0) ?? .map }
         }
+        .sheet(isPresented: $showsProfile, onDismiss: {
+            if loginAfterProfile {
+                loginAfterProfile = false
+                showsLogin = true
+            }
+        }) { profileSheet }
         .fullScreenCover(isPresented: $showsLogin) {
             LoginScreen(session: env.session, onShowMap: {
                 showsLogin = false

@@ -1,19 +1,17 @@
 import SwiftUI
 import TastileCore
 
-/// 내가 남긴 리뷰 (place-my-reviews.md): 최근 순 카드, 누르면 가게 상세. 리뷰가 없으면 빈 상태와 `지도에서 찾아보기`.
-struct MyReviewsScreen: View {
+/// 내 기록의 내 리뷰 (place-my-reviews.md): 최근 순 카드, 누르면 가게 상세. 리뷰가 없으면 빈 상태와 `지도에서 찾아보기`.
+/// 스크롤과 당겨서 새로고침은 내 기록 화면이 맡는다.
+struct MyReviewsList: View {
     let model: MyReviewsModel
     let onOpen: (PlaceSummary) -> Void
     let onShowMap: () -> Void
 
     var body: some View {
         content
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(DesignTokens.background.ignoresSafeArea())
-            .navigationTitle("내가 남긴 리뷰")
-            .navigationBarTitleDisplayMode(.inline)
-            .task { await model.load() }
+            .frame(maxWidth: .infinity)
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier("reviews.list")
     }
 
@@ -21,45 +19,30 @@ struct MyReviewsScreen: View {
     private var content: some View {
         switch model.state {
         case .loading:
-            ProgressView().accessibilityIdentifier("reviews.loading")
+            ProgressView().padding(DesignTokens.Space.lg).accessibilityIdentifier("reviews.loading")
         case .empty:
-            message(MyReviewsModel.emptyText, id: "reviews.empty") {
-                Button(action: onShowMap) {
-                    Text(MyReviewsModel.emptyAction).font(.rounded(.subheadline)).foregroundStyle(.white)
-                        .padding(.horizontal, DesignTokens.Space.md).frame(height: 36)
-                        .background(DesignTokens.warmOrange, in: Capsule())
-                }
-                .buttonStyle(.pressable)
-                .accessibilityIdentifier("reviews.showMap")
+            EmptyState(emoji: TasteTree.Stage.seed.emoji, text: MyReviewsModel.emptyText, id: "reviews.empty") {
+                Button(MyReviewsModel.emptyAction, action: onShowMap)
+                    .buttonStyle(.secondaryAction)
+                    .padding(.horizontal, DesignTokens.Space.lg)
+                    .accessibilityIdentifier("reviews.showMap")
             }
         case .failed where model.cards.isEmpty:
-            message(MyReviewsModel.failureText, id: "reviews.failed") {
+            EmptyState(emoji: CategoryLabel.allEmoji, text: MyReviewsModel.failureText, id: "reviews.failed") {
                 Button(MyReviewsModel.retryText) { Task { await model.load() } }
-                    .tint(DesignTokens.primary).accessibilityIdentifier("reviews.retry")
+                    .buttonStyle(.secondaryAction)
+                    .padding(.horizontal, DesignTokens.Space.lg)
+                    .accessibilityIdentifier("reviews.retry")
             }
         case .loaded, .failed:
-            ScrollView {
-                LazyVStack(spacing: DesignTokens.Space.sm) {
-                    ForEach(model.cards) { card in
-                        Button { onOpen(card.place) } label: { MyReviewCardView(card: card) }
-                            .buttonStyle(.pressable)
-                            .accessibilityIdentifier("reviews.card.\(card.id)")
-                    }
+            LazyVStack(spacing: DesignTokens.Space.sm) {
+                ForEach(model.cards) { card in
+                    Button { onOpen(card.place) } label: { MyReviewCardView(card: card) }
+                        .buttonStyle(.pressable)
+                        .accessibilityIdentifier("reviews.card.\(card.id)")
                 }
-                .padding(DesignTokens.Space.md)
             }
-            .refreshable { await model.load() }
         }
-    }
-
-    private func message<Action: View>(_ text: String, id: String, @ViewBuilder action: () -> Action) -> some View {
-        VStack(spacing: DesignTokens.Space.sm) {
-            Text(CategoryLabel.allEmoji).font(.system(size: 36)).accessibilityHidden(true)
-            Text(text).font(.body).foregroundStyle(DesignTokens.onSurfaceVariant)
-                .accessibilityIdentifier(id)
-            action()
-        }
-        .padding(DesignTokens.Space.lg)
     }
 }
 
