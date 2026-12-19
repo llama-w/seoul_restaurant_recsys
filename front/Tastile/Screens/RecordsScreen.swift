@@ -26,18 +26,27 @@ struct RecordsScreen: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            ScrollView {
-                VStack(spacing: DesignTokens.Space.md) {
-                    header
-                    if session.isLoggedIn {
-                        records
-                    } else {
-                        guestCard
+            Group {
+                if session.isLoggedIn {
+                    ScrollView {
+                        VStack(spacing: DesignTokens.Space.md) {
+                            header
+                            records
+                        }
+                        .padding(DesignTokens.Space.md)
                     }
+                    .refreshable { await load() }
+                } else {
+                    // 안내 카드 하나는 제목 아래 남는 자리의 가운데에 둔다
+                    VStack(spacing: DesignTokens.Space.md) {
+                        header
+                        Spacer(minLength: 0)
+                        guestCard
+                        Spacer(minLength: 0)
+                    }
+                    .padding(DesignTokens.Space.md)
                 }
-                .padding(DesignTokens.Space.md)
             }
-            .refreshable { await load() }
             .background(DesignTokens.background.ignoresSafeArea())
             // 큰 제목은 프로필 동그라미와 한 줄에 직접 그린다. 제목은 상세의 뒤로 버튼에 쓰인다
             .navigationTitle("내 기록")
@@ -165,6 +174,5 @@ struct RecordsScreen: View {
         .padding(DesignTokens.Space.lg)
         .frame(maxWidth: .infinity)
         .whiteCard(radius: DesignTokens.Radius.panel)
-        .containerRelativeFrame(.vertical) // 화면 가운데
     }
 }
