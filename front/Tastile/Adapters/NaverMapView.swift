@@ -56,12 +56,7 @@ struct NaverMapView: UIViewRepresentable {
             map.contentInset = UIEdgeInsets(top: 0, left: 0, bottom: bottomInset, right: 0)
         }
         c.sync(items: items, selected: selected, on: map)
-        // 방금 요청한 곳으로 옮기는 중이면 옮기기 전 위치로 계산한 보정이 그 이동을 끊는다
-        if followed {
-            c.markVisible(selected, coveredTop: coveredTop, coveredBottom: coveredBottom)
-        } else {
-            c.keepVisible(selected, coveredTop: coveredTop, coveredBottom: coveredBottom, on: map)
-        }
+        c.adjust(to: selected, followed: followed, coveredTop: coveredTop, coveredBottom: coveredBottom, on: map)
     }
 
     static func dismantleUIView(_ map: NMFMapView, coordinator: Coordinator) {
@@ -82,6 +77,8 @@ struct NaverMapView: UIViewRepresentable {
         var onClusterTap: (([Int], Double, Double) -> MapModel.ClusterTapAction)?
         var onUserMove: (() -> Void)?
         private var lastRequestId: Int?
+        /// 지금 옮기는 중인 카메라 요청 (멈추거나 다른 이동이 끊으면 nil)
+        private var movingRequestId: Int?
         private weak var map: NMFMapView?
         private var clusterer: NMCClusterer<PlaceKey>?
         private var keys: [Int: PlaceKey] = [:]
@@ -131,8 +128,22 @@ struct NaverMapView: UIViewRepresentable {
             update.animation = .easeOut
             update.animationDuration = DesignTokens.Motion.sheet
             update.reason = Self.requestReason
-            map.moveCamera(update)
+            movingRequestId = request.id
+            map.moveCamera(update) { [weak self] _ in
+                // 앞선 요청의 끝이 새 요청의 표시를 지우지 않게
+                if self?.movingRequestId == request.id { self?.movingRequestId = nil }
+            }
             return true
+        }
+
+        /// 고른 핀이 가려지면 옮긴다. 요청한 곳으로 옮기는 동안(시트가 접히며 가림 높이가 바뀌어도)은 옮기지 않는다:
+        /// 옮기는 중인 위치로 계산한 보정이 그 이동을 끊는다
+        func adjust(to item: PlaceSummary?, followed: Bool, coveredTop: CGFloat, coveredBottom: CGFloat, on map: NMFMapView) {
+            if followed || movingRequestId != nil {
+                markVisible(item, coveredTop: coveredTop, coveredBottom: coveredBottom)
+            } else {
+                keepVisible(item, coveredTop: coveredTop, coveredBottom: coveredBottom, on: map)
+            }
         }
 
         /// 지금 고른 핀은 카메라 요청이 화면 가운데로 데려온다: 따로 옮기지 않는다
