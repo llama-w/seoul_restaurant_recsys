@@ -5,8 +5,8 @@
 
 > **상태**
 > - 백엔드: auth·place·recommend·gateway(Kong)·Redis Streams 이벤트·관측(Grafana)·부하 테스트(k6)까지 docker compose로 돌아갑니다. 수치는 [수치](#수치) 절
-> - **프론트엔드 (신규)**: iOS 앱(SwiftUI, 네이버 지도) 1단계 중 지도 홈까지 완성, 웹 지도 페이지(네이버 지도 JS) 완성. 화면은 [화면](#화면) 절
-> - 다음: iOS 로그인·식당 상세·리뷰 쓰기 화면, 추천 고도화, AWS 배포(Terraform)
+> - **iOS 앱**: 지도 홈, 검색, 로그인(이메일·카카오), 온보딩, 식당 상세, 리뷰 쓰기, 내 기록(먹 등급·칭호·즐겨찾기·내 리뷰)까지 완성. 웹 지도 페이지(네이버 지도 JS) 완성. 화면은 [화면](#화면) 절
+> - 다음: 즐겨찾기 폴더·공유 → 공개 맛집 리스트·좋아요 → AWS 배포(Terraform) → 2027년 1월 App Store
 
 ## 서비스
 | 서비스 | 폴더 | 스택 | 역할 |
@@ -16,7 +16,7 @@
 | recommend | `seoul_restaurant_recsys_rc` | Python, FastAPI, implicit(ALS), Redis | 후보 재정렬, 벡터 학습/갱신 |
 | recommend-worker | `seoul_restaurant_recsys_rc` | Python, Redis Streams | 리뷰 이벤트 소비, 유저 벡터 즉시 갱신(fold-in) |
 | gateway | `gateway/` | Kong | 라우팅, JWT 검증 |
-| **iOS 앱** | `front/` | Swift, SwiftUI, 네이버 지도 iOS SDK, XcodeGen | 지도 홈(화면 안 추천 20개), 로그인·리뷰(진행 중) |
+| **iOS 앱** | `front/` | Swift, SwiftUI, 네이버 지도 iOS SDK, XcodeGen | 지도 홈, 검색, 로그인, 식당 상세, 리뷰, 내 기록(먹 등급·칭호) |
 | **웹 지도** | `web/` | 정적 HTML/JS, 네이버 지도 JS v3, nginx | 지도 위 추천·타일 시연 (`/map`) |
 
 추천은 place가 bbox로 후보를 검색하고(PostGIS), 화면 안 가게마다 `0.6 × 취향 + 0.25 × 가까움(화면 가운데) + 0.15 × 평판`으로 점수를 매깁니다. 취향은 온보딩 최애와 내 리뷰 별점에서 나와 이용자가 한 명이어도 동작합니다. 취향이 없으면 평판 → 가까운 순입니다 ([place-taste-recommend](spec/features/place-taste-recommend.md)).
@@ -25,20 +25,31 @@
 ## 화면
 
 ### iOS 앱 (`front/`, SwiftUI)
-네이버 지도 iOS SDK 위에 화면 안 추천 20개를 번호 핀과 하단 시트 목록으로 보여 줍니다. 지도를 움직이면 0.3초 뒤 새 화면 기준으로 다시 추천하고(이전 요청은 취소). 핀을 누르면 목록이, 목록을 누르면 핀이 강조됩니다. 스펙: [front-ios-mvp](spec/features/front-ios-mvp.md), 실행: [front/README.md](front/README.md)
+네이버 지도 위에 화면 안 추천을 핀과 하단 목록으로 보여 줍니다. 리뷰를 쓰면 취향이 바뀌고, 리뷰 수에 따라 "먹 등급"이 오릅니다. 실행: [front/README.md](front/README.md)
 
 <p>
-  <img src="docs/img/ios-map-home.png" width="280" alt="iOS 지도 홈: 서울시청 주변 추천 핀 20개와 인기 서울 맛집 목록">
-  <img src="docs/img/ios-map-popularity.png" width="280" alt="네이버 지도 인증 실패 시 대체 화면: 지도 없이 서울시청 기준 목록">
+  <img src="docs/img/ios-records-hero.png" width="260" alt="내 기록: 먹고수 Lv.3, 칭호 가성비 헌터·카페 러버, 리뷰 쓰기·내 리뷰 버튼, 즐겨찾기 목록">
+  <img src="docs/img/ios-map-focus.png" width="260" alt="즐겨찾기를 눌러 지도가 성수 초밥으로 이동하고 핀과 목록이 선택된 화면">
+  <img src="docs/img/ios-title-earned.png" width="260" alt="리뷰를 남긴 뒤 '고독한 미식가 칭호를 얻었어요!' 알림">
 </p>
 
-*왼쪽: 지도 홈 (비로그인이라 `인기순`). 오른쪽: 지도 키가 없거나 인증에 실패해도 앱이 죽지 않고 서울시청 기준 목록을 보여 주는 대체 화면*
+*왼쪽: 내 기록 (먹 등급 + 칭호). 가운데: 즐겨찾기를 누르면 지도에서 그 가게로 이동. 오른쪽: 리뷰 뒤 새 칭호 알림. UI 테스트용 가짜 서버 데이터로 찍었습니다*
 
-- 구조: 순수 로직(좌표·bbox 계산, 응답 디코딩, 오류 분류, 상태 모델)은 UI·SDK를 import하지 않는 로컬 패키지 `TastileCore`로 분리해 시뮬레이터 없이 `swift test`로 검증합니다(52개). 앱 쪽은 지도 어댑터와 화면만 가집니다 — 백엔드와 같은 헥사고날 원칙
-- 토큰은 키체인에 저장, 요청마다 `X-Request-Id`를 남겨 백엔드 로그(Grafana)와 이어 봅니다. 401이면 인기순으로 폴백합니다
+| 화면 | 하는 일 | 스펙 |
+|---|---|---|
+| 지도 홈 | 화면 안 추천 핀·목록, 업종 칩, `취향`/`인기` 전환, 주소·역·가게 검색. 지도를 움직이면 0.3초 뒤 다시 추천 | [front-map-home-redesign](spec/features/front-map-home-redesign.md) |
+| 로그인·온보딩 | 이메일·카카오 로그인, 최애 음식 고르기 | [front-ios-mvp](spec/features/front-ios-mvp.md) |
+| 식당 상세·리뷰 | 평점·태그 요약, 별점·표정·태그(혼밥, 여럿이, 가성비, 웨이팅, 청결) 리뷰 | [front-restyle-screens](spec/features/front-restyle-screens.md) |
+| 내 기록 | 먹 등급, 칭호, 즐겨찾기(누르면 지도 이동), 내 리뷰 목록. 프로필 동그라미로 내 정보 | [front-my-records](spec/features/front-my-records.md), [front-meok-levels-hero](spec/features/front-meok-levels-hero.md) |
+
+**먹 등급** (리뷰 수): 🍼 먹린이(0) → 🍙 먹새내기(1) → 🔥 먹고수(3) → 😋 맛잘알(10) → 👑 먹신(30). 기기 언어가 한국어가 아니면 Food Baby → Food God.
+**칭호** (리뷰 5개 이상, 절반 넘게 해당): 🍜 고독한 미식가, 👨‍👩‍👧 회식 대장, 💰 가성비 헌터, ⏳ 웨이팅 장인, 업종 러버. 최대 2개를 보여 주고, 새로 얻으면 알림이 뜹니다.
+
+- 구조: 순수 로직(좌표·bbox, 응답 디코딩, 오류 분류, 상태 모델, 먹 등급·칭호 계산)은 UI·SDK를 import하지 않는 로컬 패키지 `TastileCore`로 분리해 시뮬레이터 없이 `swift test`로 검증합니다(266개). 앱 쪽은 지도 어댑터와 화면만 가집니다. 백엔드와 같은 헥사고날 원칙입니다
+- 토큰은 키체인에 저장하고, 요청마다 `X-Request-Id`를 남겨 백엔드 로그(Grafana)와 이어 봅니다. 401이면 인기순으로 폴백합니다
 - 지도 키는 gitignore된 `Secrets.xcconfig`로만 넣고, Client Secret은 앱에 넣지 않습니다
-- 디자인 시안: [docs/design/stitch](docs/design/stitch) (Google Stitch로 5개 화면 시안 → SwiftUI로 구현)
-- 진행: 지도 홈 ✅ / 로그인·가입 ⬜ / 식당 상세 ⬜ / 리뷰 쓰기 ⬜ / 내 정보 ⬜
+- 가짜 리뷰·가짜 이용자는 넣지 않습니다. 가게는 공공데이터(소상공인 상가정보)만 씁니다
+- 디자인 첫 시안: [docs/design/stitch](docs/design/stitch) (Google Stitch). 지금 화면은 따뜻한 주황·민트 톤으로 다시 만들었습니다
 
 ### 웹 지도 페이지 (`http://localhost:9000/map/`)
 지도를 움직이면 화면(bbox) 안 추천 20개가 마커와 목록으로 바뀝니다. 상태 줄에 응답의 `strategy`(`popularity`/`preference`/`als`)를 그대로 보여 줍니다. 스펙: [web-map-page](spec/features/web-map-page.md)
