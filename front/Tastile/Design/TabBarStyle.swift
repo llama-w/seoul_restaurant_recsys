@@ -33,6 +33,8 @@ struct CustomTabBar: View {
     let selectedID: String
     let onSelect: (String) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// 탭별 통 튀기 횟수. 고른 탭의 값만 올라가므로 그 아이콘만 한 번 튄다.
+    @State private var bounceCounts: [String: Int] = [:]
 
     var body: some View {
         HStack {
@@ -42,7 +44,7 @@ struct CustomTabBar: View {
                     VStack(spacing: DesignTokens.Space.xs) {
                         Image(systemName: selected ? item.selectedIcon : item.icon)
                             .font(.system(size: DesignTokens.Size.tabIcon, weight: .semibold))
-                            .symbolEffect(.bounce, options: .nonRepeating, isActive: selected && !reduceMotion)
+                            .symbolEffect(.bounce, value: bounceCounts[item.id, default: 0])
                         Text(item.title).font(.rounded(.caption2))
                     }
                     .foregroundStyle(selected ? DesignTokens.warmOrange : DesignTokens.onSurfaceVariant)
@@ -59,5 +61,9 @@ struct CustomTabBar: View {
         .padding(.horizontal, DesignTokens.Space.md).padding(.vertical, DesignTokens.Space.xs)
         .background(DesignTokens.surfaceLowest.ignoresSafeArea(edges: .bottom))
         .softShadow()
+        .onChange(of: selectedID) { _, newID in
+            guard !reduceMotion else { return }
+            bounceCounts[newID, default: 0] += 1
+        }
     }
 }
