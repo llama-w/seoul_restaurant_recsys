@@ -17,6 +17,8 @@ struct MapScreen: View {
     let bookmarks: BookmarkModel
     /// 로그인 화면을 띄운다 (닫히면 이 스택의 화면 그대로 돌아온다)
     let onLogin: () -> Void
+    /// 리뷰를 등록했을 때 (지도 새로고침, 취향 나무)
+    let onReviewed: () -> Void
 
     static let collapsedSheetHeight: CGFloat = 200
     /// 지도 위 검색·정렬 줄과 업종 줄이 가리는 높이 (상단 안전 영역 아래, 위 여백 포함). 고른 핀을 이 아래로 옮긴다
@@ -40,7 +42,7 @@ struct MapScreen: View {
                         }
                     case .review(let place):
                         ReviewWriteScreen(model: ReviewModel(place: place, api: api, session: session,
-                                                             onReviewed: { [model] in model.reviewed() })) { outcome in
+                                                             onReviewed: onReviewed)) { outcome in
                             switch outcome {
                             case .reviewed: path = []
                             case .loginRequired: onLogin()

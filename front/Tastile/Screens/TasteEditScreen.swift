@@ -1,7 +1,7 @@
 import SwiftUI
 import TastileCore
 
-/// 내 정보 > 음식 취향 바꾸기: 좋아하는 음식·싫어하는 음식 각각 0~3개. 최애로 고른 음식은 싫은 음식으로 고를 수 없다.
+/// 프로필 > 음식 취향 바꾸기: 좋아하는 음식·싫어하는 음식 각각 0~3개. 최애로 고른 음식은 싫은 음식으로 고를 수 없다.
 struct TasteEditScreen: View {
     let model: ProfileModel
     @Environment(\.dismiss) private var dismiss

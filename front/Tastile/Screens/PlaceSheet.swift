@@ -113,7 +113,7 @@ struct PlaceSheet: View {
     }
 }
 
-/// 가게 카드의 한 줄 (지도 시트, 즐겨찾기)
+/// 가게 카드의 한 줄 (지도 시트, 내 기록)
 struct PlaceRow: View {
     let item: PlaceSummary
 

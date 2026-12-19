@@ -65,6 +65,12 @@ enum DesignTokens {
         static let tabBarClearance: CGFloat = 96
         static let tabBar: CGFloat = 56
         static let tabIcon: CGFloat = 22
+        /// 내 기록 오른쪽 위 프로필 동그라미
+        static let profileButton: CGFloat = 36
+        /// 취향 나무 카드의 그림 원
+        static let treeBadge: CGFloat = 64
+        /// 단계 축하 카드가 나타날 때 시작 배율
+        static let levelUpScale: CGFloat = 0.8
     }
 
     /// 부드러운 그림자 하나로 통일 (진한 글씨색 8%, 반지름 12, 아래로 4)
@@ -77,6 +83,8 @@ enum DesignTokens {
     enum Motion {
         static let fast: Double = 0.12
         static let sheet: Double = 0.26
+        /// 단계 축하 카드가 떠 있는 시간(초)
+        static let levelUp: Double = 2
     }
 }
 

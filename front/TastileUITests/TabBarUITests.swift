@@ -11,13 +11,13 @@ final class TabBarUITests: XCTestCase {
         if skip.waitForExistence(timeout: 5) { skip.tap() }
 
         let map = app.buttons["tab.map"]
-        let me = app.buttons["tab.me"]
+        let records = app.buttons["tab.records"]
         XCTAssertTrue(map.waitForExistence(timeout: 10))
         XCTAssertTrue(map.isSelected)
-        XCTAssertFalse(me.isSelected)
-        me.tap()
-        XCTAssertTrue(me.isSelected)
+        XCTAssertFalse(records.isSelected)
+        records.tap()
+        XCTAssertTrue(records.isSelected)
         XCTAssertFalse(map.isSelected)
-        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "myinfo.version").firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.element("records.profile").waitForExistence(timeout: 10))
     }
 }

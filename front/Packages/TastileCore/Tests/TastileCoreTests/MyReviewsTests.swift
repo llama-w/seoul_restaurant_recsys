@@ -81,7 +81,7 @@ struct MyReviewsTests {
         let rig = Rig()
         await rig.model.load()
         #expect(rig.model.state == .empty)
-        #expect(MyReviewsModel.emptyText == "아직 남긴 리뷰가 없어요")
+        #expect(MyReviewsModel.emptyText == "첫 리뷰를 남기면 새싹이 돋아요")
         #expect(MyReviewsModel.emptyAction == "지도에서 찾아보기")
     }
 
@@ -113,5 +113,68 @@ struct MyReviewsTests {
         await rig.model.load()
         #expect(rig.model.state == .failed)
         #expect(rig.model.cards.count == 1)
+    }
+
+    // MARK: 취향 나무 (front-my-records.md)
+
+    private func items(_ count: Int) -> [MyReviewItem] { Array(repeating: item(), count: count) }
+
+    @Test func reviewCountIsUnknownUntilLoaded() async {
+        let rig = Rig()
+        #expect(rig.model.reviewCount == nil)
+        rig.api.myReviewsResult = .failure(.network("x"))
+        await rig.model.load()
+        #expect(rig.model.reviewCount == nil)
+        rig.api.myReviewsResult = .success(items(2))
+        await rig.model.load()
+        #expect(rig.model.reviewCount == 2)
+    }
+
+    @Test func reviewCountFromAnotherLoginIsUnknown() async {
+        let rig = Rig()
+        rig.api.myReviewsResult = .success(items(2))
+        await rig.model.load()
+        rig.session.pasteDevToken("other")
+        #expect(rig.model.reviewCount == nil)
+    }
+
+    @Test func reviewThatRaisesTheStageSetsLevelUp() async {
+        let rig = Rig()
+        rig.api.myReviewsResult = .success(items(2))
+        await rig.model.load()
+        rig.api.myReviewsResult = .success(items(3))
+        await rig.model.reviewed().value
+        #expect(rig.model.levelUp == .leaf)
+        #expect(rig.model.cards.count == 3)
+        rig.model.dismissLevelUp()
+        #expect(rig.model.levelUp == nil)
+    }
+
+    @Test func reviewWithinTheSameStageDoesNotCelebrate() async {
+        let rig = Rig()
+        rig.api.myReviewsResult = .success(items(3))
+        await rig.model.load()
+        rig.api.myReviewsResult = .success(items(4))
+        await rig.model.reviewed().value
+        #expect(rig.model.levelUp == nil)
+    }
+
+    @Test func unknownPreviousCountDoesNotCelebrate() async {
+        let rig = Rig()
+        rig.api.myReviewsResult = .success(items(3))
+        await rig.model.reviewed().value
+        #expect(rig.model.levelUp == nil)
+        #expect(rig.model.reviewCount == 3)
+    }
+
+    @Test func logoutClearsLevelUp() async {
+        let rig = Rig()
+        await rig.model.load()
+        rig.api.myReviewsResult = .success(items(1))
+        await rig.model.reviewed().value
+        #expect(rig.model.levelUp == .sprout)
+        rig.session.logout()
+        await rig.model.load()
+        #expect(rig.model.levelUp == nil)
     }
 }

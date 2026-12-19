@@ -65,18 +65,25 @@ public struct MyReviewCard: Equatable, Identifiable, Sendable {
     }
 }
 
-/// 내가 남긴 리뷰 화면. 열 때마다 `load`. 실패하면 직전 카드를 두고 `failed`.
+/// 내 리뷰 목록과 취향 나무의 리뷰 수. 열 때마다 `load`. 실패하면 직전 카드를 두고 `failed`.
 @MainActor @Observable
 public final class MyReviewsModel {
     public enum State: Equatable, Sendable { case loading, loaded, empty, failed }
 
-    public static let emptyText = "아직 남긴 리뷰가 없어요"
+    public static let emptyText = "첫 리뷰를 남기면 새싹이 돋아요"
     public static let emptyAction = "지도에서 찾아보기"
     public static let failureText = "불러오지 못했어요"
     public static let retryText = "다시 시도"
 
     public private(set) var cards: [MyReviewCard] = []
     public private(set) var state: State = .loading
+    /// 방금 리뷰로 올라간 단계 (축하 카드). 닫으면 nil
+    public private(set) var levelUp: TasteTree.Stage?
+    /// `cards`를 받아 온 로그인 상태
+    private var loadedRevision: Int?
+
+    /// 지금 로그인 상태에서 한 번이라도 받아 왔을 때만 (모르면 nil: 씨앗으로 보이거나 잘못 축하하지 않게)
+    public var reviewCount: Int? { loadedRevision == session.revision ? cards.count : nil }
 
     private let api: TastileAPI
     private let session: SessionModel
@@ -90,6 +97,7 @@ public final class MyReviewsModel {
         guard session.isLoggedIn else {
             cards = []
             state = .empty
+            levelUp = nil
             return
         }
         let revision = session.revision
@@ -100,10 +108,25 @@ public final class MyReviewsModel {
             }
             guard revision == session.revision else { return }
             cards = items.map(MyReviewCard.init)
+            loadedRevision = revision
             state = cards.isEmpty ? .empty : .loaded
         } catch {
             guard revision == session.revision else { return }
             state = .failed
         }
     }
+
+    /// 리뷰 등록 뒤: 목록을 다시 받아 단계가 올랐는지 본다.
+    /// 이전 개수는 호출하는 순간 잡는다 (화면이 다시 보이며 부르는 `load`가 먼저 끝날 수 있다).
+    @discardableResult
+    public func reviewed() -> Task<Void, Never> {
+        let before = reviewCount
+        return Task {
+            await load()
+            guard let before, let after = reviewCount, TasteTree.didLevelUp(before: before, after: after) else { return }
+            levelUp = TasteTree.stage(reviewCount: after)
+        }
+    }
+
+    public func dismissLevelUp() { levelUp = nil }
 }

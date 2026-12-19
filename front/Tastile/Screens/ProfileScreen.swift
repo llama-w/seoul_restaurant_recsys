@@ -4,40 +4,29 @@ import TastileCore
 import UIKit
 #endif
 
-/// 내 정보: 맨 위 프로필 카드(닉네임, 로그인 상태 한 줄, 바꾸기), 아래 카드들(내가 남긴 리뷰, 음식 취향 바꾸기, 로그아웃).
+/// 프로필 (내 기록 오른쪽 위 동그라미 → 시트): 맨 위 프로필 카드(닉네임, 로그인 상태 한 줄, 바꾸기),
+/// 아래 카드들(음식 취향 바꾸기, 로그아웃).
 /// 디버그 빌드에서만 맨 아래 버전 줄을 7번 누르면 "개발자" 영역이 나타난다 (앱을 다시 켜면 숨는다).
-struct MyInfoScreen: View {
+struct ProfileScreen: View {
     let session: SessionModel
     let profile: ProfileModel
-    let myReviews: MyReviewsModel
-    let bookmarks: BookmarkModel
-    let map: MapModel
-    let naver: NaverAuth
     let api: APIClient
+    #if DEBUG
+    /// 시트를 닫았다 열어도 남도록 탭 화면이 들고 있다
+    @Binding var developer: DeveloperUnlock
+    #endif
     let onLogin: () -> Void
-    /// `지도에서 찾아보기`: 지도 탭으로 옮긴다
-    let onShowMap: () -> Void
 
-    enum Route: Hashable {
-        case reviews
-        case detail(PlaceSummary)
-        case review(PlaceSummary)
-    }
-
-    @State private var path: [Route] = []
+    @Environment(\.dismiss) private var dismiss
     @State private var editingNickname = false
     @State private var nicknameDraft = ""
-    #if DEBUG
-    /// `-ShowDeveloperSection YES` 실행 인자로 처음부터 보이게 할 수 있다 (UI 테스트)
-    @State private var developer = DeveloperUnlock(forced: UserDefaults.standard.bool(forKey: "ShowDeveloperSection"))
-    #endif
 
     var body: some View {
-        NavigationStack(path: $path) {
+        NavigationStack {
             ScrollView {
                 VStack(spacing: DesignTokens.Space.sm) {
                     profileCard
-                    if session.isLoggedIn { reviewsRow; tasteRow; logoutRow }
+                    if session.isLoggedIn { tasteRow; logoutRow }
                     #if DEBUG
                     if developer.isUnlocked { DeveloperSection(session: session, api: api) }
                     versionLine
@@ -46,30 +35,16 @@ struct MyInfoScreen: View {
                 .padding(DesignTokens.Space.md)
             }
             .background(DesignTokens.background.ignoresSafeArea())
-            .navigationTitle("내 정보")
-            .task(id: session.revision) { await profile.load() }
-            .task(id: session.revision) { await myReviews.load() }
-            .navigationDestination(for: Route.self) { route in
-                switch route {
-                case .reviews:
-                    MyReviewsScreen(model: myReviews, onOpen: { path.append(.detail($0)) }, onShowMap: {
-                        path = []
-                        onShowMap()
-                    })
-                case .detail(let place):
-                    PlaceDetailScreen(place: place, api: api, showsMap: naver.showsMap, bookmarks: bookmarks, onLogin: onLogin) {
-                        if session.isLoggedIn { path.append(.review(place)) } else { onLogin() }
-                    }
-                case .review(let place):
-                    ReviewWriteScreen(model: ReviewModel(place: place, api: api, session: session,
-                                                         onReviewed: { [map] in map.reviewed() })) { outcome in
-                        switch outcome {
-                        case .reviewed: path = [.reviews]
-                        case .loginRequired: onLogin()
-                        }
-                    }
+            .navigationTitle("프로필")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("닫기") { dismiss() }
+                        .tint(DesignTokens.primary)
+                        .accessibilityIdentifier("profile.close")
                 }
             }
+            .task(id: session.revision) { await profile.load() }
             .alert("닉네임 바꾸기", isPresented: $editingNickname) {
                 TextField("2~12자", text: $nicknameDraft)
                     .accessibilityIdentifier("myinfo.nicknameField")
@@ -78,6 +53,10 @@ struct MyInfoScreen: View {
             } message: {
                 Text("실명이나 연락처는 쓰지 마세요")
             }
+        }
+        // 로그아웃하면 닫는다 (로그인 전의 동그라미는 로그인 화면을 연다)
+        .onChange(of: session.isLoggedIn) { _, loggedIn in
+            if !loggedIn { dismiss() }
         }
     }
 
@@ -128,25 +107,16 @@ struct MyInfoScreen: View {
         .whiteCard()
     }
 
-    private var reviewsRow: some View {
-        NavigationLink(value: Route.reviews) {
-            row("내가 남긴 리뷰", trailing: "\(myReviews.cards.count)")
-        }
-        .buttonStyle(.pressable)
-        .accessibilityIdentifier("myinfo.reviews")
-    }
-
     private var tasteRow: some View {
-        NavigationLink { TasteEditScreen(model: profile) } label: { row("음식 취향 바꾸기", trailing: nil) }
+        NavigationLink { TasteEditScreen(model: profile) } label: { row("음식 취향 바꾸기") }
             .buttonStyle(.pressable)
             .accessibilityIdentifier("myinfo.taste")
     }
 
-    private func row(_ title: String, trailing: String?) -> some View {
+    private func row(_ title: String) -> some View {
         HStack {
             Text(title).font(.rounded(.body, weight: .semibold)).foregroundStyle(DesignTokens.onSurface)
             Spacer()
-            if let trailing { Text(trailing).font(.rounded(.body)).foregroundStyle(DesignTokens.onSurfaceVariant) }
             Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(DesignTokens.onSurfaceVariant)
         }
         .padding(DesignTokens.Space.md)

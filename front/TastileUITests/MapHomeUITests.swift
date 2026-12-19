@@ -54,4 +54,19 @@ final class MapHomeUITests: XCTestCase {
         card.tap()
         XCTAssertTrue(element(app, "detail.name").waitForExistence(timeout: 10))
     }
+
+    /// 직접 그린 탭 막대가 상세의 `평점 남기기`를 가리지 않는다. 비로그인이라 누르면 로그인 화면이 열릴 뿐이다
+    func testWriteReviewButtonSitsAboveTheTabBar() {
+        let app = XCUIApplication()
+        app.openRecordsLoggedOut()
+        app.buttons["tab.map"].tap()
+        let card = element(app, "place.row.1")
+        XCTAssertTrue(card.waitForExistence(timeout: 20), "서버(:9000)가 떠 있어야 한다")
+        card.tap()
+        let write = element(app, "detail.writeReview")
+        XCTAssertTrue(write.waitForExistence(timeout: 10))
+        XCTAssertLessThanOrEqual(write.frame.maxY, app.buttons["tab.map"].frame.minY)
+        write.tap()
+        XCTAssertTrue(element(app, "login.kakao").waitForExistence(timeout: 10))
+    }
 }
