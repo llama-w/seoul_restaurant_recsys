@@ -31,16 +31,15 @@ struct RecordsScreen: View {
             ScrollView {
                 VStack(spacing: 0) {
                     if session.isLoggedIn {
-                        hero
+                        hero.overlay(alignment: .topTrailing) { profileButton }
                         records.padding(DesignTokens.Space.md)
                     } else {
-                        guestHero
+                        guestHero.overlay(alignment: .topTrailing) { profileButton }
                         guestButtons.padding(DesignTokens.Space.md)
                     }
                 }
             }
             .refreshable { if session.isLoggedIn { await load() } }
-            .overlay(alignment: .topTrailing) { profileButton.padding(DesignTokens.Space.md) }
             // 상태 막대 자리까지 주인공 영역의 색을 잇는다
             .background(alignment: .top) { DesignTokens.heroTop.ignoresSafeArea(edges: .top).frame(height: 0) }
             .background(DesignTokens.background.ignoresSafeArea())
@@ -76,6 +75,7 @@ struct RecordsScreen: View {
         _ = await (saved, reviews)
     }
 
+    /// 주인공 영역 오른쪽 위에 띄운다. 영역과 함께 스크롤돼 목록의 버튼을 가리지 않는다
     private var profileButton: some View {
         Button(action: onProfile) {
             Text("🙂")
@@ -87,6 +87,7 @@ struct RecordsScreen: View {
         .buttonStyle(.pressable)
         .accessibilityLabel("프로필")
         .accessibilityIdentifier("records.profile")
+        .padding(DesignTokens.Space.md)
     }
 
     /// 리뷰 수를 아직 모르면(불러오는 중·실패) 등급을 말하지 않는다

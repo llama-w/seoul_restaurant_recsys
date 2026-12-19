@@ -44,4 +44,18 @@ final class MyReviewsUITests: XCTestCase {
         XCTAssertTrue(selected.waitForExistence(timeout: 10))
         XCTAssertTrue(selected.label.contains(name), selected.label)
     }
+
+    /// 프로필 동그라미는 주인공 영역 위에 있다: 위로 밀면 함께 올라가 즐겨찾기의 하트를 가리지 않는다
+    func testProfileButtonScrollsAwayWithTheHero() throws {
+        let app = try openRecordsLoggedIn()
+        let hero = app.element("records.hero")
+        let profile = app.element("records.profile")
+        XCTAssertTrue(app.element("records.tree").waitForExistence(timeout: 10))
+        let heroTop = hero.frame.minY
+        let profileTop = profile.frame.minY
+        app.swipeUp()
+        let heroMoved = heroTop - hero.frame.minY
+        try XCTSkipIf(heroMoved < 20, "즐겨찾기가 적어 스크롤되지 않는 사용자")
+        XCTAssertEqual(profileTop - profile.frame.minY, heroMoved, accuracy: 2)
+    }
 }
