@@ -41,6 +41,8 @@ struct RecordsScreen: View {
             }
             .refreshable { if session.isLoggedIn { await load() } }
             .overlay(alignment: .topTrailing) { profileButton.padding(DesignTokens.Space.md) }
+            // 상태 막대 자리까지 주인공 영역의 색을 잇는다
+            .background(alignment: .top) { DesignTokens.heroTop.ignoresSafeArea(edges: .top).frame(height: 0) }
             .background(DesignTokens.background.ignoresSafeArea())
             // 첫 화면에는 제목 줄이 없다. 제목은 상세·내 리뷰의 뒤로 버튼에 쓰인다
             .navigationTitle("내 기록")
@@ -219,6 +221,7 @@ struct RecordsScreen: View {
                 .buttonStyle(.secondaryAction)
                 .accessibilityIdentifier("records.email")
         }
+        .multilineTextAlignment(.center)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("records.guest")
     }
