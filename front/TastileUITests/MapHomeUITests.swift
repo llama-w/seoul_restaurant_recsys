@@ -7,6 +7,7 @@ final class MapHomeUITests: XCTestCase {
     private func launch(offline: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         if offline { app.launchEnvironment["TASTILE_API_BASE_URL"] = "http://127.0.0.1:1" }
+        app.disableHeroAnimation()
         app.launch()
         return app
     }

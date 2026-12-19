@@ -2,7 +2,7 @@ import SwiftUI
 import TastileCore
 
 /// 내 기록의 내 리뷰 (place-my-reviews.md): 최근 순 카드, 누르면 가게 상세. 리뷰가 없으면 빈 상태와 `지도에서 찾아보기`.
-/// 스크롤과 당겨서 새로고침은 내 기록 화면이 맡는다.
+/// 스크롤과 당겨서 새로고침은 감싸는 화면이 맡는다.
 struct MyReviewsList: View {
     let model: MyReviewsModel
     let onOpen: (PlaceSummary) -> Void
@@ -21,7 +21,7 @@ struct MyReviewsList: View {
         case .loading:
             ProgressView().padding(DesignTokens.Space.lg).accessibilityIdentifier("reviews.loading")
         case .empty:
-            EmptyState(emoji: TasteTree.Stage.seed.emoji, text: MyReviewsModel.emptyText, id: "reviews.empty") {
+            EmptyState(emoji: "🌰", text: MyReviewsModel.emptyText, id: "reviews.empty") {
                 Button(MyReviewsModel.emptyAction, action: onShowMap)
                     .buttonStyle(.secondaryAction)
                     .padding(.horizontal, DesignTokens.Space.lg)

@@ -50,13 +50,18 @@ struct NaverMapView: UIViewRepresentable {
         c.onSelect = onSelect
         c.onClusterTap = onClusterTap
         c.onUserMove = onUserMove
-        c.follow(cameraRequest, on: map)
+        let followed = c.follow(cameraRequest, on: map)
         c.showMyLocation(myLocation, on: map)
         if map.contentInset.bottom != bottomInset {
             map.contentInset = UIEdgeInsets(top: 0, left: 0, bottom: bottomInset, right: 0)
         }
         c.sync(items: items, selected: selected, on: map)
-        c.keepVisible(selected, coveredTop: coveredTop, coveredBottom: coveredBottom, on: map)
+        // 방금 요청한 곳으로 옮기는 중이면 옮기기 전 위치로 계산한 보정이 그 이동을 끊는다
+        if followed {
+            c.markVisible(selected, coveredTop: coveredTop, coveredBottom: coveredBottom)
+        } else {
+            c.keepVisible(selected, coveredTop: coveredTop, coveredBottom: coveredBottom, on: map)
+        }
     }
 
     static func dismantleUIView(_ map: NMFMapView, coordinator: Coordinator) {
@@ -117,8 +122,9 @@ struct NaverMapView: UIViewRepresentable {
         }
 
         /// 새 카메라 요청이면 그 위치·줌으로 옮긴다 (멈춘 뒤 `onIdle`이 한 번 불린다).
-        func follow(_ request: MapModel.CameraRequest?, on map: NMFMapView) {
-            guard let request, request.id != lastRequestId else { return }
+        @discardableResult
+        func follow(_ request: MapModel.CameraRequest?, on map: NMFMapView) -> Bool {
+            guard let request, request.id != lastRequestId else { return false }
             lastRequestId = request.id
             let update = NMFCameraUpdate(
                 scrollTo: NMGLatLng(lat: request.center.lat, lng: request.center.lng), zoomTo: request.zoom)
@@ -126,6 +132,12 @@ struct NaverMapView: UIViewRepresentable {
             update.animationDuration = DesignTokens.Motion.sheet
             update.reason = Self.requestReason
             map.moveCamera(update)
+            return true
+        }
+
+        /// 지금 고른 핀은 카메라 요청이 화면 가운데로 데려온다: 따로 옮기지 않는다
+        func markVisible(_ item: PlaceSummary?, coveredTop: CGFloat, coveredBottom: CGFloat) {
+            lastFocus = item.map { ($0.id, coveredTop, coveredBottom) }
         }
 
         func showMyLocation(_ location: Coordinate?, on map: NMFMapView) {

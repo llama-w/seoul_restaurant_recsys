@@ -5,6 +5,11 @@ extension XCUIApplication {
         descendants(matching: .any).matching(identifier: id).firstMatch
     }
 
+    /// 떠다니는 그림이 계속 움직이면 앱이 조용해지기를 오래 기다린다
+    func disableHeroAnimation() {
+        if !launchArguments.contains("-DisableHeroAnimation") { launchArguments += ["-DisableHeroAnimation", "YES"] }
+    }
+
     /// 온보딩을 마치지 않은 사용자면 덮개가 탭 바를 가린다
     func skipOnboarding() {
         let skip = buttons["건너뛰기"]
@@ -13,6 +18,7 @@ extension XCUIApplication {
 
     /// 이전 실행의 로그인이 키체인에 남아 있을 수 있으니 로그아웃 상태의 `내 기록`에서 시작한다
     func openRecordsLoggedOut() {
+        disableHeroAnimation()
         launch()
         skipOnboarding()
         buttons["tab.records"].tap()

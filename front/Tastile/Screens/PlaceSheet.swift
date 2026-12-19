@@ -70,6 +70,7 @@ struct PlaceSheet: View {
                 .buttonStyle(.pressable)
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isButton)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
                 .accessibilityIdentifier("place.row.\(item.rank)")
             BookmarkButton(place: item, bookmarks: bookmarks, onLogin: onLogin)
                 .padding(.trailing, DesignTokens.Space.sm)

@@ -5,7 +5,7 @@ import XCTest
 final class MyReviewsUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
-    func testLoggedInRecordsShowTreeReviewsAndProfile() throws {
+    private func openRecordsLoggedIn() throws -> XCUIApplication {
         let token = ProcessInfo.processInfo.environment["TASTILE_TEST_TOKEN"] ?? ""
         try XCTSkipIf(token.isEmpty, "TEST_RUNNER_TASTILE_TEST_TOKEN 없음")
         let app = XCUIApplication()
@@ -13,16 +13,35 @@ final class MyReviewsUITests: XCTestCase {
         app.openRecordsLoggedOut()
         app.pasteDevToken(token)
         app.skipOnboarding()
+        return app
+    }
+
+    func testLoggedInRecordsShowTreeReviewsAndProfile() throws {
+        let app = try openRecordsLoggedIn()
         XCTAssertTrue(app.element("records.tree").waitForExistence(timeout: 10))
-        XCTAssertTrue(app.element("records.segment.bookmarks").exists)
-        app.element("records.segment.reviews").tap()
+        XCTAssertTrue(app.element("records.writeReview").exists)
+        app.element("records.myReviews").tap()
         XCTAssertTrue(app.element("reviews.list").waitForExistence(timeout: 10))
         let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'reviews.card.'")).firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 10))
         card.tap()
         XCTAssertTrue(app.element("detail.name").waitForExistence(timeout: 10))
-        app.navigationBars.buttons.firstMatch.tap()
+        app.navigationBars.buttons.firstMatch.tap() // 상세 → 내 리뷰
+        app.navigationBars.buttons.firstMatch.tap() // 내 리뷰 → 내 기록
         app.element("records.profile").tap()
         XCTAssertTrue(app.element("myinfo.version").waitForExistence(timeout: 10))
+    }
+
+    func testTappingABookmarkSelectsItOnTheMap() throws {
+        let app = try openRecordsLoggedIn()
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'bookmarks.row.'")).firstMatch
+        try XCTSkipIf(!row.waitForExistence(timeout: 10), "즐겨찾기가 없는 사용자")
+        let name = row.label.components(separatedBy: ",")[0]
+        row.tap()
+        XCTAssertTrue(app.buttons["tab.map"].isSelected)
+        let selected = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'place.row.' AND selected == true"))
+            .firstMatch
+        XCTAssertTrue(selected.waitForExistence(timeout: 10))
+        XCTAssertTrue(selected.label.contains(name), selected.label)
     }
 }
