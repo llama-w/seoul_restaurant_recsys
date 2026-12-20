@@ -11,9 +11,11 @@ import com.example.seoul_restaurant_recsys_place.domain.BoundingBox
 import com.example.seoul_restaurant_recsys_place.domain.InvalidBoundingBoxException
 import com.example.seoul_restaurant_recsys_place.domain.InvalidFolderException
 import com.example.seoul_restaurant_recsys_place.domain.InvalidPreferenceException
+import com.example.seoul_restaurant_recsys_place.domain.InvalidReportException
 import com.example.seoul_restaurant_recsys_place.domain.InvalidReviewException
 import com.example.seoul_restaurant_recsys_place.domain.NewBookmarkFolder
 import com.example.seoul_restaurant_recsys_place.domain.NewReview
+import com.example.seoul_restaurant_recsys_place.domain.PublicLists
 import tools.jackson.core.JacksonException
 import tools.jackson.databind.json.JsonMapper
 
@@ -127,4 +129,23 @@ private fun folderFields(jsonMapper: JsonMapper, raw: String?): (String) -> Stri
             it.stringValue()
         }
     }
+}
+
+/** 프로필 경로의 유저 id. X-User-Id와 같은 규칙. */
+internal fun parseProfileUserId(raw: String): Long =
+    raw.takeIf { POSITIVE_DECIMAL.matches(it) }?.toLongOrNull()
+        ?: throw InvalidUserIdException("userId는 양의 정수여야 합니다.")
+
+/** 신고 본문 `{"reason"?: 문자열}`. 본문은 없어도 된다. 형식 오류는 모두 PLACE_INVALID_REPORT. */
+internal fun parseReportReason(jsonMapper: JsonMapper, raw: String?): String? {
+    if (raw.isNullOrBlank()) return null
+    val node = try {
+        jsonMapper.readTree(raw)
+    } catch (_: JacksonException) {
+        null
+    }
+    if (node == null || !node.isObject) throw InvalidReportException("본문은 JSON 객체여야 합니다.")
+    val reason = node.get("reason")?.takeUnless { it.isNull } ?: return null
+    if (!reason.isString) throw InvalidReportException("reason은 문자열이어야 합니다.")
+    return PublicLists.reportReason(reason.stringValue())
 }
