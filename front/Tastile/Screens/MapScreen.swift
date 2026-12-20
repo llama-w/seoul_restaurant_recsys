@@ -17,14 +17,20 @@ struct MapScreen: View {
     let bookmarks: BookmarkModel
     /// 로그인 화면을 띄운다 (닫히면 이 스택의 화면 그대로 돌아온다)
     let onLogin: () -> Void
+    /// 리뷰를 등록했을 때 (지도 새로고침, 먹 등급)
+    let onReviewed: () -> Void
 
     static let collapsedSheetHeight: CGFloat = 200
-    /// 지도 위 검색창·칩·업종 줄이 가리는 높이 (상단 안전 영역 아래). 고른 핀을 이 아래로 옮긴다
-    static let overlayHeight: CGFloat = 140
+    /// 지도 위 검색·정렬 줄과 업종 줄이 가리는 높이 (상단 안전 영역 아래, 위 여백 포함). 고른 핀을 이 아래로 옮긴다
+    static let overlayHeight: CGFloat = DesignTokens.Space.sm + DesignTokens.Size.searchRow
+        + DesignTokens.Space.sm + DesignTokens.Size.categoryPill
+    static let locateButtonSize: CGFloat = 44
     @State private var expanded = false
     @State private var path: [Route] = []
     /// 검색 화면 (열 때마다 새 모델: 지난 검색어를 남기지 않는다)
     @State private var search: SearchModel?
+    /// 이미 화면에 반영한 `model.focusCount`
+    @State private var handledFocus = 0
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -38,7 +44,7 @@ struct MapScreen: View {
                         }
                     case .review(let place):
                         ReviewWriteScreen(model: ReviewModel(place: place, api: api, session: session,
-                                                             onReviewed: { [model] in model.reviewed() })) { outcome in
+                                                             onReviewed: onReviewed)) { outcome in
                             switch outcome {
                             case .reviewed: path = []
                             case .loginRequired: onLogin()
@@ -47,6 +53,15 @@ struct MapScreen: View {
                     }
                 }
         }
+    }
+
+    /// 즐겨찾기에서 가게를 골랐을 때: 열려 있던 상세·검색을 닫고 시트를 접어 핀이 보이게 한다
+    private func showFocusedPlace() {
+        guard handledFocus != model.focusCount else { return }
+        handledFocus = model.focusCount
+        path = []
+        search = nil
+        expanded = false
     }
 
     /// 검색 결과: 그 위치로 지도를 옮기고(멈추면 추천을 한 번 부른다), 가게면 상세도 연다. 고른 업종은 그대로다.
@@ -67,42 +82,15 @@ struct MapScreen: View {
             ZStack(alignment: .bottom) {
                 mapLayer(size: geo.size, sheetHeight: sheetHeight, topInset: geo.safeAreaInsets.top)
                 VStack(spacing: DesignTokens.Space.sm) {
-                    SearchBar { search = SearchModel(api: api) }
-                    ChipRow(active: model.activeChip, onTasteTap: model.tasteChipNeedsLogin ? onLogin : nil)
+                    SearchSortCard(activeSort: model.activeSort,
+                                   onSearch: { search = SearchModel(api: api) },
+                                   onTasteTap: model.tasteChipNeedsLogin ? onLogin : nil)
+                        .padding(.horizontal, DesignTokens.Space.md)
                     CategoryRow(selected: model.selectedCategory) { model.selectCategory($0) }
-                        .padding(.horizontal, -DesignTokens.Space.md)
-                    banners
                     Spacer()
                 }
-                .padding(.horizontal, DesignTokens.Space.md)
                 .padding(.top, DesignTokens.Space.sm)
-                LocateButton { Task { await location.locateMe() } }
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                    .padding(.trailing, DesignTokens.Space.md)
-                    .padding(.bottom, sheetHeight + DesignTokens.Space.sm)
-                if let notice = location.notice {
-                    Toast(text: notice, identifier: "map.notice")
-                        .padding(.bottom, sheetHeight + DesignTokens.Space.sm + 52)
-                        .transition(.opacity)
-                        .task {
-                            do {
-                                try await Task.sleep(for: .seconds(3))
-                                location.dismissNotice()
-                            } catch {}
-                        }
-                }
-                if let toast = model.toast {
-                    Toast(text: toast, identifier: "map.toast")
-                        .padding(.bottom, sheetHeight + DesignTokens.Space.sm)
-                        .transition(.opacity)
-                        .task {
-                            // 화면 전환으로 작업이 취소되면 닫지 않는다 (지도로 돌아오면 다시 2초)
-                            do {
-                                try await Task.sleep(for: .seconds(2))
-                                model.dismissToast()
-                            } catch {}
-                        }
-                }
+                bottomOverlay(sheetHeight: sheetHeight)
                 PlaceSheet(model: model, bookmarks: bookmarks, expanded: $expanded, height: sheetHeight, onOpen: { item in
                     model.select(placeId: item.id)
                     path.append(.detail(item))
@@ -110,6 +98,7 @@ struct MapScreen: View {
             }
             .animation(.easeOut(duration: DesignTokens.Motion.fast), value: model.toast)
             .animation(.easeOut(duration: DesignTokens.Motion.fast), value: location.notice)
+            .animation(.easeOut(duration: DesignTokens.Motion.fast), value: model.alert)
         }
         .fullScreenCover(isPresented: Binding(get: { search != nil }, set: { if !$0 { search = nil } })) {
             if let search {
@@ -128,14 +117,58 @@ struct MapScreen: View {
         }
         // 앱을 켤 때 한 번 위치 권한을 묻고 시작 위치를 정한다 (두 번째부터는 아무것도 하지 않는다)
         .task { await location.start() }
+        // 가려져 있을 때는 onChange가 오지 않을 수 있어 onAppear에서도 확인한다
+        .onChange(of: model.focusCount) { showFocusedPlace() }
         // 로그인·로그아웃·토큰 변경 뒤 새 상태로 다시 불러온다 (탭이 가려져 있어도)
         // 탭이 가려져 있을 때는 onChange가 오지 않을 수 있어 지도 탭으로 돌아올 때도 확인한다
         .onChange(of: session.revision) { model.reloadIfSessionChanged() }
         // 즐겨찾기를 바꾼 뒤 지도로 돌아오면(상세에서 뒤로, 다른 탭에서) 다시 부른다 (place-bookmarks.md)
         .onAppear {
+            showFocusedPlace()
             model.reloadIfSessionChanged()
             model.reloadIfStale()
         }
+    }
+
+    /// 시트 바로 위: 토스트·알림 → (알림 알약 + 내 위치 버튼). 알림 알약이 있으면 토스트는 그 위에 뜬다.
+    private func bottomOverlay(sheetHeight: CGFloat) -> some View {
+        VStack(spacing: DesignTokens.Space.sm) {
+            Spacer()
+            if let notice = location.notice {
+                Toast(text: notice, identifier: "map.notice")
+                    .transition(.opacity)
+                    .task {
+                        do {
+                            try await Task.sleep(for: .seconds(3))
+                            location.dismissNotice()
+                        } catch {}
+                    }
+            }
+            if let toast = model.toast {
+                Toast(text: toast, identifier: "map.toast")
+                    .transition(.opacity)
+                    .task {
+                        // 화면 전환으로 작업이 취소되면 닫지 않는다 (지도로 돌아오면 다시 2초)
+                        do {
+                            try await Task.sleep(for: .seconds(2))
+                            model.dismissToast()
+                        } catch {}
+                    }
+            }
+            HStack(alignment: .bottom, spacing: DesignTokens.Space.sm) {
+                if let alert = model.alert {
+                    AlertPill(text: alert == .relogin ? "다시 로그인해 주세요" : "추천을 불러오지 못했어요",
+                              actionTitle: alert == .relogin ? "닫기" : "다시 시도") {
+                        if alert == .relogin { session.dismissReloginBanner() } else { model.retry() }
+                    }
+                    .transition(.opacity)
+                }
+                Spacer(minLength: 0)
+                LocateButton { Task { await location.locateMe() } }
+            }
+        }
+        .padding(.horizontal, DesignTokens.Space.md)
+        .padding(.bottom, sheetHeight + DesignTokens.Space.sm)
     }
 
     @ViewBuilder
@@ -144,7 +177,9 @@ struct MapScreen: View {
             NaverMapView(
                 items: model.clusteredItems, selected: model.selectedItem,
                 bottomInset: Self.collapsedSheetHeight,
-                coveredTop: topInset + Self.overlayHeight, coveredBottom: sheetHeight,
+                coveredTop: topInset + Self.overlayHeight,
+                // 내 위치 버튼 높이까지 가린 영역으로 친다 (고른 점이 버튼 밑에 숨지 않게)
+                coveredBottom: sheetHeight + Self.locateButtonSize + DesignTokens.Space.sm,
                 cameraRequest: model.cameraRequest, myLocation: model.myLocation,
                 onIdle: { model.cameraIdle(bounds: $0, movedForSelection: $1) },
                 onSelect: { id in
@@ -177,16 +212,6 @@ struct MapScreen: View {
                                   width: size.width, height: size.height - Self.collapsedSheetHeight)
         model.reload(bounds: bounds)
     }
-
-    @ViewBuilder
-    private var banners: some View {
-        if model.loadFailed {
-            Banner(text: "추천을 불러오지 못했어요", actionTitle: "다시 시도") { model.retry() }
-        }
-        if session.reloginRequired {
-            Banner(text: "다시 로그인해 주세요", actionTitle: "닫기") { session.dismissReloginBanner() }
-        }
-    }
 }
 
 private struct NoMapView: View {
@@ -210,43 +235,59 @@ private struct NoMapView: View {
     }
 }
 
-private struct ChipRow: View {
-    let active: MapModel.Chip?
-    /// 비로그인일 때만: `내 취향 추천`을 누르면 로그인 화면 (로그인하면 지도로 돌아와 취향 추천을 부른다)
+/// ① 검색과 정렬을 한 줄로: 흰 카드 하나에 왼쪽 검색, 오른쪽 정렬 토글.
+/// 정렬 토글은 지금 보이는 추천 종류를 보여 준다. 비로그인이 `취향`을 누르면 로그인 화면이 열린다.
+private struct SearchSortCard: View {
+    let activeSort: MapModel.Chip
+    let onSearch: () -> Void
+    /// 비로그인일 때만 (로그인하면 지도로 돌아와 취향 추천을 부른다)
     let onTasteTap: (() -> Void)?
 
     var body: some View {
         HStack(spacing: DesignTokens.Space.sm) {
-            if let onTasteTap {
-                // 누르는 영역만 44pt 로 넓히고 줄 높이는 그대로 둔다 (로그인 여부로 지도 위 높이가 바뀌지 않게)
-                Button(action: onTasteTap) {
-                    chip("내 취향 추천", isActive: false)
-                        .padding(.vertical, 10).contentShape(Rectangle()).padding(.vertical, -10)
+            Button(action: onSearch) {
+                HStack(spacing: DesignTokens.Space.sm) {
+                    Image(systemName: "magnifyingglass")
+                    Text("주소, 역, 가게 검색").lineLimit(1)
+                    Spacer(minLength: 0)
                 }
-                    .buttonStyle(.plain)
-                    .accessibilityHint("로그인하면 내 취향으로 추천해요")
-                    .accessibilityIdentifier("map.chip.taste")
-            } else {
-                chip("내 취향 추천", isActive: active == .personalized)
+                .font(.subheadline).foregroundStyle(DesignTokens.onSurfaceVariant)
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
             }
-            chip("인기순", isActive: active == .popular)
-            Spacer()
+            .buttonStyle(.plain)
+            .accessibilityLabel("주소, 역, 가게 검색")
+            .accessibilityIdentifier("map.search")
+            HStack(spacing: 2) {
+                segment("취향", isActive: activeSort == .personalized, id: "map.sort.taste") { onTasteTap?() }
+                segment("인기", isActive: activeSort == .popular, id: "map.sort.popular") {}
+            }
+            .padding(2)
+            .background(DesignTokens.surfaceLow, in: Capsule())
         }
+        .padding(.leading, DesignTokens.Space.md).padding(.trailing, DesignTokens.Space.sm)
+        .frame(height: DesignTokens.Size.searchRow)
+        .background(DesignTokens.surfaceLowest, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.control))
+        .softShadow()
     }
 
-    /// 표시 전용(비로그인의 `내 취향 추천`만 버튼). 지도 위를 덜 가리게 작게 둔다.
-    private func chip(_ title: String, isActive: Bool) -> some View {
-        Text(title)
-            .font(.caption.weight(.semibold))
-            .padding(.horizontal, 10).padding(.vertical, DesignTokens.Space.xs)
-            .foregroundStyle(isActive ? Color.white : DesignTokens.onSurfaceVariant)
-            .background(isActive ? DesignTokens.warmOrange : DesignTokens.surfaceLowest, in: Capsule())
-            .shadow(color: DesignTokens.onSurface.opacity(0.10), radius: 8, y: 4)
-            .accessibilityAddTraits(isActive ? .isSelected : [])
+    private func segment(_ title: String, isActive: Bool, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.rounded(.footnote))
+                .foregroundStyle(isActive ? Color.white : DesignTokens.onSurfaceVariant)
+                .padding(.horizontal, 12).frame(height: 32)
+                .background(isActive ? DesignTokens.warmOrange : Color.clear, in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.pressable)
+        .accessibilityIdentifier(id)
+        .accessibilityAddTraits(isActive ? .isSelected : [])
+        .accessibilityHint(onTasteTap != nil && id == "map.sort.taste" ? "로그인하면 내 취향으로 추천해요" : "")
     }
 }
 
-/// 업종 줄: 가로로 밀어 하나만 고른다. 위 표시 칩(캡슐, 눌러도 아무 일 없음)과 달리 테두리 있는 버튼이다.
+/// ② 업종 알약: 가로로 밀어 하나만 고른다. 이름 앞 그림 문자는 화면 읽기에서 읽지 않는다.
 private struct CategoryRow: View {
     let selected: String?
     let onSelect: (String?) -> Void
@@ -254,59 +295,38 @@ private struct CategoryRow: View {
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: DesignTokens.Space.sm) {
-                item("전체", code: nil)
+                item("전체", emoji: CategoryLabel.allEmoji, code: nil)
                 ForEach(CategoryLabel.codes, id: \.self) { code in
-                    item(CategoryLabel.label(for: code), code: code)
+                    item(CategoryLabel.label(for: code), emoji: CategoryLabel.emoji(for: code), code: code)
                 }
             }
+            .padding(.vertical, DesignTokens.Space.sm) // 그림자가 잘리지 않게
         }
         .contentMargins(.horizontal, DesignTokens.Space.md, for: .scrollContent)
+        .frame(height: DesignTokens.Size.categoryPill)
     }
 
-    private func item(_ title: String, code: String?) -> some View {
+    private func item(_ title: String, emoji: String, code: String?) -> some View {
         let isSelected = selected == code
         return Button {
             // 고른 업종을 다시 누르면 모델이 전체로 돌린다. 이미 전체일 때 `전체`는 다시 부르지 않는다
             if code != nil || selected != nil { onSelect(code) }
         } label: {
-            Text(title)
-                .font(.footnote.weight(isSelected ? .bold : .medium))
-                .foregroundStyle(isSelected ? Color.white : DesignTokens.onSurface)
-                .padding(.horizontal, 14).frame(height: 32)
-                .background(isSelected ? DesignTokens.onSurface : DesignTokens.surfaceLowest,
-                            in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
-                .overlay(RoundedRectangle(cornerRadius: DesignTokens.Radius.card)
-                    .stroke(isSelected ? Color.clear : DesignTokens.outlineVariant, lineWidth: 1))
-                // 보이는 높이는 32pt, 탭 영역은 44pt
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
+            HStack(spacing: 4) {
+                Text(emoji).accessibilityHidden(true)
+                Text(title)
+            }
+            .font(.rounded(.footnote, weight: isSelected ? .bold : .semibold))
+            .foregroundStyle(isSelected ? Color.white : DesignTokens.onSurface)
+            .padding(.horizontal, 12).frame(height: DesignTokens.Size.categoryPill)
+            .background(isSelected ? DesignTokens.warmOrange : DesignTokens.surfaceLowest, in: Capsule())
+            .softShadow()
+            .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressable)
+        .accessibilityElement(children: .combine)
         .accessibilityLabel(code == nil ? "전체 업종" : title)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-}
-
-/// 지도 맨 위 검색창 모양의 버튼: 누르면 검색 화면이 열린다.
-private struct SearchBar: View {
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: DesignTokens.Space.sm) {
-                Image(systemName: "magnifyingglass").foregroundStyle(DesignTokens.onSurfaceVariant)
-                Text("주소, 역, 가게 검색").foregroundStyle(DesignTokens.onSurfaceVariant)
-                Spacer()
-            }
-            .font(.subheadline)
-            .padding(.horizontal, DesignTokens.Space.md).frame(height: 44)
-            .background(DesignTokens.surfaceLowest, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
-            .shadow(color: DesignTokens.onSurface.opacity(0.10), radius: 8, y: 4)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("주소, 역, 가게 검색")
-        .accessibilityIdentifier("map.search")
     }
 }
 
@@ -318,9 +338,9 @@ private struct LocateButton: View {
         Button(action: action) {
             Image(systemName: "location.fill")
                 .font(.body.weight(.semibold)).foregroundStyle(DesignTokens.primary)
-                .frame(width: 44, height: 44)
+                .frame(width: MapScreen.locateButtonSize, height: MapScreen.locateButtonSize)
                 .background(DesignTokens.surfaceLowest, in: Circle())
-                .shadow(color: DesignTokens.onSurface.opacity(0.15), radius: 8, y: 4)
+                .softShadow()
         }
         .buttonStyle(.plain)
         .accessibilityLabel("내 위치")
@@ -342,18 +362,23 @@ private struct Toast: View {
     }
 }
 
-private struct Banner: View {
+/// ④ 알림 알약: 시트 바로 위. 크림 바탕에 진한 글씨, 오른쪽에 주황 글씨 버튼.
+private struct AlertPill: View {
     let text: String
     let actionTitle: String
     let action: () -> Void
 
     var body: some View {
-        HStack {
-            Text(text).font(.subheadline).foregroundStyle(DesignTokens.onSurface)
-            Spacer()
-            Button(actionTitle, action: action).font(.subheadline.weight(.semibold)).tint(DesignTokens.primary)
+        HStack(spacing: DesignTokens.Space.sm) {
+            Text(text).font(.footnote.weight(.semibold)).foregroundStyle(DesignTokens.onSurface).lineLimit(1)
+            Button(actionTitle, action: action)
+                .font(.footnote.weight(.bold)).foregroundStyle(DesignTokens.warmOrange)
+                .buttonStyle(.pressable)
         }
-        .padding(DesignTokens.Space.md)
-        .background(DesignTokens.errorContainer, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
+        .padding(.horizontal, DesignTokens.Space.md).frame(height: 40)
+        .background(DesignTokens.surfaceLow, in: Capsule())
+        .softShadow()
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("map.alert")
     }
 }

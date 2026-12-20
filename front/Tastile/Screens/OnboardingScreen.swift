@@ -10,7 +10,7 @@ struct OnboardingScreen: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: DesignTokens.Space.lg) {
                     VStack(alignment: .leading, spacing: DesignTokens.Space.xs) {
-                        Text("좋아하는 음식을 골라 주세요").font(.title2.weight(.bold)).foregroundStyle(DesignTokens.onSurface)
+                        Text("좋아하는 음식을 골라 주세요 😋").font(.rounded(.title2)).foregroundStyle(DesignTokens.onSurface)
                             .accessibilityIdentifier("onboarding.title")
                         Text("3개까지 고를 수 있어요. 고른 음식이 추천 위쪽에 나와요")
                             .font(.subheadline).foregroundStyle(DesignTokens.onSurfaceVariant)
@@ -18,8 +18,7 @@ struct OnboardingScreen: View {
                     FoodButtonGroups(groups: model.visibleGroups, picker: model.picker, idPrefix: "food") { model.toggle($0) }
                     if !model.showsAll {
                         Button("더 보기") { withAnimation { model.showAll() } }
-                            .font(.footnote.weight(.semibold)).foregroundStyle(DesignTokens.primary)
-                            .frame(maxWidth: .infinity)
+                            .buttonStyle(.secondaryAction)
                             .accessibilityIdentifier("onboarding.more")
                     }
                 }
@@ -35,14 +34,11 @@ struct OnboardingScreen: View {
             if let message = model.message {
                 Text(message).font(.footnote).foregroundStyle(DesignTokens.error)
             }
-            Button { Task { await model.start() } } label: {
-                Text("시작하기").font(.body.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 48)
-                    .foregroundStyle(.white)
-                    .background(DesignTokens.warmOrange, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
-            }
-            .accessibilityIdentifier("onboarding.start")
+            Button("시작하기") { Task { await model.start() } }
+                .buttonStyle(.primaryAction)
+                .accessibilityIdentifier("onboarding.start")
             Button("건너뛰기") { Task { await model.skip() } }
-                .font(.footnote.weight(.semibold)).foregroundStyle(DesignTokens.onSurfaceVariant)
+                .font(.rounded(.footnote, weight: .semibold)).foregroundStyle(DesignTokens.onSurfaceVariant)
                 .accessibilityIdentifier("onboarding.skip")
         }
         .disabled(model.isSaving)

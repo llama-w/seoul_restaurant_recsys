@@ -12,10 +12,13 @@ final class AppEnvironment {
     let onboarding: OnboardingModel
     let profile: ProfileModel
     let bookmarks: BookmarkModel
+    let myReviews: MyReviewsModel
     let naver = NaverAuth()
 
     init() {
-        let raw = (Bundle.main.object(forInfoDictionaryKey: "TastileAPIBaseURL") as? String) ?? ""
+        // XCUITest가 서버가 꺼진 상태를 만들 때 쓴다
+        let override = ProcessInfo.processInfo.environment["TASTILE_API_BASE_URL"]
+        let raw = override ?? (Bundle.main.object(forInfoDictionaryKey: "TastileAPIBaseURL") as? String) ?? ""
         let base = URL(string: raw.isEmpty ? "http://localhost:9000" : raw)!
         api = APIClient(baseURL: base)
         let tokens = KeychainTokenStore()
@@ -28,5 +31,6 @@ final class AppEnvironment {
         profile = ProfileModel(api: api, session: session, onTasteSaved: { map.reload() })
         // 즐겨찾기를 바꾸면 지도로 돌아올 때 다시 부른다 (place-bookmarks.md)
         bookmarks = BookmarkModel(api: api, session: session, onChanged: { map.markStale() })
+        myReviews = MyReviewsModel(api: api, session: session)
     }
 }

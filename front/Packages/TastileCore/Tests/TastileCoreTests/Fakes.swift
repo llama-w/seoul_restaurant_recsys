@@ -150,6 +150,16 @@ final class FakeAPI: TastileAPI, @unchecked Sendable {
         try await bookmarkHandler?(placeId, saved)
     }
 
+    // MARK: 내 리뷰 목록 (place-my-reviews.md)
+
+    var myReviewsResult: Result<[MyReviewItem], APIError> = .success([])
+    private(set) var myReviewsTokens: [String] = []
+
+    func myReviews(token: String) async throws -> [MyReviewItem] {
+        lock.withLock { myReviewsTokens.append(token) }
+        return try myReviewsResult.get()
+    }
+
     // MARK: 리뷰 선택 버튼 (place-review-tags.md)
 
     var reviewTagsResult: Result<[ReviewTagCount], APIError> = .success([])

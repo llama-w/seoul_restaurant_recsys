@@ -1,6 +1,6 @@
 # Tastile iOS 앱 (front)
 
-SwiftUI 앱. 스펙: [spec/features/front-ios-mvp.md](../spec/features/front-ios-mvp.md). 백엔드는 로컬 gateway(`http://localhost:9000`)를 쓴다.
+SwiftUI 앱. 스펙: [front-ios-mvp](../spec/features/front-ios-mvp.md)에서 시작해 `spec/features/front-*.md`로 이어진다 (지도 홈, 화면 재디자인, 내 기록, 먹 등급). 백엔드는 로컬 gateway(`http://localhost:9000`)를 쓴다.
 
 ## 준비물 (한 번)
 1. Xcode 설치. `xcode-select`가 Command Line Tools면 명령 앞에 `export DEVELOPER_DIR=/Applications/Xcode-<버전>.app/Contents/Developer`를 붙인다 (`scripts/test.sh`는 비어 있으면 `Xcode-27.1.0.app`을 기본으로 쓴다)

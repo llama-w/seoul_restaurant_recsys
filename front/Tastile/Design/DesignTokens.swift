@@ -15,10 +15,18 @@ enum DesignTokens {
     static let background = Color(hex: 0xFFF8F6)
     static let surfaceLowest = Color(hex: 0xFFFFFF)
     static let surfaceLow = Color(hex: 0xFFF1ED)
+    /// 복숭아 (primary-container 옅은 값): 업종 그림 문자 원, 고른 카드 바탕
+    static let primaryContainerSoft = Color(hex: 0xFFEDE8)
     static let surfaceContainer = Color(hex: 0xFFE9E3)
     static let outlineVariant = Color(hex: 0xE3BFB4)
+    /// 내 기록 주인공 영역의 세로 그라데이션: 연한 민트 → 크림
+    static let heroTop = Color(hex: 0xDDF3EA)
+    static let heroBottom = background
     static let error = Color(hex: 0xBA1A1A)
     static let errorContainer = Color(hex: 0xFFDAD6)
+    /// 카카오 디자인 가이드: 노란 배경, 85% 검정 글자 (규정이라 그대로 쓴다)
+    static let kakaoYellow = Color(hex: 0xFEE500)
+    static let kakaoLabel = Color.black.opacity(0.85)
 
     enum Space {
         static let xs: CGFloat = 4
@@ -33,11 +41,105 @@ enum DesignTokens {
         static let card: CGFloat = 12
         /// 상세·리뷰 쓰기의 카드 (rounded.lg)
         static let panel: CGFloat = 16
+        /// 검색·정렬 카드
+        static let control: CGFloat = 16
+        /// 주 버튼·보조 버튼
+        static let button: CGFloat = 16
+    }
+
+    enum Size {
+        static let searchRow: CGFloat = 48
+        static let categoryPill: CGFloat = 34
+        static let emojiBadge: CGFloat = 40
+        static let selectedBorder: CGFloat = 1.5
+        static let pressedScale: CGFloat = 0.96
+        static let button: CGFloat = 52
+        static let bigEmoji: CGFloat = 36
+        static let heroEmoji: CGFloat = 56
+        static let reviewStar: CGFloat = 56
+        static let reviewStarFont: CGFloat = 36
+        static let mapPreview: CGFloat = 160
+        static let selectablePill: CGFloat = 44
+        static let hairline: CGFloat = 1
+        static let editorMin: CGFloat = 120
+        static let editorInset: CGFloat = 5
+        static let rowInset: CGFloat = 10
+        /// 아래 탭 막대 높이 + 위 여백 (하트 저장 실패 문구가 탭 막대 위에 뜨는 자리)
+        static let tabBarClearance: CGFloat = 96
+        static let tabBar: CGFloat = 56
+        static let tabIcon: CGFloat = 22
+        /// 내 기록 오른쪽 위 프로필 동그라미
+        static let profileButton: CGFloat = 36
+        /// 내 기록 주인공 영역
+        static let hero: CGFloat = 300
+        static let heroCharacter: CGFloat = 140
+        static let heroShadow = CGSize(width: 120, height: 16)
+        static let heroSnack: CGFloat = 28
+        /// 떠다니는 음식 그림이 위아래로 움직이는 폭
+        static let heroFloat: CGFloat = 8
+        static let progressBar: CGFloat = 10
+        /// 내 기록의 반반 버튼
+        static let actionCard: CGFloat = 72
+        /// 등급 축하 카드가 나타날 때 시작 배율
+        static let levelUpScale: CGFloat = 0.8
+    }
+
+    /// 부드러운 그림자 하나로 통일 (진한 글씨색 8%, 반지름 12, 아래로 4)
+    enum Shadow {
+        static let color = onSurface.opacity(0.08)
+        static let radius: CGFloat = 12
+        static let y: CGFloat = 4
+    }
+
+    /// 떠다니는 음식 그림: 주인공 영역 안의 자리(0~1)와 반 주기(초, 왕복은 두 배)
+    enum Hero {
+        static let snacks: [(emoji: String, x: CGFloat, y: CGFloat, halfPeriod: Double)] = [
+            ("💛", 0.14, 0.26, 1.0), ("🍜", 0.86, 0.34, 1.3), ("🍣", 0.11, 0.56, 1.7),
+            ("🥟", 0.88, 0.62, 1.1), ("☕", 0.24, 0.72, 1.5), ("🍰", 0.76, 0.16, 2.0),
+        ]
+        static let shadowOpacity: Double = 0.12
     }
 
     enum Motion {
         static let fast: Double = 0.12
         static let sheet: Double = 0.26
+        /// 등급·칭호 축하 카드가 떠 있는 시간(초)
+        static let levelUp: Double = 2
+    }
+}
+
+extension View {
+    func softShadow() -> some View {
+        shadow(color: DesignTokens.Shadow.color, radius: DesignTokens.Shadow.radius, y: DesignTokens.Shadow.y)
+    }
+}
+
+/// 누르는 동안 0.96배로 작아졌다가 스프링으로 돌아온다. "동작 줄이기"가 켜져 있으면 하지 않는다.
+struct PressableStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        PressableBody(configuration: configuration)
+    }
+
+    private struct PressableBody: View {
+        let configuration: ButtonStyleConfiguration
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        var body: some View {
+            configuration.label
+                .scaleEffect(configuration.isPressed && !reduceMotion ? DesignTokens.Size.pressedScale : 1)
+                .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.5), value: configuration.isPressed)
+        }
+    }
+}
+
+extension ButtonStyle where Self == PressableStyle {
+    static var pressable: PressableStyle { PressableStyle() }
+}
+
+extension Font {
+    /// 시스템 글꼴의 둥근 모양 (제목, 정렬 토글, 업종 알약, 가게 이름)
+    static func rounded(_ style: Font.TextStyle, weight: Font.Weight = .bold) -> Font {
+        .system(style, design: .rounded, weight: weight)
     }
 }
 

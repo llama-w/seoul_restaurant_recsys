@@ -50,13 +50,13 @@ struct NaverMapView: UIViewRepresentable {
         c.onSelect = onSelect
         c.onClusterTap = onClusterTap
         c.onUserMove = onUserMove
-        c.follow(cameraRequest, on: map)
+        let followed = c.follow(cameraRequest, on: map)
         c.showMyLocation(myLocation, on: map)
         if map.contentInset.bottom != bottomInset {
             map.contentInset = UIEdgeInsets(top: 0, left: 0, bottom: bottomInset, right: 0)
         }
         c.sync(items: items, selected: selected, on: map)
-        c.keepVisible(selected, coveredTop: coveredTop, coveredBottom: coveredBottom, on: map)
+        c.adjust(to: selected, followed: followed, coveredTop: coveredTop, coveredBottom: coveredBottom, on: map)
     }
 
     static func dismantleUIView(_ map: NMFMapView, coordinator: Coordinator) {
@@ -77,10 +77,14 @@ struct NaverMapView: UIViewRepresentable {
         var onClusterTap: (([Int], Double, Double) -> MapModel.ClusterTapAction)?
         var onUserMove: (() -> Void)?
         private var lastRequestId: Int?
+        /// 지금 옮기는 중인 카메라 요청 (멈추거나 다른 이동이 끊으면 nil)
+        private var movingRequestId: Int?
         private weak var map: NMFMapView?
         private var clusterer: NMCClusterer<PlaceKey>?
         private var keys: [Int: PlaceKey] = [:]
         private let selectedMarker = NMFMarker()
+        /// 지금 그려진 고른 핀의 가게 id (바뀔 때만 이미지를 다시 만든다)
+        private var selectedPinKey: Int?
         /// 마지막 카메라 이동이 선택 때문인지 (사용자 제스처 등 다른 이동이 오면 거짓)
         private var movingForSelection = false
         /// 같은 선택·같은 가림 높이에 대해 한 번만 옮긴다
@@ -104,8 +108,6 @@ struct NaverMapView: UIViewRepresentable {
             let clusterer = builder.build()
             clusterer.mapView = map
             self.clusterer = clusterer
-            selectedMarker.iconImage = NMFOverlayImage(image: PinImage.selected(), reuseIdentifier: "pin-selected")
-            selectedMarker.anchor = CGPoint(x: 0.5, y: 0.5)
             selectedMarker.zIndex = 300
             selectedMarker.isForceShowIcon = true
             selectedMarker.touchHandler = { _ in true }
@@ -117,15 +119,36 @@ struct NaverMapView: UIViewRepresentable {
         }
 
         /// 새 카메라 요청이면 그 위치·줌으로 옮긴다 (멈춘 뒤 `onIdle`이 한 번 불린다).
-        func follow(_ request: MapModel.CameraRequest?, on map: NMFMapView) {
-            guard let request, request.id != lastRequestId else { return }
+        @discardableResult
+        func follow(_ request: MapModel.CameraRequest?, on map: NMFMapView) -> Bool {
+            guard let request, request.id != lastRequestId else { return false }
             lastRequestId = request.id
             let update = NMFCameraUpdate(
                 scrollTo: NMGLatLng(lat: request.center.lat, lng: request.center.lng), zoomTo: request.zoom)
             update.animation = .easeOut
             update.animationDuration = DesignTokens.Motion.sheet
             update.reason = Self.requestReason
-            map.moveCamera(update)
+            movingRequestId = request.id
+            map.moveCamera(update) { [weak self] _ in
+                // 앞선 요청의 끝이 새 요청의 표시를 지우지 않게
+                if self?.movingRequestId == request.id { self?.movingRequestId = nil }
+            }
+            return true
+        }
+
+        /// 고른 핀이 가려지면 옮긴다. 요청한 곳으로 옮기는 동안(시트가 접히며 가림 높이가 바뀌어도)은 옮기지 않는다:
+        /// 옮기는 중인 위치로 계산한 보정이 그 이동을 끊는다
+        func adjust(to item: PlaceSummary?, followed: Bool, coveredTop: CGFloat, coveredBottom: CGFloat, on map: NMFMapView) {
+            if followed || movingRequestId != nil {
+                markVisible(item, coveredTop: coveredTop, coveredBottom: coveredBottom)
+            } else {
+                keepVisible(item, coveredTop: coveredTop, coveredBottom: coveredBottom, on: map)
+            }
+        }
+
+        /// 지금 고른 핀은 카메라 요청이 화면 가운데로 데려온다: 따로 옮기지 않는다
+        func markVisible(_ item: PlaceSummary?, coveredTop: CGFloat, coveredBottom: CGFloat) {
+            lastFocus = item.map { ($0.id, coveredTop, coveredBottom) }
         }
 
         func showMyLocation(_ location: Coordinate?, on map: NMFMapView) {
@@ -183,10 +206,17 @@ struct NaverMapView: UIViewRepresentable {
                 if !added.isEmpty { clusterer.addAll(added) }
             }
             guard let selected else {
+                selectedPinKey = nil
                 selectedMarker.mapView = nil
                 return
             }
             selectedMarker.position = NMGLatLng(lat: selected.lat, lng: selected.lng)
+            if selectedPinKey != selected.id {
+                selectedPinKey = selected.id
+                let pin = PinImage.selected(emoji: CategoryLabel.emoji(for: selected.category), name: selected.name)
+                selectedMarker.iconImage = NMFOverlayImage(image: pin.image, reuseIdentifier: "pin-selected-\(selected.id)")
+                selectedMarker.anchor = pin.anchor
+            }
             if selectedMarker.mapView == nil { selectedMarker.mapView = map }
         }
 
@@ -259,9 +289,50 @@ enum PinImage {
         circle(canvas: touchSize, diameter: dotSize, border: 2)
     }
 
-    /// 고른 가게: 크게, 두꺼운 테두리
+    /// 상세 미리보기의 단순한 큰 점 (지도 홈의 고른 핀과 다르다)
     static func selected() -> UIImage {
         circle(canvas: 40, diameter: 30, border: 4)
+    }
+
+    /// 고른 가게: 주황 말풍선 핀(안에 업종 그림 문자)과 그 아래 이름 말풍선. 핀 끝이 가게 좌표다.
+    static func selected(emoji: String, name: String) -> (image: UIImage, anchor: CGPoint) {
+        let pinDiameter: CGFloat = 40, tail: CGFloat = 8, gap: CGFloat = 4, border: CGFloat = 2
+        let bubbleFont = UIFont.systemFont(ofSize: 13, weight: .bold)
+        let label = PinLabel.bubbleName(name) as NSString
+        let attrs: [NSAttributedString.Key: Any] = [.font: bubbleFont, .foregroundColor: UIColor(DesignTokens.onSurface)]
+        let textSize = label.size(withAttributes: attrs)
+        let bubble = CGSize(width: ceil(textSize.width) + 20, height: 24)
+        let width = max(pinDiameter + 4, bubble.width + 4)
+        let pinHeight = pinDiameter + tail
+        let height = pinHeight + gap + bubble.height + 4
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: width, height: height))
+        let image = renderer.image { ctx in
+            let cg = ctx.cgContext
+            let cx = width / 2
+            let circle = CGRect(x: cx - pinDiameter / 2, y: 2, width: pinDiameter, height: pinDiameter)
+            let path = UIBezierPath(ovalIn: circle)
+            path.move(to: CGPoint(x: cx - 7, y: circle.maxY - 3))
+            path.addLine(to: CGPoint(x: cx, y: pinHeight))
+            path.addLine(to: CGPoint(x: cx + 7, y: circle.maxY - 3))
+            path.close()
+            cg.setShadow(offset: CGSize(width: 0, height: 1), blur: 3, color: UIColor.black.withAlphaComponent(0.3).cgColor)
+            UIColor(DesignTokens.warmOrange).setFill()
+            path.fill()
+            cg.setShadow(offset: .zero, blur: 0)
+            UIColor.white.setStroke()
+            path.lineWidth = border
+            path.stroke()
+            let emojiAttrs: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 20)]
+            let es = (emoji as NSString).size(withAttributes: emojiAttrs)
+            (emoji as NSString).draw(at: CGPoint(x: cx - es.width / 2, y: circle.midY - es.height / 2), withAttributes: emojiAttrs)
+            let bubbleRect = CGRect(x: cx - bubble.width / 2, y: pinHeight + gap, width: bubble.width, height: bubble.height)
+            cg.setShadow(offset: CGSize(width: 0, height: 1), blur: 3, color: UIColor.black.withAlphaComponent(0.25).cgColor)
+            UIColor.white.setFill()
+            UIBezierPath(roundedRect: bubbleRect, cornerRadius: bubble.height / 2).fill()
+            cg.setShadow(offset: .zero, blur: 0)
+            label.draw(at: CGPoint(x: bubbleRect.midX - textSize.width / 2, y: bubbleRect.midY - textSize.height / 2), withAttributes: attrs)
+        }
+        return (image, CGPoint(x: 0.5, y: pinHeight / height))
     }
 
     /// 합쳐진 점: 합쳐진 추천 가게 수

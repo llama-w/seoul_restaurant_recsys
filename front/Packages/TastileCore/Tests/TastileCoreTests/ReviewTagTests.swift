@@ -110,4 +110,15 @@ struct ReviewTagTests {
         api.reviewTagsResult = .failure(.network("x"))
         #expect(await ReviewTagCount.load(api: api, placeId: 1).isEmpty)
     }
+
+    @Test func detailLoadsCountsMostFirstWithoutZeros() async {
+        let api = FakeAPI()
+        api.reviewTagsResult = .success([
+            ReviewTagCount(tag: .clean, count: 1), ReviewTagCount(tag: .waiting, count: 0), ReviewTagCount(tag: .solo, count: 3),
+        ])
+        #expect(await ReviewTagCount.loadCounts(api: api, placeId: 913)
+                == [ReviewTagCount(tag: .solo, count: 3), ReviewTagCount(tag: .clean, count: 1)])
+        api.reviewTagsResult = .failure(.network("x"))
+        #expect(await ReviewTagCount.loadCounts(api: api, placeId: 913).isEmpty)
+    }
 }

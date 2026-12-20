@@ -47,7 +47,7 @@ public final class ReviewModel {
     public static let fiveStarConfirm = "네, 소울 음식점이에요"
     public static let fiveStarCancel = "다시 고를게요"
 
-    public static func caption(for rating: Int?) -> String {
+    public nonisolated static func caption(for rating: Int?) -> String {
         switch rating {
         case 1?: "1점 · 두 번은 안 갈 듯"
         case 2?: "2점 · 조금 아쉬워요"
@@ -55,6 +55,18 @@ public final class ReviewModel {
         case 4?: "4점 · 또 가고 싶어요"
         case 5?: "5점 · 나의 소울 음식점"
         default: "별을 눌러 평점을 골라 주세요"
+        }
+    }
+
+    /// 별 아래 캡션 앞 표정 그림 문자. 1~5 밖은 없음.
+    public nonisolated static func emoji(for rating: Int?) -> String? {
+        switch rating {
+        case 1?: "😣"
+        case 2?: "😕"
+        case 3?: "🙂"
+        case 4?: "😋"
+        case 5?: "🥰"
+        default: nil
         }
     }
 
