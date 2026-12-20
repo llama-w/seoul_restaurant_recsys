@@ -85,6 +85,41 @@ public actor APIClient: TastileAPI {
         _ = try await send(Requests.setBookmark(base: baseURL, placeId: placeId, saved: saved, token: token))
     }
 
+    public func bookmarkFolders(token: String) async throws -> [BookmarkFolder] {
+        try decode(BookmarkFolderList.self, try await send(Requests.bookmarkFolders(base: baseURL, token: token))).items
+    }
+
+    public func createBookmarkFolder(name: String, emoji: String, visibility: FolderVisibility,
+                                     token: String) async throws -> BookmarkFolder {
+        let request = Requests.createBookmarkFolder(base: baseURL, name: name, emoji: emoji, visibility: visibility, token: token)
+        return try decode(BookmarkFolder.self, try await send(request))
+    }
+
+    public func updateBookmarkFolder(id: Int, name: String, emoji: String, visibility: FolderVisibility,
+                                     token: String) async throws {
+        _ = try await send(Requests.updateBookmarkFolder(base: baseURL, id: id, name: name, emoji: emoji,
+                                                         visibility: visibility, token: token))
+    }
+
+    public func deleteBookmarkFolder(id: Int, token: String) async throws {
+        _ = try await send(Requests.deleteBookmarkFolder(base: baseURL, id: id, token: token))
+    }
+
+    public func bookmarkFolderPlaces(folderId: Int, token: String) async throws -> [PlaceSummary] {
+        let request = Requests.bookmarkFolderPlaces(base: baseURL, folderId: folderId, token: token)
+        return try decode(PlaceList.self, try await send(request)).items
+    }
+
+    public func setFolderPlace(folderId: Int, placeId: Int, included: Bool, token: String) async throws {
+        _ = try await send(Requests.setFolderPlace(base: baseURL, folderId: folderId, placeId: placeId,
+                                                   included: included, token: token))
+    }
+
+    public func bookmarkFolderIds(placeId: Int, token: String) async throws -> [Int] {
+        let request = Requests.bookmarkFolderIds(base: baseURL, placeId: placeId, token: token)
+        return try decode(BookmarkFolderIds.self, try await send(request)).folderIds
+    }
+
     private func decode<T: Decodable>(_ type: T.Type, _ data: Data) throws -> T {
         do { return try decodeEnvelope(type, from: data) } catch { throw APIError.network("응답을 해석하지 못했어요") }
     }
