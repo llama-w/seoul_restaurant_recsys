@@ -22,6 +22,7 @@ from app.adapter.outbound.security.jwt_issuer import JwtTokenIssuer
 from app.adapter.outbound.system_clock import SystemClock
 from app.application.errors import AuthRequiredError
 from app.application.port_in.auth import (
+    FindNicknamesUseCase,
     GetMeUseCase,
     KakaoCallbackUseCase,
     KakaoStartUseCase,
@@ -38,6 +39,7 @@ from app.application.service.kakao_login import (
 )
 from app.application.service.login import LoginService
 from app.application.service.me import GetMeService, UpdateNicknameService
+from app.application.service.nicknames import FindNicknamesService
 from app.application.service.refresh import RefreshService
 from app.application.service.signup import SignupService
 from app.core.config import Settings
@@ -179,3 +181,7 @@ def get_me_use_case(session: SessionDep) -> GetMeUseCase:
 
 def get_update_nickname_use_case(session: SessionDep) -> UpdateNicknameUseCase:
     return UpdateNicknameService(SqlUserRepository(session))
+
+
+def get_find_nicknames_use_case(session: SessionDep) -> FindNicknamesUseCase:
+    return FindNicknamesService(SqlUserRepository(session))
