@@ -48,7 +48,8 @@ class AuthHttpAdapterTest {
         assertTrue(findWith(200, "not json").isEmpty())
         assertTrue(findWith(200, """{"code":200}""").isEmpty())
         assertTrue(findWith(200, """{"code":200,"result":{"items":[{"id":1}]}}""").isEmpty())
-        assertTrue(findWith(200, """{"code":200,"result":{"items":[]}}""", delayMillis = 800).isEmpty())
+        val late = """{"code":200,"result":{"items":[{"id":1,"nickname":"판다"}]}}"""
+        assertTrue(findWith(200, late, delayMillis = 800).isEmpty())
         val closedUrl = StubRecommendServer { _, _ -> }.use { it.baseUrl }
         assertTrue(adapter(closedUrl).findNicknames(listOf(1)).isEmpty())
     }
