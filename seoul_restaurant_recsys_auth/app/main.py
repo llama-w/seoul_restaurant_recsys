@@ -2,7 +2,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from app.adapter.inbound.web import auth_router, health_router
+from app.adapter.inbound.web import auth_router, health_router, internal_router
 from app.adapter.inbound.web.errors import register_error_handlers
 from app.adapter.inbound.web.request_id import request_id_middleware
 from app.adapter.outbound.kakao.http_kakao_client import HttpKakaoClient
@@ -36,6 +36,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     register_error_handlers(app)
     app.include_router(auth_router.router)
     app.include_router(health_router.router)
+    app.include_router(internal_router.router)
     return app
 
 

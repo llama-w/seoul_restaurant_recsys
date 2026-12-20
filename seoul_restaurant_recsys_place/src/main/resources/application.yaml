@@ -32,6 +32,11 @@ place:
   events:
     # XADD place.review-created MAXLEN ~ <값>: 스트림은 최근 약 이 건수만 보관한다
     stream-max-len: 10000
+  auth:
+    # 공개 리스트의 닉네임 (auth 내부 API). 실패하면 이름만 맛집러로 나온다
+    base-url: ${AUTH_BASE_URL:http://localhost:8000}
+    connect-timeout: 100ms
+    read-timeout: 300ms
   recommend:
     base-url: ${RECOMMEND_BASE_URL:http://localhost:8001}
     connect-timeout: 100ms

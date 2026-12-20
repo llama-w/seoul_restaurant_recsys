@@ -1,0 +1,21 @@
+meta {
+  name: 22. 공개 리스트 둘러보기
+  type: http
+  seq: 22
+}
+
+get {
+  url: {{placeUrl}}/api/v1/places/public-lists?sort=popular
+  body: none
+  auth: none
+}
+
+docs {
+  로그인 없이. sort 는 popular|recent, 다음 쪽은 nextCursor 를 cursor 로 넘긴다.
+}
+
+tests {
+  test("200", () => {
+    expect(res.status).to.equal(200);
+  });
+}

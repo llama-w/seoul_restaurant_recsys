@@ -14,6 +14,10 @@ class UserRepositoryPort(Protocol):
 
     async def find_by_id(self, user_id: int) -> User | None: ...
 
+    async def find_by_ids(self, user_ids: list[int]) -> list[User]:
+        """있는 유저만. 순서는 정하지 않는다."""
+        ...
+
     async def update_nickname(self, user_id: int, nickname: str) -> None:
         """다른 유저와 닉네임(대소문자 무시)이 겹치면 NicknameTakenError."""
         ...

@@ -57,3 +57,9 @@ class GetMeUseCase(Protocol):
 
 class UpdateNicknameUseCase(Protocol):
     async def execute(self, user_id: int, nickname: str) -> Me: ...
+
+
+class FindNicknamesUseCase(Protocol):
+    async def execute(self, user_ids: list[int]) -> list[Me]:
+        """있는 유저의 id 와 닉네임만. 순서는 정하지 않는다."""
+        ...

@@ -1,4 +1,6 @@
-from pydantic import BaseModel, StrictStr
+from typing import Annotated
+
+from pydantic import BaseModel, Field, StrictInt, StrictStr
 
 from app.application.port_in.auth import Me
 
@@ -57,3 +59,17 @@ class MeResponse(BaseModel):
     @classmethod
     def from_me(cls, me: Me) -> "MeResponse":
         return cls(id=me.id, nickname=me.nickname)
+
+
+class NicknamesRequest(BaseModel):
+    userIds: list[Annotated[StrictInt, Field(gt=0, le=2**63 - 1)]] = Field(
+        max_length=50
+    )
+
+
+class NicknamesResponse(BaseModel):
+    items: list[MeResponse]
+
+    @classmethod
+    def from_users(cls, users: list[Me]) -> "NicknamesResponse":
+        return cls(items=[MeResponse.from_me(user) for user in users])

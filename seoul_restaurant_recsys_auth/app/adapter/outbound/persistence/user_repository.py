@@ -65,6 +65,14 @@ class SqlUserRepository:
         model = await self._session.get(UserModel, user_id)
         return to_user(model) if model else None
 
+    async def find_by_ids(self, user_ids: list[int]) -> list[User]:
+        if not user_ids:
+            return []
+        models = await self._session.scalars(
+            select(UserModel).where(UserModel.id.in_(user_ids))
+        )
+        return [to_user(model) for model in models]
+
     async def update_nickname(self, user_id: int, nickname: str) -> None:
         # 동시에 같은 닉네임으로 바꾸면 유니크 인덱스가 뒤쪽을 기다리게 했다가 거절한다
         statement = (

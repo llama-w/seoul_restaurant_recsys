@@ -86,31 +86,9 @@ class BookmarkFolderPersistenceAdapter(
         if (deleted == 0) throw BookmarkFolderNotFoundException(folderId)
     }
 
-    // 한 폴더는 500곳까지라 (folder_id, restaurant_id) PK 로 읽고 정렬한다
     override fun findActivePlaces(userId: Long, folderId: Long): List<PlaceSummary> {
         requireOwned(userId, folderId)
-        return jdbc.sql(
-            """
-            SELECT r.id,
-                   r.name,
-                   r.category_code,
-                   ST_Y(r.geom) AS lat,
-                   ST_X(r.geom) AS lng,
-                   COALESCE(s.review_count, 0) AS review_count,
-                   s.rating_avg,
-                   r.road_address,
-                   r.raw_category
-            FROM bookmark_folder_item i
-            JOIN restaurant r ON r.id = i.restaurant_id
-            LEFT JOIN restaurant_stat s ON s.restaurant_id = r.id
-            WHERE i.folder_id = :f
-              AND r.is_active
-            ORDER BY i.created_at DESC, i.restaurant_id DESC
-            """.trimIndent()
-        )
-            .param("f", folderId)
-            .query { rs, _ -> rs.toPlaceSummary() }
-            .list()
+        return jdbc.activeFolderPlaces(folderId)
     }
 
     @Transactional

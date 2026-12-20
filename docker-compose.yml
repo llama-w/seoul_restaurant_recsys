@@ -121,6 +121,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       # recommend 에 depends_on 을 걸지 않는다: recommend 가 없어도 place 는 인기순으로 동작해야 한다
       RECOMMEND_BASE_URL: http://recommend:8000
+      # 공개 리스트의 닉네임. auth 에 depends_on 을 걸지 않는다: auth 가 없어도 리스트는 보인다
+      AUTH_BASE_URL: http://auth:8000
       # 타일 캐시(키 접두사 place:)와 리뷰 이벤트 스트림 place.review-created
       PLACE_REDIS_URL: redis://redis:6379/0
       # 가상 스레드 끔/켬 비교용 (spec/features/infra-loadtest-k6.md). 기본 false

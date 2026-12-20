@@ -6,6 +6,7 @@ import com.example.seoul_restaurant_recsys_place.application.port.`in`.CreateRev
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.FoodPreferenceUseCase
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.GetTileUseCase
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.MyReviewsUseCase
+import com.example.seoul_restaurant_recsys_place.application.port.`in`.PublicListUseCase
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.RecommendPlacesUseCase
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.ReviewTagUseCase
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.SearchLocationsUseCase
@@ -15,7 +16,9 @@ import com.example.seoul_restaurant_recsys_place.application.port.out.BookmarkPo
 import com.example.seoul_restaurant_recsys_place.application.port.out.FoodPreferencePort
 import com.example.seoul_restaurant_recsys_place.application.port.out.LocationSearchPort
 import com.example.seoul_restaurant_recsys_place.application.port.out.MyReviewPort
+import com.example.seoul_restaurant_recsys_place.application.port.out.NicknamePort
 import com.example.seoul_restaurant_recsys_place.application.port.out.PlaceQueryPort
+import com.example.seoul_restaurant_recsys_place.application.port.out.PublicListPort
 import com.example.seoul_restaurant_recsys_place.application.port.out.RankingPort
 import com.example.seoul_restaurant_recsys_place.application.port.out.ReviewEventPublisher
 import com.example.seoul_restaurant_recsys_place.application.port.out.ReviewTagQueryPort
@@ -27,6 +30,7 @@ import com.example.seoul_restaurant_recsys_place.application.service.CreateRevie
 import com.example.seoul_restaurant_recsys_place.application.service.FoodPreferenceService
 import com.example.seoul_restaurant_recsys_place.application.service.GetTileService
 import com.example.seoul_restaurant_recsys_place.application.service.MyReviewService
+import com.example.seoul_restaurant_recsys_place.application.service.PublicListService
 import com.example.seoul_restaurant_recsys_place.application.service.RecommendPlacesService
 import com.example.seoul_restaurant_recsys_place.application.service.ReviewTagService
 import com.example.seoul_restaurant_recsys_place.application.service.SearchLocationsService
@@ -37,7 +41,7 @@ import org.springframework.context.annotation.Configuration
 
 /** application 계층은 프레임워크를 모르므로 빈 조립은 config에서 한다. */
 @Configuration
-@EnableConfigurationProperties(RecommendClientProperties::class)
+@EnableConfigurationProperties(RecommendClientProperties::class, AuthClientProperties::class)
 class UseCaseConfig {
 
     @Bean
@@ -67,6 +71,13 @@ class UseCaseConfig {
     @Bean
     fun bookmarkFolderUseCase(bookmarkFolderPort: BookmarkFolderPort): BookmarkFolderUseCase =
         BookmarkFolderService(bookmarkFolderPort)
+
+    @Bean
+    fun publicListUseCase(
+        publicListPort: PublicListPort,
+        nicknamePort: NicknamePort,
+        myReviewPort: MyReviewPort,
+    ): PublicListUseCase = PublicListService(publicListPort, nicknamePort, myReviewPort)
 
     @Bean
     fun createReviewUseCase(
