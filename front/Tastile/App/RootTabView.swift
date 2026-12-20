@@ -36,6 +36,7 @@ struct RootTabView: View {
         // 앱이 켜질 때와 로그인·로그아웃 때 온보딩이 필요한지 보고, 즐겨찾기를 불러온다(로그아웃이면 비운다)
         .task(id: env.session.revision) { await env.onboarding.check() }
         .task(id: env.session.revision) { await env.bookmarks.load() }
+        .task(id: env.session.revision) { await env.folders.load() }
         // 리뷰를 쓰기 전 개수를 알아야 등급이 올랐는지 알 수 있다
         .task(id: env.session.revision) { await env.myReviews.load() }
         // 승급했거나 칭호를 얻었을 때 가운데 카드
@@ -101,7 +102,7 @@ struct RootTabView: View {
                 MapScreen(model: env.map, location: env.location, session: env.session, naver: env.naver, api: env.api,
                           bookmarks: env.bookmarks, onLogin: { showsLogin = true }, onReviewed: reviewed)
                                     .tag(Tab.map).toolbar(.hidden, for: .tabBar)
-                RecordsScreen(bookmarks: env.bookmarks, myReviews: env.myReviews, session: env.session, naver: env.naver,
+                RecordsScreen(bookmarks: env.bookmarks, folders: env.folders, myReviews: env.myReviews, session: env.session, naver: env.naver,
                               api: env.api, onLogin: { showsLogin = true }, onProfile: openProfile, onReviewed: reviewed,
                               onShowMap: { tab = .map }, onSelectPlace: showOnMap)
                                     .tag(Tab.records).toolbar(.hidden, for: .tabBar)
@@ -115,6 +116,9 @@ struct RootTabView: View {
                 showsLogin = true
             }
         }) { profileSheet }
+        .sheet(item: Binding(get: { env.folders.picking }, set: { if $0 == nil { env.folders.closePicker() } })) { _ in
+            FolderPickerSheet(model: env.folders)
+        }
         .fullScreenCover(isPresented: $showsLogin) {
             LoginScreen(session: env.session, onShowMap: {
                 showsLogin = false

@@ -34,6 +34,7 @@ final class MyReviewsUITests: XCTestCase {
 
     func testTappingABookmarkSelectsItOnTheMap() throws {
         let app = try openRecordsLoggedIn()
+        app.element("folders.all").tap()
         let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'bookmarks.row.'")).firstMatch
         try XCTSkipIf(!row.waitForExistence(timeout: 10), "즐겨찾기가 없는 사용자")
         let name = row.label.components(separatedBy: ",")[0]
@@ -45,7 +46,7 @@ final class MyReviewsUITests: XCTestCase {
         XCTAssertTrue(selected.label.contains(name), selected.label)
     }
 
-    /// 프로필 동그라미는 주인공 영역 위에 있다: 위로 밀면 함께 올라가 즐겨찾기의 하트를 가리지 않는다
+    /// 프로필 동그라미는 주인공 영역 위에 있다: 위로 밀면 함께 올라가 폴더 카드를 가리지 않는다
     func testProfileButtonScrollsAwayWithTheHero() throws {
         let app = try openRecordsLoggedIn()
         let hero = app.element("records.hero")

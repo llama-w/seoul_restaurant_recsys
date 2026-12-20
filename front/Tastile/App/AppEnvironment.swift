@@ -13,6 +13,7 @@ final class AppEnvironment {
     let profile: ProfileModel
     let bookmarks: BookmarkModel
     let myReviews: MyReviewsModel
+    let folders: FolderModel
     let naver = NaverAuth()
 
     init() {
@@ -30,7 +31,20 @@ final class AppEnvironment {
         onboarding = OnboardingModel(api: api, session: session, onFinished: { map.reload() })
         profile = ProfileModel(api: api, session: session, onTasteSaved: { map.reload() })
         // 즐겨찾기를 바꾸면 지도로 돌아올 때 다시 부른다 (place-bookmarks.md)
-        bookmarks = BookmarkModel(api: api, session: session, onChanged: { map.markStale() })
+        let bookmarks = BookmarkModel(api: api, session: session, onChanged: { map.markStale() })
+        self.bookmarks = bookmarks
+        // 폴더에 넣으면 저장도 된다: 저장 목록을 다시 받는다
+        let folders = FolderModel(api: api, session: session, onPlaceSaved: {
+            map.markStale()
+            Task { await bookmarks.load() }
+        })
+        self.folders = folders
+        // 하트를 켜면 `폴더에 넣기` 창, 끄면 서버가 모든 폴더에서 빼므로 다시 받는다
+        bookmarks.onSaved = { folders.pick($0) }
+        bookmarks.onChanged = {
+            map.markStale()
+            Task { await folders.load() }
+        }
         myReviews = MyReviewsModel(api: api, session: session)
     }
 }
