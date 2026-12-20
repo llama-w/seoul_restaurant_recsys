@@ -36,7 +36,7 @@ flowchart LR
   GW --> AUTH[auth: FastAPI]
   GW --> PLACE[place: Kotlin/Spring]
   PLACE -->|후보 정렬 요청| REC[recommend-api: FastAPI]
-  PLACE -->|리뷰/클릭 이벤트| K[(Kafka)]
+  PLACE -->|리뷰/클릭 이벤트| K[(Redis Streams)]
   K --> W[recommend-worker: Python]
   AUTH --> DB1[(auth DB)]
   PLACE --> DB2[(place DB + PostGIS)]
@@ -77,7 +77,7 @@ flowchart LR
 - FastAPI + Pydantic v2, SQLAlchemy 2.0(async) + asyncpg, Alembic
 - 패키지 관리 `uv`, 린트/포맷 `ruff`, 테스트 `pytest`
 - auth: `PyJWT`(RS256), `argon2-cffi`(비밀번호 해시)
-- recommend: `numpy`, `implicit`, `redis-py`, `aiokafka`
+- recommend: `numpy`, `implicit`, `redis-py`
 
 로컬 환경은 `uv`로 관리 (conda 미사용). 가상환경이 각 서비스 폴더의 `.venv`에 생겨서 프로젝트 폴더만 지우면 같이 정리됨.
 Python 서비스는 라이브러리가 아니라 앱이므로 `app/` 레이아웃을 쓰고, `pyproject.toml`에 `[build-system]`을 두지 않는다 (uv가 가상 프로젝트로 취급, 패키지 빌드/설치 없음).
@@ -95,7 +95,7 @@ rm -rf <프로젝트 폴더> && uv cache clean && uv python uninstall --all && b
 주의점:
 
 - recommend의 점수 계산은 CPU 작업. `async def` 안에서 돌리면 이벤트 루프가 막히므로 `def` 엔드포인트(스레드풀)로 두거나 워커 프로세스 수로 대응
-- Kafka 소비는 API 프로세스와 분리된 worker 프로세스에서 실행 (같은 이미지, 다른 실행 명령)
+- Redis Streams 소비는 API 프로세스와 분리된 worker 프로세스에서 실행 (같은 이미지, 다른 실행 명령)
 - JWT는 RS256. auth가 개인키로 서명, Kong이 공개키로 검증
 
 ### 3.2 폴리글랏 공통 규약
@@ -105,7 +105,7 @@ rm -rf <프로젝트 폴더> && uv cache clean && uv python uninstall --all && b
 | 항목 | 규약 |
 |---|---|
 | API 명세 | 서비스별 OpenAPI 문서 (FastAPI 자동 생성, Spring은 springdoc) |
-| 이벤트 | Kafka 메시지는 JSON, 스키마 파일을 `contracts/`에 두고 양쪽이 참조 |
+| 이벤트 | Redis Streams 메시지는 JSON, 스키마 파일을 `contracts/`에 두고 양쪽이 참조 |
 | 유저 식별 | `X-User-Id` 헤더 |
 | 요청 추적 | `X-Request-Id` 헤더를 모든 서비스가 로그에 포함하고 다음 호출로 전달 |
 | 응답 형식 | 공통 래퍼 `{code, result}` (`code`는 HTTP 상태코드), 오류는 `result`에 `{errorCode, message}`. 상세는 `spec/convention/api.md` |
@@ -132,7 +132,7 @@ seoul_restaurant_recsys/
 ├── seoul_restaurant_recsys_rc/        # recommend: FastAPI (app/, api·worker·batch)
 ├── data/                              # 음식점 적재, 합성 데이터 생성기
 ├── loadtest/                          # k6 (7일차, `loadtest` profile, 결과 요약 `results/`)
-├── docker-compose.yml             # PostgreSQL(PostGIS), Redis, (profile) Kafka
+├── docker-compose.yml             # PostgreSQL(PostGIS), Redis, (profile) app·loadtest·obs 서비스
 ├── .env.dev                           # 로컬 개발용 환경변수 (git 제외)
 └── README.md
 ```
