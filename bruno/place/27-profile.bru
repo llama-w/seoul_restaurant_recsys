@@ -1,0 +1,21 @@
+meta {
+  name: 27. ○○님의 맛집
+  type: http
+  seq: 27
+}
+
+get {
+  url: {{placeUrl}}/api/v1/places/profiles/{{profileUserId}}
+  body: none
+  auth: none
+}
+
+docs {
+  보이는 공개 리스트가 없으면 404.
+}
+
+tests {
+  test("200", () => {
+    expect(res.status).to.equal(200);
+  });
+}

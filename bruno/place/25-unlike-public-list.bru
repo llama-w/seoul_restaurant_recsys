@@ -1,0 +1,25 @@
+meta {
+  name: 25. 좋아요 취소
+  type: http
+  seq: 25
+}
+
+delete {
+  url: {{placeUrl}}/api/v1/places/public-lists/{{publicFolderId}}/like
+  body: none
+  auth: none
+}
+
+headers {
+  X-User-Id: 8999999004
+}
+
+docs {
+  없어도 200.
+}
+
+tests {
+  test("200", () => {
+    expect(res.status).to.equal(200);
+  });
+}

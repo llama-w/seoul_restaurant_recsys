@@ -1,0 +1,29 @@
+meta {
+  name: 26. 신고
+  type: http
+  seq: 26
+}
+
+post {
+  url: {{placeUrl}}/api/v1/places/public-lists/{{publicFolderId}}/report
+  body: json
+  auth: none
+}
+
+headers {
+  X-User-Id: 8999999004
+}
+
+body:json {
+  { "reason": "광고" }
+}
+
+docs {
+  같은 사람은 한 건. reason 은 없어도 된다.
+}
+
+tests {
+  test("200", () => {
+    expect(res.status).to.equal(200);
+  });
+}
