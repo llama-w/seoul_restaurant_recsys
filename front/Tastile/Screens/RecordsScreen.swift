@@ -25,10 +25,13 @@ struct RecordsScreen: View {
     let onShowMap: () -> Void
     /// 즐겨찾기 가게를 눌렀을 때: 지도 탭에서 그 가게를 고른다
     let onSelectPlace: (PlaceSummary) -> Void
+    /// 다른 탭에서 `내 폴더`로 오라고 한 횟수: 열려 있던 화면을 닫는다
+    let foldersRequest: Int
 
     @State private var path: [Route] = []
-    /// 첫 화면을 맨 위에서 내렸는지 (상태 막대 색을 바꾼다)
-    @State private var scrolled = false
+    /// 주인공 영역이 상태 막대 뒤로 지나간 비율 (상태 막대 색)
+    @State private var heroPassed = 0.0
+    @State private var handledFoldersRequest = 0
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -36,26 +39,22 @@ struct RecordsScreen: View {
             ScrollView {
                 VStack(spacing: 0) {
                     if session.isLoggedIn {
-                        hero.overlay(alignment: .topTrailing) { profileButton }
+                        tracked(hero).overlay(alignment: .topTrailing) { profileButton }
                         records.padding(DesignTokens.Space.md)
                     } else {
-                        guestHero.overlay(alignment: .topTrailing) { profileButton }
+                        tracked(guestHero).overlay(alignment: .topTrailing) { profileButton }
                         guestButtons.padding(DesignTokens.Space.md)
-                    }
-                }
-                .background {
-                    GeometryReader { geo in
-                        Color.clear.onChange(of: geo.frame(in: .scrollView).minY < -1, initial: true) { _, value in
-                            scrolled = value
-                        }
                     }
                 }
             }
             .refreshable { if session.isLoggedIn { await load() } }
-            // 상태 막대 자리: 맨 위에서는 주인공 영역의 색을 잇고, 스크롤하면 바탕색으로 덮는다
+            // 상태 막대 자리: 주인공 영역이 뒤에 있는 동안은 바로 아래 색을 잇고, 다 지나가면 바탕색이 된다
             .overlay(alignment: .top) {
-                (scrolled ? DesignTokens.background : DesignTokens.heroTop)
-                    .ignoresSafeArea(edges: .top).frame(height: 0)
+                ZStack {
+                    DesignTokens.heroTop
+                    DesignTokens.heroBottom.opacity(heroPassed)
+                }
+                .ignoresSafeArea(edges: .top).frame(height: 0)
             }
             .background(DesignTokens.background.ignoresSafeArea())
             // 첫 화면에는 제목 줄이 없다. 제목은 상세·내 리뷰의 뒤로 버튼에 쓰인다
@@ -86,8 +85,28 @@ struct RecordsScreen: View {
         }
         // 탭을 열 때마다·로그인 상태가 바뀔 때 서버 목록으로 맞춘다
         .task(id: session.revision) { await load() }
+        // 가려져 있을 때는 onChange가 오지 않을 수 있어 onAppear에서도 확인한다
+        .onChange(of: foldersRequest) { showFolders() }
+        .onAppear { showFolders() }
         // 로그아웃하면 내 것만 보이는 화면을 닫는다
         .onChange(of: session.isLoggedIn) { _, loggedIn in if !loggedIn { path = [] } }
+    }
+
+    private func showFolders() {
+        guard handledFoldersRequest != foldersRequest else { return }
+        handledFoldersRequest = foldersRequest
+        path = []
+    }
+
+    /// 스크롤 위치를 재서 상태 막대 색을 맞춘다
+    private func tracked(_ hero: some View) -> some View {
+        hero.background {
+            GeometryReader { geo in
+                let frame = geo.frame(in: .scrollView)
+                Color.clear.onChange(of: TasteLevel.heroPassed(offset: frame.minY, height: frame.height),
+                                     initial: true) { _, value in heroPassed = value }
+            }
+        }
     }
 
     private func load() async {
@@ -133,11 +152,7 @@ struct RecordsScreen: View {
         if !myReviews.titles.isEmpty {
             FlowLayout {
                 ForEach(myReviews.titles, id: \.self) { title in
-                    Text(title.name(language))
-                        .font(.rounded(.footnote, weight: .semibold)).foregroundStyle(DesignTokens.primary)
-                        .padding(.horizontal, DesignTokens.Space.md).padding(.vertical, DesignTokens.Space.xs)
-                        .background(DesignTokens.surfaceLowest, in: Capsule())
-                        .softShadow()
+                    TitlePill(text: title.name(language))
                         .accessibilityIdentifier("records.title.\(title.code)")
                 }
             }

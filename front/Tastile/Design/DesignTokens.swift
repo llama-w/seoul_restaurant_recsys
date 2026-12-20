@@ -61,6 +61,8 @@ enum DesignTokens {
         static let mapPreview: CGFloat = 160
         /// 내 기록의 폴더 카드 너비 (글꼴 크기에 따라 함께 커진다)
         static let folderCard: CGFloat = 148
+        /// 공개 리스트 카드의 그림 타일
+        static let listArt: CGFloat = 64
         static let selectablePill: CGFloat = 44
         static let hairline: CGFloat = 1
         static let editorMin: CGFloat = 120

@@ -85,6 +85,11 @@ public enum TasteLevel: Int, CaseIterable, Comparable, Sendable {
         level(reviewCount: after) > level(reviewCount: before)
     }
 
+    /// 주인공 영역이 상태 막대 뒤로 지나간 비율 (0...1). `offset`은 스크롤 화면 안에서 영역 위쪽의 위치
+    public static func heroPassed(offset: Double, height: Double) -> Double {
+        height > 0 ? min(max(-offset / height, 0), 1) : 0
+    }
+
     /// 주인공 영역의 음식 그림이 떠다니는지. 동작 줄이기나 `-DisableHeroAnimation YES`면 멈춘다
     public static func heroFloats(reduceMotion: Bool, disabled: Bool) -> Bool { !reduceMotion && !disabled }
 }
