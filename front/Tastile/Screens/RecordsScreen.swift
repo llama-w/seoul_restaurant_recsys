@@ -27,6 +27,8 @@ struct RecordsScreen: View {
     let onSelectPlace: (PlaceSummary) -> Void
 
     @State private var path: [Route] = []
+    /// 첫 화면을 맨 위에서 내렸는지 (상태 막대 색을 바꾼다)
+    @State private var scrolled = false
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -41,10 +43,20 @@ struct RecordsScreen: View {
                         guestButtons.padding(DesignTokens.Space.md)
                     }
                 }
+                .background {
+                    GeometryReader { geo in
+                        Color.clear.onChange(of: geo.frame(in: .scrollView).minY < -1, initial: true) { _, value in
+                            scrolled = value
+                        }
+                    }
+                }
             }
             .refreshable { if session.isLoggedIn { await load() } }
-            // 상태 막대 자리까지 주인공 영역의 색을 잇는다
-            .background(alignment: .top) { DesignTokens.heroTop.ignoresSafeArea(edges: .top).frame(height: 0) }
+            // 상태 막대 자리: 맨 위에서는 주인공 영역의 색을 잇고, 스크롤하면 바탕색으로 덮는다
+            .overlay(alignment: .top) {
+                (scrolled ? DesignTokens.background : DesignTokens.heroTop)
+                    .ignoresSafeArea(edges: .top).frame(height: 0)
+            }
             .background(DesignTokens.background.ignoresSafeArea())
             // 첫 화면에는 제목 줄이 없다. 제목은 상세·내 리뷰의 뒤로 버튼에 쓰인다
             .navigationTitle("내 기록")

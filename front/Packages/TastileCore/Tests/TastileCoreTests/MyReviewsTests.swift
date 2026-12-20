@@ -170,6 +170,21 @@ struct MyReviewsTests {
         #expect(rig.model.celebration == nil)
     }
 
+    @Test func onlyShownTitlesAreCelebrated() async {
+        let rig = Rig()
+        rig.api.myReviewsResult = .success(items(4, tags: ["SOLO", "GROUP", "VALUE"]))
+        await rig.model.load()
+        rig.api.myReviewsResult = .success(items(5, tags: ["SOLO", "GROUP", "VALUE"]))
+        await rig.model.reviewed().value
+        // 가성비 헌터와 업종 칭호는 조건을 채웠지만 화면에 안 보인다
+        #expect(rig.model.titles == [.soloGourmet, .partyCaptain])
+        #expect(rig.model.celebration == .title(.soloGourmet))
+        rig.model.dismissCelebration()
+        #expect(rig.model.celebration == .title(.partyCaptain))
+        rig.model.dismissCelebration()
+        #expect(rig.model.celebration == nil)
+    }
+
     @Test func reviewWithinTheSameLevelDoesNotCelebrate() async {
         let rig = Rig()
         rig.api.myReviewsResult = .success(items(3))

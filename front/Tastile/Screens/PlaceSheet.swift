@@ -61,7 +61,7 @@ struct PlaceSheet: View {
         .accessibilityIdentifier("map.sheet")
     }
 
-    /// 가게 카드: 흰 카드 한 줄. 고른 카드는 주황 테두리와 옅은 복숭아 바탕이다. 하트는 줄과 따로 읽히는 버튼이다.
+    /// 가게 카드: 흰 카드 한 줄. 고른 카드는 주황 테두리와 옅은 복숭아 바탕이다. 하트와 `…`는 줄과 따로 읽히는 버튼이다.
     private func card(_ item: PlaceSummary) -> some View {
         let isSelected = item.id == model.selectedPlaceId
         let shape = RoundedRectangle(cornerRadius: DesignTokens.Radius.card)
@@ -73,6 +73,7 @@ struct PlaceSheet: View {
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
                 .accessibilityIdentifier("place.row.\(item.rank)")
             BookmarkButton(place: item, bookmarks: bookmarks, onLogin: onLogin)
+            PlaceMenu(place: item)
                 .padding(.trailing, DesignTokens.Space.sm)
         }
         .background(isSelected ? DesignTokens.primaryContainerSoft : DesignTokens.surfaceLowest, in: shape)

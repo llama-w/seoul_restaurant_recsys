@@ -20,6 +20,9 @@ final class StubServer {
     private let queue = DispatchQueue(label: "stub")
     private var folders: [Folder] = []
     private var saved = false
+    /// 켜면 그 요청을 409 로 거절한다
+    var failsFolderCreate = false
+    var failsFolderPut = false
 
     var baseURL: String { "http://127.0.0.1:\(listener.port?.rawValue ?? 0)" }
 
@@ -57,8 +60,9 @@ final class StubServer {
     }
 
     private func respond(_ connection: NWConnection, _ result: [String: Any]) {
-        let body = (try? JSONSerialization.data(withJSONObject: ["code": 200, "result": result])) ?? Data()
-        let head = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n"
+        let status = result["errorCode"] == nil ? 200 : 409
+        let body = (try? JSONSerialization.data(withJSONObject: ["code": status, "result": result])) ?? Data()
+        let head = "HTTP/1.1 \(status) \(status == 200 ? "OK" : "Conflict")\r\nContent-Type: application/json\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n"
         connection.send(content: Data(head.utf8) + body, completion: .contentProcessed { _ in connection.cancel() })
     }
 
@@ -83,6 +87,7 @@ final class StubServer {
     private func folderResult(_ method: String, _ rest: [String], _ body: [String: Any]) -> [String: Any] {
         guard let id = rest.first.flatMap(Int.init) else {
             guard method == "POST" else { return ["items": folders.reversed().map(json)] }
+            if failsFolderCreate { return ["errorCode": "PLACE_FOLDER_NAME_DUPLICATE", "message": "x"] }
             let folder = Folder(id: folders.count + 1, name: body["name"] as? String ?? "",
                                 emoji: body["emoji"] as? String ?? "📁", visibility: body["visibility"] as? String ?? "PRIVATE")
             folders.append(folder)
@@ -98,6 +103,7 @@ final class StubServer {
         case ("DELETE", 1): folders.remove(at: index)
         case ("GET", 2): return ["items": folders[index].placeIds.isEmpty ? [] : [Self.place]]
         case ("PUT", 3):
+            if failsFolderPut { return ["errorCode": "PLACE_BOOKMARK_LIMIT", "message": "x"] }
             saved = true
             folders[index].placeIds = [1]
         case ("DELETE", 3): folders[index].placeIds = []

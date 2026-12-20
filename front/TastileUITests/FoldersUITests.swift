@@ -17,17 +17,17 @@ final class FoldersUITests: XCTestCase {
         server.stop()
     }
 
-    private func launch(largeText: Bool = false) {
+    private func launch(largeText: Bool = false, textSize: String = "UICTContentSizeCategoryXXXL") {
         app = XCUIApplication()
         app.launchEnvironment["TASTILE_API_BASE_URL"] = server.baseURL
         app.launchArguments = ["-ShowDeveloperSection", "YES"]
         if largeText {
-            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"]
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", textSize]
         }
     }
 
-    private func logIn(largeText: Bool = false) {
-        launch(largeText: largeText)
+    private func logIn(largeText: Bool = false, textSize: String = "UICTContentSizeCategoryXXXL") {
+        launch(largeText: largeText, textSize: textSize)
         app.openRecordsLoggedOut()
         app.pasteDevToken("stub-token")
         app.skipOnboarding()
@@ -103,7 +103,89 @@ final class FoldersUITests: XCTestCase {
         published.tap()
         wait("folder.place.1").tap() // 지도에서 그 가게
         XCTAssertTrue(app.buttons["tab.map"].isSelected)
+        XCTAssertTrue(wait("place.row.1").isSelected, "그 가게가 골라져 있다")
     }
+
+    /// 폼에서 뒤로 가면 폼의 오류는 사라지고, 폴더를 만든 뒤 가게 넣기가 실패한 문구는 고르기 창에 남는다
+    func testPickerKeepsTheMessageWhenOnlyPuttingThePlaceFailed() {
+        logIn()
+        app.buttons["tab.map"].tap()
+        wait("bookmark.1").tap()
+        wait("folderPicker.new").tap()
+
+        server.failsFolderCreate = true
+        var name = wait("folder.name")
+        name.tap()
+        name.typeText("부산 여행")
+        wait("folder.save").tap()
+        XCTAssertTrue(app.staticTexts["같은 이름의 폴더가 있어요"].waitForExistence(timeout: 10))
+        app.navigationBars["새 폴더"].buttons.firstMatch.tap()
+        _ = wait("folderPicker.new")
+        XCTAssertFalse(app.staticTexts["같은 이름의 폴더가 있어요"].waitForExistence(timeout: 2))
+
+        server.failsFolderCreate = false
+        server.failsFolderPut = true
+        wait("folderPicker.new").tap()
+        name = wait("folder.name")
+        name.tap()
+        name.typeText("부산 여행")
+        wait("folder.save").tap()
+        XCTAssertFalse(wait("folderPicker.folder.1").isSelected)
+        XCTAssertTrue(app.staticTexts["저장은 500곳까지 할 수 있어요"].waitForExistence(timeout: 5))
+    }
+
+    func testMapCardMenuSharesAndTheCardStillOpensTheDetail() {
+        launch()
+        app.disableHeroAnimation()
+        app.launch()
+        app.skipOnboarding()
+        let menu = wait("place.menu.1")
+        XCTAssertTrue(menu.isHittable)
+        shot("map-card-menu")
+        menu.tap()
+        let share = app.buttons["공유"]
+        XCTAssertTrue(share.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.element("detail.name").exists, "`…` 는 상세를 열지 않는다")
+        share.tap()
+        let sheet = app.otherElements["ActivityListView"]
+        XCTAssertTrue(sheet.waitForExistence(timeout: 15), "공유 시트")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 10), "공유 시트 닫힘")
+        wait("place.row.1").tap()
+        _ = wait("detail.name")
+    }
+
+    /// 맨 위에서는 상태 막대 자리까지 민트, 스크롤하면 띠가 남지 않는다
+    func testScrolledRecordsLeaveNoMintBandUnderTheStatusBar() throws {
+        logIn(largeText: true, textSize: "UICTContentSizeCategoryAccessibilityL") // 스크롤할 만큼 길게
+        app.buttons["tab.records"].tap()
+        _ = wait("folders.all")
+        XCTAssertTrue(try isMint(statusBarColor()), "맨 위")
+        shot("records-top")
+        app.swipeUp()
+        Thread.sleep(forTimeInterval: 1)
+        shot("records-scrolled")
+        XCTAssertFalse(try isMint(statusBarColor()), "스크롤한 뒤")
+        app.swipeDown()
+        app.swipeDown()
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertTrue(try isMint(statusBarColor()), "맨 위로 돌아온 뒤")
+    }
+
+    /// 화면 맨 위 왼쪽(시계 위)의 색
+    private func statusBarColor() throws -> [UInt8] {
+        let image = try XCTUnwrap(XCUIScreen.main.screenshot().image.cgImage)
+        let corner = try XCTUnwrap(image.cropping(to: CGRect(x: image.width / 25, y: 8, width: 1, height: 1)))
+        var pixel = [UInt8](repeating: 0, count: 4)
+        let context = try XCTUnwrap(CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                              space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(corner, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return Array(pixel.prefix(3))
+    }
+
+    /// `heroTop`(DDF3EA)은 빨강보다 초록이 뚜렷이 크다. 크림 바탕은 그렇지 않다
+    private func isMint(_ rgb: [UInt8]) -> Bool { Int(rgb[1]) - Int(rgb[0]) > 10 }
 
     func testSavedAllAndDetailShareAndDelete() {
         logIn()
