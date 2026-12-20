@@ -17,6 +17,8 @@ public final class BookmarkModel {
     public private(set) var loadFailed = false
     /// 서버에 반영된 뒤 (지도가 돌아오면 다시 부르게 한다)
     public var onChanged: @MainActor () -> Void
+    /// 하트를 켜서 저장이 서버에 반영된 뒤 (폴더 고르기 창을 띄운다)
+    public var onSaved: @MainActor (PlaceSummary) -> Void = { _ in }
 
     /// 최근 저장 순. 해제한 가게도 실패하면 제자리로 돌아오도록 남겨 두고 `items`에서 거른다
     private var entries: [PlaceSummary] = []
@@ -98,6 +100,7 @@ public final class BookmarkModel {
             changed = true
         }
         if changed { onChanged() }
+        if changed, savedIds.contains(id) { onSaved(place) }
         return .done
     }
 
