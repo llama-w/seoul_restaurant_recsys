@@ -120,6 +120,29 @@ public actor APIClient: TastileAPI {
         return try decode(BookmarkFolderIds.self, try await send(request)).folderIds
     }
 
+    public func publicLists(sort: PublicListSort, cursor: String?) async throws -> PublicListPage {
+        let request = Requests.publicLists(base: baseURL, sort: sort, cursor: cursor)
+        return try decode(PublicListPage.self, try await send(request))
+    }
+
+    public func publicList(folderId: Int, token: String?) async throws -> PublicListDetail {
+        let request = Requests.publicList(base: baseURL, folderId: folderId, token: token)
+        return try decode(PublicListDetail.self, try await send(request))
+    }
+
+    public func setListLike(folderId: Int, liked: Bool, token: String) async throws -> ListLikeState {
+        let request = Requests.setListLike(base: baseURL, folderId: folderId, liked: liked, token: token)
+        return try decode(ListLikeState.self, try await send(request))
+    }
+
+    public func reportList(folderId: Int, token: String) async throws {
+        _ = try await send(Requests.reportList(base: baseURL, folderId: folderId, token: token))
+    }
+
+    public func publicProfile(userId: Int) async throws -> PublicProfile {
+        try decode(PublicProfile.self, try await send(Requests.publicProfile(base: baseURL, userId: userId)))
+    }
+
     private func decode<T: Decodable>(_ type: T.Type, _ data: Data) throws -> T {
         do { return try decodeEnvelope(type, from: data) } catch { throw APIError.network("응답을 해석하지 못했어요") }
     }

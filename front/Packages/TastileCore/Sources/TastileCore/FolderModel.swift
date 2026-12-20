@@ -34,13 +34,17 @@ public final class FolderModel {
 
     /// 폴더에 넣으면 저장(하트)도 된다: 저장 목록을 다시 받게 한다
     private let onPlaceSaved: @MainActor () -> Void
+    /// 폴더나 그 안의 가게가 바뀐 뒤: 둘러보기 목록을 다시 받게 한다
+    private let onChanged: @MainActor () -> Void
     private let api: TastileAPI
     private let session: SessionModel
 
-    public init(api: TastileAPI, session: SessionModel, onPlaceSaved: @escaping @MainActor () -> Void) {
+    public init(api: TastileAPI, session: SessionModel, onPlaceSaved: @escaping @MainActor () -> Void,
+                onChanged: @escaping @MainActor () -> Void = {}) {
         self.api = api
         self.session = session
         self.onPlaceSaved = onPlaceSaved
+        self.onChanged = onChanged
     }
 
     /// 서버와 같은 규칙: 앞뒤 공백을 지운 1~20자 (코드 포인트로 센다)
@@ -202,6 +206,7 @@ public final class FolderModel {
         message = nil
         do {
             try await withToken(call)
+            onChanged()
             return true
         } catch APIError.loginRequired, APIError.authExpired {
             reset()
