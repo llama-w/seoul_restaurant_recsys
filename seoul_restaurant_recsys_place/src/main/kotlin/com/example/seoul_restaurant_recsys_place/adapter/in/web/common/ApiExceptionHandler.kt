@@ -1,14 +1,20 @@
 package com.example.seoul_restaurant_recsys_place.adapter.`in`.web.common
 
+import com.example.seoul_restaurant_recsys_place.application.port.`in`.InvalidFolderIdException
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.InvalidLimitException
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.InvalidRestaurantIdException
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.MissingUserIdException
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.InvalidUserIdException
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.UnknownCategoryException
+import com.example.seoul_restaurant_recsys_place.application.port.out.BookmarkFolderNotFoundException
+import com.example.seoul_restaurant_recsys_place.application.port.out.DuplicateFolderNameException
 import com.example.seoul_restaurant_recsys_place.application.port.out.DuplicateReviewException
 import com.example.seoul_restaurant_recsys_place.application.port.out.RestaurantNotFoundException
 import com.example.seoul_restaurant_recsys_place.domain.BookmarkLimitException
+import com.example.seoul_restaurant_recsys_place.domain.FolderLimitException
+import com.example.seoul_restaurant_recsys_place.domain.FolderPlaceLimitException
 import com.example.seoul_restaurant_recsys_place.domain.InvalidBoundingBoxException
+import com.example.seoul_restaurant_recsys_place.domain.InvalidFolderException
 import com.example.seoul_restaurant_recsys_place.domain.InvalidLocationQueryException
 import com.example.seoul_restaurant_recsys_place.domain.InvalidPreferenceException
 import com.example.seoul_restaurant_recsys_place.domain.InvalidReviewException
@@ -74,6 +80,26 @@ class ApiExceptionHandler : ResponseEntityExceptionHandler() {
 
     @ExceptionHandler(BookmarkLimitException::class)
     fun bookmarkLimit(e: BookmarkLimitException) = error(HttpStatus.CONFLICT, "PLACE_BOOKMARK_LIMIT", e.message)
+
+    @ExceptionHandler(InvalidFolderException::class)
+    fun invalidFolder(e: InvalidFolderException) = error(HttpStatus.BAD_REQUEST, "PLACE_INVALID_FOLDER", e.message)
+
+    @ExceptionHandler(InvalidFolderIdException::class)
+    fun invalidFolderId(e: InvalidFolderIdException) = error(HttpStatus.BAD_REQUEST, "PLACE_INVALID_FOLDER_ID", e.message)
+
+    @ExceptionHandler(BookmarkFolderNotFoundException::class)
+    fun folderNotFound(e: BookmarkFolderNotFoundException) =
+        error(HttpStatus.NOT_FOUND, "PLACE_FOLDER_NOT_FOUND", "폴더를 찾을 수 없습니다.")
+
+    @ExceptionHandler(DuplicateFolderNameException::class)
+    fun duplicateFolderName(e: DuplicateFolderNameException) =
+        error(HttpStatus.CONFLICT, "PLACE_FOLDER_NAME_DUPLICATE", e.message)
+
+    @ExceptionHandler(FolderLimitException::class)
+    fun folderLimit(e: FolderLimitException) = error(HttpStatus.CONFLICT, "PLACE_FOLDER_LIMIT", e.message)
+
+    @ExceptionHandler(FolderPlaceLimitException::class)
+    fun folderPlaceLimit(e: FolderPlaceLimitException) = error(HttpStatus.CONFLICT, "PLACE_FOLDER_PLACE_LIMIT", e.message)
 
     @ExceptionHandler(Exception::class)
     fun unexpected(e: Exception): ResponseEntity<Any> {
