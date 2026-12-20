@@ -1,14 +1,18 @@
 package com.example.seoul_restaurant_recsys_place.adapter.`in`.web.common
 
 import com.example.seoul_restaurant_recsys_place.adapter.`in`.web.dto.request.PreferenceRequest
+import com.example.seoul_restaurant_recsys_place.application.port.`in`.InvalidFolderIdException
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.InvalidLimitException
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.InvalidRestaurantIdException
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.InvalidUserIdException
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.SearchPlacesQuery
+import com.example.seoul_restaurant_recsys_place.domain.BookmarkFolderChange
 import com.example.seoul_restaurant_recsys_place.domain.BoundingBox
 import com.example.seoul_restaurant_recsys_place.domain.InvalidBoundingBoxException
+import com.example.seoul_restaurant_recsys_place.domain.InvalidFolderException
 import com.example.seoul_restaurant_recsys_place.domain.InvalidPreferenceException
 import com.example.seoul_restaurant_recsys_place.domain.InvalidReviewException
+import com.example.seoul_restaurant_recsys_place.domain.NewBookmarkFolder
 import com.example.seoul_restaurant_recsys_place.domain.NewReview
 import tools.jackson.core.JacksonException
 import tools.jackson.databind.json.JsonMapper
@@ -89,4 +93,38 @@ internal fun parsePreferenceRequest(jsonMapper: JsonMapper, raw: String?): Prefe
         }
     }
     return PreferenceRequest(codes("likes"), codes("dislikes"))
+}
+
+/** 폴더 id. 음식점 id와 같은 규칙. */
+internal fun parseFolderId(raw: String): Long =
+    raw.takeIf { POSITIVE_DECIMAL.matches(it) }?.toLongOrNull()
+        ?: throw InvalidFolderIdException("폴더 id는 양의 정수여야 합니다.")
+
+/** 폴더 만들기 본문 `{"name": 문자열, "emoji"?: 문자열, "visibility"?: "PRIVATE"|"PUBLIC"}`. 형식 오류는 모두 PLACE_INVALID_FOLDER. */
+internal fun parseNewFolder(jsonMapper: JsonMapper, raw: String?): NewBookmarkFolder {
+    val field = folderFields(jsonMapper, raw)
+    val name = field("name") ?: throw InvalidFolderException("name은 필수입니다.")
+    return NewBookmarkFolder.of(name, field("emoji"), field("visibility"))
+}
+
+/** 폴더 바꾸기 본문. 없거나 null 인 필드는 바꾸지 않는다. */
+internal fun parseFolderChange(jsonMapper: JsonMapper, raw: String?): BookmarkFolderChange {
+    val field = folderFields(jsonMapper, raw)
+    return BookmarkFolderChange.of(field("name"), field("emoji"), field("visibility"))
+}
+
+/** 본문 객체의 문자열 필드를 읽는 함수. 없거나 null 이면 null. */
+private fun folderFields(jsonMapper: JsonMapper, raw: String?): (String) -> String? {
+    val node = try {
+        raw?.takeIf { it.isNotBlank() }?.let { jsonMapper.readTree(it) }
+    } catch (_: JacksonException) {
+        null
+    }
+    if (node == null || !node.isObject) throw InvalidFolderException("본문은 JSON 객체여야 합니다.")
+    return { name ->
+        node.get(name)?.takeUnless { it.isNull }?.let {
+            if (!it.isString) throw InvalidFolderException("${name}는 문자열이어야 합니다.")
+            it.stringValue()
+        }
+    }
 }

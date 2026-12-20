@@ -78,6 +78,27 @@
 
 한 사람 최대 500곳(유저별 advisory lock).
 
+### bookmark_folder ([place-bookmark-folders](../features/place-bookmark-folders.md))
+| 컬럼 | 타입 | 비고 |
+|---|---|---|
+| id | bigint PK | |
+| user_id | bigint NOT NULL | FK 없음 (auth 소유) |
+| name | varchar(20) NOT NULL | `(user_id, name)` UNIQUE |
+| emoji | varchar(16) NOT NULL DEFAULT '📁' | 그림 문자 하나 |
+| visibility | varchar(10) NOT NULL DEFAULT 'PRIVATE' | CHECK `PRIVATE`, `PUBLIC` |
+| created_at, updated_at | timestamptz NOT NULL DEFAULT now() | 목록은 `updated_at` 최근 순 |
+
+한 사람 최대 50개(유저별 advisory lock).
+
+### bookmark_folder_item
+| 컬럼 | 타입 | 비고 |
+|---|---|---|
+| folder_id | bigint PK, FK → bookmark_folder | 폴더를 지우면 함께 지운다(CASCADE) |
+| restaurant_id | bigint PK, FK → restaurant | 문 닫은 가게의 행도 남기고 목록에서만 뺀다 |
+| created_at | timestamptz NOT NULL DEFAULT now() | 넣은 순 |
+
+폴더 하나에 최대 500곳. 폴더에 넣으면 `bookmark`에도 넣고, 하트를 끄면 모든 폴더에서 뺀다.
+
 ### 핵심 쿼리
 - bbox 조회: `WHERE geom && ST_MakeEnvelope(minLng, minLat, maxLng, maxLat, 4326) AND is_active`
 - 인기순: bbox 후보를 `restaurant_stat`과 `id`로 조인해 `review_count desc` (`/places`는 동률이면 `id`)

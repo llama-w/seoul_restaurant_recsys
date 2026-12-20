@@ -1,5 +1,6 @@
 package com.example.seoul_restaurant_recsys_place.config
 
+import com.example.seoul_restaurant_recsys_place.application.port.`in`.BookmarkFolderUseCase
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.BookmarkUseCase
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.CreateReviewUseCase
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.FoodPreferenceUseCase
@@ -9,6 +10,7 @@ import com.example.seoul_restaurant_recsys_place.application.port.`in`.Recommend
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.ReviewTagUseCase
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.SearchLocationsUseCase
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.SearchPlacesUseCase
+import com.example.seoul_restaurant_recsys_place.application.port.out.BookmarkFolderPort
 import com.example.seoul_restaurant_recsys_place.application.port.out.BookmarkPort
 import com.example.seoul_restaurant_recsys_place.application.port.out.FoodPreferencePort
 import com.example.seoul_restaurant_recsys_place.application.port.out.LocationSearchPort
@@ -19,6 +21,7 @@ import com.example.seoul_restaurant_recsys_place.application.port.out.ReviewEven
 import com.example.seoul_restaurant_recsys_place.application.port.out.ReviewTagQueryPort
 import com.example.seoul_restaurant_recsys_place.application.port.out.ReviewWritePort
 import com.example.seoul_restaurant_recsys_place.application.port.out.TileCachePort
+import com.example.seoul_restaurant_recsys_place.application.service.BookmarkFolderService
 import com.example.seoul_restaurant_recsys_place.application.service.BookmarkService
 import com.example.seoul_restaurant_recsys_place.application.service.CreateReviewService
 import com.example.seoul_restaurant_recsys_place.application.service.FoodPreferenceService
@@ -60,6 +63,10 @@ class UseCaseConfig {
 
     @Bean
     fun bookmarkUseCase(bookmarkPort: BookmarkPort): BookmarkUseCase = BookmarkService(bookmarkPort)
+
+    @Bean
+    fun bookmarkFolderUseCase(bookmarkFolderPort: BookmarkFolderPort): BookmarkFolderUseCase =
+        BookmarkFolderService(bookmarkFolderPort)
 
     @Bean
     fun createReviewUseCase(

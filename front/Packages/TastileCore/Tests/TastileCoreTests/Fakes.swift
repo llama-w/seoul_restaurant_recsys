@@ -170,6 +170,53 @@ final class FakeAPI: TastileAPI, @unchecked Sendable {
         return try reviewTagsResult.get()
     }
 
+    // MARK: 즐겨찾기 폴더 (place-bookmark-folders.md)
+
+    var foldersResult: Result<[BookmarkFolder], APIError> = .success([])
+    private(set) var folderListCalls = 0
+    /// 만들기·고치기·지우기·넣기·빼기가 던질 오류
+    var folderError: APIError?
+    private(set) var createdFolders: [(name: String, emoji: String, visibility: FolderVisibility)] = []
+    private(set) var folderUpdates: [(id: Int, name: String, emoji: String, visibility: FolderVisibility)] = []
+    private(set) var deletedFolders: [Int] = []
+    var folderPlacesResult: Result<[PlaceSummary], APIError> = .success([])
+    private(set) var folderPlaceCalls: [(folderId: Int, placeId: Int, included: Bool)] = []
+    var folderIdsResult: Result<[Int], APIError> = .success([])
+
+    func bookmarkFolders(token: String) async throws -> [BookmarkFolder] {
+        lock.withLock { folderListCalls += 1 }
+        return try foldersResult.get()
+    }
+
+    func createBookmarkFolder(name: String, emoji: String, visibility: FolderVisibility, token: String) async throws -> BookmarkFolder {
+        lock.withLock { createdFolders.append((name, emoji, visibility)) }
+        if let folderError { throw folderError }
+        return BookmarkFolder(id: 100, name: name, emoji: emoji, visibility: visibility, placeCount: 0, categories: [])
+    }
+
+    func updateBookmarkFolder(id: Int, name: String, emoji: String, visibility: FolderVisibility, token: String) async throws {
+        lock.withLock { folderUpdates.append((id, name, emoji, visibility)) }
+        if let folderError { throw folderError }
+    }
+
+    func deleteBookmarkFolder(id: Int, token: String) async throws {
+        lock.withLock { deletedFolders.append(id) }
+        if let folderError { throw folderError }
+    }
+
+    func bookmarkFolderPlaces(folderId: Int, token: String) async throws -> [PlaceSummary] {
+        try folderPlacesResult.get()
+    }
+
+    func setFolderPlace(folderId: Int, placeId: Int, included: Bool, token: String) async throws {
+        lock.withLock { folderPlaceCalls.append((folderId, placeId, included)) }
+        if let folderError { throw folderError }
+    }
+
+    func bookmarkFolderIds(placeId: Int, token: String) async throws -> [Int] {
+        try folderIdsResult.get()
+    }
+
     /// 종류 2개, 음식 5개, 먼저 보일 3개
     static let sampleFoodTypes = FoodTypes(
         featured: ["PORK", "SUSHI", "CAFE"],

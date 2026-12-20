@@ -1,8 +1,6 @@
 package com.example.seoul_restaurant_recsys_place.adapter.out.persistence
 
 import com.example.seoul_restaurant_recsys_place.application.port.out.BookmarkPort
-import com.example.seoul_restaurant_recsys_place.application.port.out.RestaurantNotFoundException
-import com.example.seoul_restaurant_recsys_place.domain.Bookmarks
 import com.example.seoul_restaurant_recsys_place.domain.PlaceSummary
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
@@ -15,27 +13,25 @@ class BookmarkPersistenceAdapter(
 ) : BookmarkPort {
 
     @Transactional
-    override fun add(userId: Long, restaurantId: Long) {
-        requireActiveRestaurant(restaurantId)
-        lockUser(userId)
-        val (alreadySaved, savedCount) = jdbc.sql(
+    override fun add(userId: Long, restaurantId: Long) = jdbc.saveBookmark(userId, restaurantId)
+
+    /** 하트를 끄면 내 모든 폴더에서도 뺀다. */
+    @Transactional
+    override fun remove(userId: Long, restaurantId: Long) {
+        jdbc.lockBookmarks(userId)
+        jdbc.sql(
             """
-            SELECT EXISTS (SELECT 1 FROM bookmark WHERE user_id = :u AND restaurant_id = :r) AS saved,
-                   (SELECT count(*) FROM bookmark WHERE user_id = :u) AS saved_count
+            WITH removed AS (
+                DELETE FROM bookmark_folder_item i USING bookmark_folder f
+                WHERE i.folder_id = f.id AND f.user_id = :u AND i.restaurant_id = :r
+                RETURNING i.folder_id
+            )
+            UPDATE bookmark_folder SET updated_at = now() WHERE id IN (SELECT folder_id FROM removed)
             """.trimIndent()
         )
             .param("u", userId)
             .param("r", restaurantId)
-            .query { rs, _ -> rs.getBoolean("saved") to rs.getInt("saved_count") }
-            .single()
-        Bookmarks.checkCanAdd(alreadySaved, savedCount)
-        jdbc.sql("INSERT INTO bookmark (user_id, restaurant_id) VALUES (:u, :r) ON CONFLICT DO NOTHING") // 이미 있으면 시각도 그대로
-            .param("u", userId)
-            .param("r", restaurantId)
             .update()
-    }
-
-    override fun remove(userId: Long, restaurantId: Long) {
         jdbc.sql("DELETE FROM bookmark WHERE user_id = :u AND restaurant_id = :r")
             .param("u", userId)
             .param("r", restaurantId)
@@ -66,35 +62,6 @@ class BookmarkPersistenceAdapter(
         )
             .param("u", userId)
             .param("limit", limit)
-            .query { rs, _ ->
-                PlaceSummary(
-                    id = rs.getLong("id"),
-                    name = rs.getString("name"),
-                    category = rs.getString("category_code"),
-                    lat = rs.getDouble("lat"),
-                    lng = rs.getDouble("lng"),
-                    reviewCount = rs.getInt("review_count"),
-                    ratingAvg = rs.getBigDecimal("rating_avg")?.toDouble(),
-                    roadAddress = rs.getString("road_address"),
-                    rawCategory = rs.getString("raw_category"),
-                )
-            }
+            .query { rs, _ -> rs.toPlaceSummary() }
             .list()
-
-    private fun requireActiveRestaurant(restaurantId: Long) {
-        val active = jdbc.sql("SELECT is_active FROM restaurant WHERE id = :id")
-            .param("id", restaurantId)
-            .query(Boolean::class.java)
-            .optional()
-            .orElse(false)
-        if (!active) throw RestaurantNotFoundException(restaurantId)
-    }
-
-    /** 같은 유저의 저장을 트랜잭션 끝까지 직렬화한다 (READ COMMITTED 에서 동시 저장이 둘 다 499를 세는 것을 막는다). */
-    private fun lockUser(userId: Long) {
-        jdbc.sql("SELECT pg_advisory_xact_lock(hashtext('bookmark'), hashtext(CAST(:u AS text)))")
-            .param("u", userId)
-            .query { _, _ -> Unit }
-            .single()
-    }
 }

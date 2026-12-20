@@ -29,6 +29,17 @@ public protocol TastileAPI: Sendable {
     func myReviews(token: String) async throws -> [MyReviewItem]
     /// `saved`면 저장(PUT), 아니면 해제(DELETE). 둘 다 이미 그 상태여도 성공
     func setBookmark(placeId: Int, saved: Bool, token: String) async throws
+    /// 내 폴더 (최근 수정 순)
+    func bookmarkFolders(token: String) async throws -> [BookmarkFolder]
+    func createBookmarkFolder(name: String, emoji: String, visibility: FolderVisibility, token: String) async throws -> BookmarkFolder
+    func updateBookmarkFolder(id: Int, name: String, emoji: String, visibility: FolderVisibility, token: String) async throws
+    /// 폴더를 지워도 가게 저장(하트)은 남는다
+    func deleteBookmarkFolder(id: Int, token: String) async throws
+    func bookmarkFolderPlaces(folderId: Int, token: String) async throws -> [PlaceSummary]
+    /// `included`면 넣기(PUT, 저장도 된다), 아니면 빼기(DELETE)
+    func setFolderPlace(folderId: Int, placeId: Int, included: Bool, token: String) async throws
+    /// 이 가게가 들어 있는 내 폴더 id
+    func bookmarkFolderIds(placeId: Int, token: String) async throws -> [Int]
 }
 
 /// 토큰 저장소 포트 (앱에서는 Keychain). `email`은 내 정보 표시용 (개발 토큰·카카오면 nil).

@@ -1,0 +1,25 @@
+meta {
+  name: 19. 폴더에서 빼기
+  type: http
+  seq: 19
+}
+
+delete {
+  url: {{placeUrl}}/api/v1/places/bookmark-folders/{{folderId}}/places/{{folderPlaceId}}
+  body: none
+  auth: none
+}
+
+headers {
+  X-User-Id: 8999999003
+}
+
+docs {
+  없어도 200. 저장(하트)은 남는다.
+}
+
+tests {
+  test("200", () => {
+    expect(res.status).to.equal(200);
+  });
+}

@@ -1,16 +1,19 @@
 import SwiftUI
 import TastileCore
 
-/// 내 기록 탭 (front-meok-levels-hero.md): 주인공 영역 + 레벨 카드 + 버튼 두 개 + 즐겨찾기.
+/// 내 기록 탭 (front-meok-levels-hero.md): 주인공 영역 + 레벨 카드 + 버튼 두 개 + 내 폴더 (place-bookmark-folders.md).
 /// 로그인 전에는 주인공 영역과 로그인 버튼.
 struct RecordsScreen: View {
     enum Route: Hashable {
         case detail(PlaceSummary)
         case review(PlaceSummary)
         case myReviews
+        case allSaved
+        case folder(Int)
     }
 
     let bookmarks: BookmarkModel
+    let folders: FolderModel
     let myReviews: MyReviewsModel
     let session: SessionModel
     let naver: NaverAuth
@@ -62,17 +65,24 @@ struct RecordsScreen: View {
                     }
                 case .myReviews:
                     myReviewsPage
+                case .allSaved:
+                    allSavedPage
+                case .folder(let id):
+                    FolderScreen(folderId: id, model: folders, onSelectPlace: onSelectPlace) { path = [] }
                 }
             }
         }
         // 탭을 열 때마다·로그인 상태가 바뀔 때 서버 목록으로 맞춘다
         .task(id: session.revision) { await load() }
+        // 로그아웃하면 내 것만 보이는 화면을 닫는다
+        .onChange(of: session.isLoggedIn) { _, loggedIn in if !loggedIn { path = [] } }
     }
 
     private func load() async {
         async let saved: Void = bookmarks.load()
         async let reviews: Void = myReviews.load()
-        _ = await (saved, reviews)
+        async let mine: Void = folders.load()
+        _ = await (saved, reviews, mine)
     }
 
     /// 주인공 영역 오른쪽 위에 띄운다. 영역과 함께 스크롤돼 목록의 버튼을 가리지 않는다
@@ -132,12 +142,25 @@ struct RecordsScreen: View {
                 actionCard("🗂 내 리뷰", detail: "\(myReviews.reviewCountText)개 보기",
                            id: "records.myReviews") { path.append(.myReviews) }
             }
-            Text("💛 즐겨찾기 \(bookmarks.items.count)")
+            Text("📁 내 폴더")
                 .font(.rounded(.headline)).foregroundStyle(DesignTokens.onSurface)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityAddTraits(.isHeader)
-            bookmarkList
+            if folders.loadFailed { ErrorText(message: "폴더를 불러오지 못했어요") }
+            FolderRow(folders: folders.folders, savedCount: bookmarks.items.count,
+                      onAll: { path.append(.allSaved) }, onOpen: { path.append(.folder($0.id)) })
         }
+    }
+
+    private var allSavedPage: some View {
+        ScrollView {
+            bookmarkList.padding(DesignTokens.Space.md)
+        }
+        .refreshable { await bookmarks.load() }
+        .background(DesignTokens.background.ignoresSafeArea())
+        .navigationTitle("저장한 맛집 전체")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
     }
 
     private func actionCard(_ title: String, detail: String, id: String, action: @escaping () -> Void) -> some View {
@@ -199,6 +222,7 @@ struct RecordsScreen: View {
                 .accessibilityAddTraits(.isButton)
                 .accessibilityIdentifier("bookmarks.row.\(place.id)")
             BookmarkButton(place: place, bookmarks: bookmarks, onLogin: onLogin)
+            PlaceMenu(place: place)
                 .padding(.trailing, DesignTokens.Space.sm)
         }
         .whiteCard()
