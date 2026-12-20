@@ -1,0 +1,26 @@
+meta {
+  name: 16. 폴더에 넣기
+  type: http
+  seq: 16
+}
+
+put {
+  url: {{placeUrl}}/api/v1/places/bookmark-folders/{{folderId}}/places/{{folderPlaceId}}
+  body: none
+  auth: none
+}
+
+headers {
+  X-User-Id: 8999999003
+}
+
+docs {
+  저장(하트)도 함께 된다. 이미 있어도 200.
+  `folderPlaceId`는 환경 `local`의 영업 중인 가게 id 다. 로컬 데이터에 없으면 404 이니 있는 id 로 바꾼다.
+}
+
+tests {
+  test("200", () => {
+    expect(res.status).to.equal(200);
+  });
+}

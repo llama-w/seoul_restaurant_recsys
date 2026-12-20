@@ -1,0 +1,38 @@
+meta {
+  name: 13. 즐겨찾기 폴더 만들기
+  type: http
+  seq: 13
+}
+
+post {
+  url: {{placeUrl}}/api/v1/places/bookmark-folders
+  body: json
+  auth: none
+}
+
+headers {
+  X-User-Id: 8999999003
+}
+
+body:json {
+  {
+    "name": "Bruno 폴더",
+    "emoji": "🍜"
+  }
+}
+
+script:post-response {
+  if (res.status === 201) bru.setVar("folderId", res.body.result.id);
+}
+
+docs {
+  13~21은 순서대로 실행한다 (13이 폴더 id 를 변수에 넣고, 20·21이 지운다). 전용 테스트 유저 8999999003.
+  같은 이름이 남아 있으면 `409 PLACE_FOLDER_NAME_DUPLICATE`, 50개면 `409 PLACE_FOLDER_LIMIT`. 이름 1~20자, visibility 를 안 주면 PRIVATE.
+}
+
+tests {
+  test("201 PRIVATE", () => {
+    expect(res.status).to.equal(201);
+    expect(res.body.result.visibility).to.equal("PRIVATE");
+  });
+}

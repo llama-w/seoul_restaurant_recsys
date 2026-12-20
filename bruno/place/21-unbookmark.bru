@@ -1,0 +1,25 @@
+meta {
+  name: 21. 저장(하트) 끄기
+  type: http
+  seq: 21
+}
+
+delete {
+  url: {{placeUrl}}/api/v1/places/{{folderPlaceId}}/bookmark
+  body: none
+  auth: none
+}
+
+headers {
+  X-User-Id: 8999999003
+}
+
+docs {
+  16에서 생긴 저장을 지운다. 모든 폴더에서도 빠진다.
+}
+
+tests {
+  test("200", () => {
+    expect(res.status).to.equal(200);
+  });
+}
