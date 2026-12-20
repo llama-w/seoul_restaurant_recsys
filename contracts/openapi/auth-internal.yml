@@ -1,0 +1,69 @@
+# auth 내부 API. 정본 스펙: spec/features/place-public-lists.md "닉네임"
+# auth(제공자)와 place(호출자)가 이 파일을 기준으로 맞춘다.
+openapi: 3.1.0
+info:
+  title: auth internal API
+  version: 1.0.0
+  description: |
+    서비스 간 호출 전용. gateway 에 열지 않는다 (gateway 로 부르면 404 `GATEWAY_NOT_FOUND`).
+    모든 응답은 공통 래퍼 `{code, result}`이고 `code`는 HTTP 상태와 같다 (spec/convention/api.md).
+    호출자는 `X-Request-Id`를 전달한다.
+servers:
+  - url: http://auth:8000
+    description: compose 내부 네트워크
+paths:
+  /internal/v1/users/nicknames:
+    post:
+      operationId: findNicknames
+      summary: 유저 id 로 닉네임 묶음 조회
+      description: id 와 닉네임만 준다. 없는 id 는 결과에서 빠진다. 결과 순서는 정하지 않는다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userIds]
+              properties:
+                userIds:
+                  type: array
+                  maxItems: 50
+                  items: { type: integer, format: int64, minimum: 1 }
+      responses:
+        '200':
+          description: 닉네임 목록
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, result]
+                properties:
+                  code: { type: integer }
+                  result:
+                    type: object
+                    required: [items]
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          type: object
+                          required: [id, nickname]
+                          additionalProperties: false
+                          properties:
+                            id: { type: integer, format: int64 }
+                            nickname: { type: string }
+        '400':
+          description: 본문 형식이 다르거나 id 가 50개를 넘는다 (`AUTH_INVALID_REQUEST`)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, result]
+                properties:
+                  code: { type: integer }
+                  result:
+                    type: object
+                    required: [errorCode, message]
+                    properties:
+                      errorCode: { type: string }
+                      message: { type: string }

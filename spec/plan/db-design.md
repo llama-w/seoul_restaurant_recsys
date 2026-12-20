@@ -99,6 +99,25 @@
 
 폴더 하나에 최대 500곳. 폴더에 넣으면 `bookmark`에도 넣고, 하트를 끄면 모든 폴더에서 뺀다.
 
+### folder_like ([place-public-lists](../features/place-public-lists.md))
+| 컬럼 | 타입 | 비고 |
+|---|---|---|
+| folder_id | bigint PK, FK → bookmark_folder | 폴더를 지우면 함께 지운다(CASCADE). 비공개로 바꾸면 남는다 |
+| user_id | bigint PK | FK 없음 (auth 소유) |
+| created_at | timestamptz NOT NULL DEFAULT now() | 인덱스 `idx_folder_like_created` (이번 주 TOP 10) |
+
+좋아요 수는 저장하지 않고 센다.
+
+### folder_report
+| 컬럼 | 타입 | 비고 |
+|---|---|---|
+| folder_id | bigint PK, FK → bookmark_folder | 폴더를 지우면 함께 지운다(CASCADE) |
+| user_id | bigint PK | FK 없음 (auth 소유) |
+| reason | varchar(200) NULL | |
+| created_at | timestamptz NOT NULL DEFAULT now() | |
+
+3명이 신고한 폴더는 둘러보기와 프로필에서 숨긴다.
+
 ### 핵심 쿼리
 - bbox 조회: `WHERE geom && ST_MakeEnvelope(minLng, minLat, maxLng, maxLat, 4326) AND is_active`
 - 인기순: bbox 후보를 `restaurant_stat`과 `id`로 조인해 `review_count desc` (`/places`는 동률이면 `id`)
