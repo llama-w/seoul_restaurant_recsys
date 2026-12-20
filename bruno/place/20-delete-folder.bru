@@ -1,0 +1,25 @@
+meta {
+  name: 20. 폴더 지우기
+  type: http
+  seq: 20
+}
+
+delete {
+  url: {{placeUrl}}/api/v1/places/bookmark-folders/{{folderId}}
+  body: none
+  auth: none
+}
+
+headers {
+  X-User-Id: 8999999003
+}
+
+docs {
+  저장(하트)은 남는다.
+}
+
+tests {
+  test("200", () => {
+    expect(res.status).to.equal(200);
+  });
+}

@@ -1,0 +1,25 @@
+meta {
+  name: 17. 폴더 안 가게
+  type: http
+  seq: 17
+}
+
+get {
+  url: {{placeUrl}}/api/v1/places/bookmark-folders/{{folderId}}/places
+  body: none
+  auth: none
+}
+
+headers {
+  X-User-Id: 8999999003
+}
+
+docs {
+  넣은 순 최근부터. 문 닫은 가게는 뺀다.
+}
+
+tests {
+  test("200", () => {
+    expect(res.status).to.equal(200);
+  });
+}
