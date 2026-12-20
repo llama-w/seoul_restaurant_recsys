@@ -128,7 +128,7 @@ public final class MyReviewsModel {
         }
     }
 
-    /// 리뷰 등록 뒤: 목록을 다시 받아 등급이 올랐는지, 새 칭호가 붙었는지 본다. 승급을 먼저 축하한다.
+    /// 리뷰 등록 뒤: 목록을 다시 받아 등급이 올랐는지, 화면에 보이는 새 칭호가 붙었는지 본다. 승급을 먼저 축하한다.
     /// 이전 개수와 칭호는 호출하는 순간 잡는다 (화면이 다시 보이며 부르는 `load`가 먼저 끝날 수 있다).
     @discardableResult
     public func reviewed() -> Task<Void, Never> {
@@ -141,7 +141,7 @@ public final class MyReviewsModel {
             if TasteLevel.didLevelUp(before: before, after: after) {
                 earned.append(.level(TasteLevel.level(reviewCount: after)))
             }
-            earned += TasteTitle.newTitles(before: titlesBefore, after: TasteTitle.titles(reviews: items))
+            earned += TasteTitle.newTitles(before: titlesBefore, after: TasteTitle.shown(reviews: items))
                 .map(Celebration.title)
             if !earned.isEmpty { celebrations = earned }
         }
