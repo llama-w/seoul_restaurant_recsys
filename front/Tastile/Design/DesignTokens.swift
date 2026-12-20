@@ -59,6 +59,8 @@ enum DesignTokens {
         static let reviewStar: CGFloat = 56
         static let reviewStarFont: CGFloat = 36
         static let mapPreview: CGFloat = 160
+        /// 내 기록의 폴더 카드 너비 (글꼴 크기에 따라 함께 커진다)
+        static let folderCard: CGFloat = 148
         static let selectablePill: CGFloat = 44
         static let hairline: CGFloat = 1
         static let editorMin: CGFloat = 120

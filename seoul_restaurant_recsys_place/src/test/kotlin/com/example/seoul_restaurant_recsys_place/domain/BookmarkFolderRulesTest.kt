@@ -61,6 +61,40 @@ class BookmarkFolderRulesTest {
     }
 
     @Test
+    fun `이름에 제어 문자나 줄바꿈이 있으면 InvalidFolderException`() {
+        listOf("a\u0000b", "a\nb", "부산\n", "a\tb", "a\u007Fb", "a\u2028b").forEach {
+            assertFailsWith<InvalidFolderException> { NewBookmarkFolder.of(it, null, null) }
+            assertFailsWith<InvalidFolderException> { BookmarkFolderChange.of(it, null, null) }
+        }
+    }
+
+    @Test
+    fun `보이지 않는 문자만 있는 이름은 빈 이름이다`() {
+        listOf("\u200B", "\u200B\u200D", " \u2060 ", "\uFEFF", "\u00A0\u3000").forEach {
+            assertFailsWith<InvalidFolderException> { NewBookmarkFolder.of(it, null, null) }
+        }
+    }
+
+    @Test
+    fun `보이는 글자와 섞인 서식 문자는 그대로 둔다`() {
+        assertEquals("👨\u200D👩 여행", NewBookmarkFolder.of("👨\u200D👩 여행", null, null).name)
+    }
+
+    @Test
+    fun `글자에 붙인 키캡, 텍스트 기호, 지역 표시 하나는 그림이 아니다`() {
+        listOf("a\u20E3", "©", "®", "❤", "🇰", "🇰🇷🇺", "🏽").forEach {
+            assertFailsWith<InvalidFolderException>(it) { NewBookmarkFolder.of("a", it, null) }
+        }
+    }
+
+    @Test
+    fun `국기, ZWJ 조합, 피부색 조합, 변형 선택자를 붙인 기호는 된다`() {
+        listOf("🇺🇸", "🏳️‍🌈", "👩‍❤️‍👨", "🧑🏽‍🍳", "☝🏽", "©️", "#️⃣", "🏴󠁧󠁢󠁥󠁮󠁧󠁿").forEach {
+            assertEquals(it, NewBookmarkFolder.of("a", it, null).emoji)
+        }
+    }
+
+    @Test
     fun `바꾸기는 안 준 값을 null 로 두고, 빈 그림은 📁`() {
         val change = BookmarkFolderChange.of(name = null, emoji = "", visibility = null)
 

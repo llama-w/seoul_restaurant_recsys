@@ -110,6 +110,52 @@ public enum Requests {
         return r
     }
 
+    private static let folders = "/api/v1/places/bookmark-folders"
+
+    public static func bookmarkFolders(base: URL, token: String) -> URLRequest {
+        bare(base, folders, "GET", token)
+    }
+
+    public static func createBookmarkFolder(base: URL, name: String, emoji: String, visibility: FolderVisibility,
+                                            token: String) -> URLRequest {
+        var r = post(base, folders, FolderBody(name: name, emoji: emoji, visibility: visibility.rawValue))
+        authorize(&r, token)
+        return r
+    }
+
+    public static func updateBookmarkFolder(base: URL, id: Int, name: String, emoji: String, visibility: FolderVisibility,
+                                            token: String) -> URLRequest {
+        var r = createBookmarkFolder(base: base, name: name, emoji: emoji, visibility: visibility, token: token)
+        r.url = URL(string: base.absoluteString + "\(folders)/\(id)")
+        r.httpMethod = "PATCH"
+        return r
+    }
+
+    public static func deleteBookmarkFolder(base: URL, id: Int, token: String) -> URLRequest {
+        bare(base, "\(folders)/\(id)", "DELETE", token)
+    }
+
+    public static func bookmarkFolderPlaces(base: URL, folderId: Int, token: String) -> URLRequest {
+        bare(base, "\(folders)/\(folderId)/places", "GET", token)
+    }
+
+    public static func setFolderPlace(base: URL, folderId: Int, placeId: Int, included: Bool, token: String) -> URLRequest {
+        bare(base, "\(folders)/\(folderId)/places/\(placeId)", included ? "PUT" : "DELETE", token)
+    }
+
+    public static func bookmarkFolderIds(base: URL, placeId: Int, token: String) -> URLRequest {
+        bare(base, "/api/v1/places/\(placeId)/bookmark-folders", "GET", token)
+    }
+
+    /// 본문 없는 인증 요청
+    private static func bare(_ base: URL, _ path: String, _ method: String, _ token: String) -> URLRequest {
+        var r = URLRequest(url: URL(string: base.absoluteString + path)!)
+        r.httpMethod = method
+        authorize(&r, token)
+        return r
+    }
+
+    private struct FolderBody: Encodable { let name: String; let emoji: String; let visibility: String }
     private struct RefreshBody: Encodable { let refreshToken: String }
     private struct NicknameBody: Encodable { let nickname: String }
     private struct PreferencesBody: Encodable { let likes: [String]; let dislikes: [String] }

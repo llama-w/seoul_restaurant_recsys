@@ -26,6 +26,13 @@ struct PlaceDetailScreen: View {
         .background(DesignTokens.background.ignoresSafeArea())
         .navigationTitle("식당 상세")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                ShareLink(item: ShareText.place(place)) { Image(systemName: "square.and.arrow.up") }
+                    .accessibilityLabel("공유")
+                    .accessibilityIdentifier("detail.share")
+            }
+        }
         .safeAreaInset(edge: .bottom) {
             Button(action: onWriteReview) { Text("평점 남기기 ✍️") }
                 .buttonStyle(.primaryAction)

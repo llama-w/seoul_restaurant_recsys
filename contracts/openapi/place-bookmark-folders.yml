@@ -215,7 +215,7 @@ components:
       type: object
       required: [name]
       properties:
-        name: { type: string, minLength: 1, maxLength: 20, description: 앞뒤 공백은 지운다. 같은 사람 안에서 중복 금지 }
+        name: { type: string, minLength: 1, maxLength: 20, description: '앞뒤 공백은 지운다. 같은 사람 안에서 중복 금지. 줄바꿈·제어 문자가 있거나 공백·서식 문자만 있으면 400' }
         emoji: { type: [string, 'null'], description: 그림 문자 하나. 없거나 비면 📁 }
         visibility: { type: [string, 'null'], enum: [PRIVATE, PUBLIC, null], description: 없으면 PRIVATE }
     FolderUpdate:

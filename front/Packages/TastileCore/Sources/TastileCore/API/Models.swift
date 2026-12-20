@@ -116,6 +116,40 @@ public struct TokenPair: Equatable, Sendable, Decodable {
     }
 }
 
+public enum FolderVisibility: String, Sendable, Decodable {
+    case `private` = "PRIVATE"
+    case `public` = "PUBLIC"
+}
+
+/// 즐겨찾기 폴더 (place-bookmark-folders.md). `categories`는 최근에 넣은 영업 중 가게 3곳까지의 업종 코드
+public struct BookmarkFolder: Hashable, Sendable, Decodable, Identifiable {
+    public let id: Int
+    public let name: String
+    public let emoji: String
+    public let visibility: FolderVisibility
+    public let placeCount: Int
+    public let categories: [String]
+
+    public init(id: Int, name: String, emoji: String, visibility: FolderVisibility, placeCount: Int, categories: [String]) {
+        self.id = id
+        self.name = name
+        self.emoji = emoji
+        self.visibility = visibility
+        self.placeCount = placeCount
+        self.categories = categories
+    }
+}
+
+/// `GET /api/v1/places/bookmark-folders`
+public struct BookmarkFolderList: Equatable, Sendable, Decodable {
+    public let items: [BookmarkFolder]
+}
+
+/// `GET /api/v1/places/{placeId}/bookmark-folders`
+public struct BookmarkFolderIds: Equatable, Sendable, Decodable {
+    public let folderIds: [Int]
+}
+
 /// `GET/PATCH /api/v1/auth/me` (user-onboarding.md). 닉네임은 본인의 내 정보에만 보인다.
 public struct UserProfile: Equatable, Sendable, Decodable {
     public let id: Int
