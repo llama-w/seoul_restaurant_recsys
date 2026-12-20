@@ -49,6 +49,81 @@ struct FolderModelTests {
         #expect(folders.checked == [1])
     }
 
+    @Test func aFailedCheckLookupIsReportedNotShownAsUnchecked() async {
+        api.folderIdsResult = .failure(.upstream(message: "x"))
+        let folders = model()
+        folders.pick(place)
+        await folders.loadPicker()
+        #expect(folders.message == FolderModel.checkFailureMessage)
+    }
+
+    /// 체크 표시 응답을 붙잡아 두고, 그 사이에 `during`을 한 뒤 `ids`로 답한다
+    private func loadPickerLate(_ folders: FolderModel, answering ids: [Int], during: () async -> Void) async {
+        let gate = ManualClock()
+        api.folderIdsHandler = {
+            try await gate.sleep(for: .seconds(1))
+            return ids
+        }
+        let load = Task { await folders.loadPicker() }
+        await waitUntil { gate.pendingSleepers == 1 }
+        await during()
+        gate.advance(by: .seconds(1))
+        await load.value
+    }
+
+    @Test func aLateCheckResponseKeepsWhatTheUserChangedMeanwhile() async {
+        let folders = model()
+        folders.pick(place)
+        await loadPickerLate(folders, answering: [2, 3]) {
+            await folders.toggle(folderId: 1) // 넣기
+            await folders.toggle(folderId: 2) // 넣었다가
+            await folders.toggle(folderId: 2) // 뺀다
+        }
+        #expect(folders.checked == [1, 3])
+    }
+
+    @Test func aLateCheckResponseKeepsTheNewlyCreatedFolder() async {
+        let folders = model()
+        folders.pick(place)
+        await loadPickerLate(folders, answering: []) {
+            _ = await folders.create(name: "부산", emoji: "🧳", visibility: .private)
+        }
+        #expect(folders.checked == [100])
+    }
+
+    @Test func aChangeThatFailedDoesNotHideTheServerAnswer() async {
+        let folders = model()
+        folders.pick(place)
+        api.folderError = .upstream(message: "x")
+        await loadPickerLate(folders, answering: [1]) {
+            await folders.toggle(folderId: 1)
+        }
+        #expect(folders.checked == [1])
+    }
+
+    @Test func aChangeThatFailedAfterTheAnswerGoesBackToTheServerState() async {
+        api.folderIdsResult = .success([])
+        let folders = model()
+        folders.pick(place)
+        await folders.loadPicker()
+        api.folderError = .upstream(message: "x")
+        await folders.toggle(folderId: 1)
+        #expect(folders.checked == [])
+    }
+
+    @Test func theMessageOfAFailedPutStaysAfterCreateReloads() async {
+        api.foldersResult = .success([busan])
+        api.folderError = nil
+        let folders = model()
+        folders.pick(place)
+        api.setFolderPlaceError = .client(errorCode: "PLACE_BOOKMARK_LIMIT", message: "x")
+        let ok = await folders.create(name: "제주", emoji: "📁", visibility: .private)
+        #expect(ok)
+        #expect(api.folderListCalls == 1) // 마지막 load()
+        #expect(folders.message == "저장은 500곳까지 할 수 있어요")
+        #expect(folders.checked == [])
+    }
+
     @Test func creatingWhilePickingPutsThePlaceInTheNewFolder() async {
         let folders = model()
         folders.pick(place)

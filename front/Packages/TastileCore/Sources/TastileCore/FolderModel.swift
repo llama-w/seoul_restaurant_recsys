@@ -6,6 +6,7 @@ import Observation
 @MainActor @Observable
 public final class FolderModel {
     public static let failureMessage = "저장하지 못했어요"
+    public static let checkFailureMessage = "들어 있는 폴더를 확인하지 못했어요"
     public static let maxNameLength = 20
     public static let defaultEmoji = "📁"
     /// 고를 수 있는 폴더 그림
@@ -21,6 +22,11 @@ public final class FolderModel {
     /// `picking` 이 들어 있는 폴더
     public private(set) var checked: Set<Int> = []
     public private(set) var message: String?
+    /// 창을 띄운 뒤 사용자가 바꾼 폴더: 늦게 온 체크 응답이 덮어쓰지 않는다
+    private var changed: Set<Int> = []
+    /// 넣기·빼기가 성공한 뒤의 상태와 받아 온 체크 응답. 실패하면 이 상태로 되돌린다
+    private var confirmed: [Int: Bool] = [:]
+    private var fetched: Set<Int>?
 
     /// 폴더에 넣으면 저장(하트)도 된다: 저장 목록을 다시 받게 한다
     private let onPlaceSaved: @MainActor () -> Void
@@ -75,13 +81,13 @@ public final class FolderModel {
 
     public func pick(_ place: PlaceSummary) {
         picking = place
-        checked = []
+        resetChecks()
         message = nil
     }
 
     public func closePicker() {
         picking = nil
-        checked = []
+        resetChecks()
         message = nil
     }
 
@@ -89,9 +95,16 @@ public final class FolderModel {
     public func loadPicker() async {
         guard let place = picking else { return }
         await load()
-        let ids = try? await withToken { try await self.api.bookmarkFolderIds(placeId: place.id, token: $0) }
-        guard picking == place, let ids else { return }
-        checked = Set(ids)
+        do {
+            let ids = try await withToken { try await self.api.bookmarkFolderIds(placeId: place.id, token: $0) }
+            guard picking == place else { return }
+            fetched = Set(ids)
+            checked = Set(ids).subtracting(changed).union(checked.intersection(changed))
+        } catch APIError.loginRequired, APIError.authExpired {
+            reset()
+        } catch {
+            if picking == place { message = Self.checkFailureMessage }
+        }
     }
 
     /// 체크 상자: 바로 바꿔 보이고 실패하면 되돌린다
@@ -100,7 +113,7 @@ public final class FolderModel {
         let included = !checked.contains(folderId)
         check(folderId, included)
         if await put(place, into: folderId, included: included) { await load() }
-        else if picking == place { check(folderId, !included) }
+        else if picking == place { revert(folderId, attempted: included) }
     }
 
     // MARK: 만들기·고치기·지우기
@@ -141,13 +154,32 @@ public final class FolderModel {
     private static func trimmed(_ name: String) -> String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     private func check(_ folderId: Int, _ included: Bool) {
+        changed.insert(folderId)
         if included { checked.insert(folderId) } else { checked.remove(folderId) }
+    }
+
+    /// 서버 상태를 알면 그 상태로, 모르면 누르기 전으로 되돌리고 늦게 올 응답에 맡긴다
+    private func revert(_ folderId: Int, attempted: Bool) {
+        if let known = confirmed[folderId] ?? fetched?.contains(folderId) {
+            check(folderId, known)
+        } else {
+            check(folderId, !attempted)
+            changed.remove(folderId)
+        }
+    }
+
+    private func resetChecks() {
+        checked = []
+        changed = []
+        confirmed = [:]
+        fetched = nil
     }
 
     private func put(_ place: PlaceSummary, into folderId: Int, included: Bool) async -> Bool {
         let ok = await run { token in
             try await self.api.setFolderPlace(folderId: folderId, placeId: place.id, included: included, token: token)
         }
+        if ok && picking == place { confirmed[folderId] = included }
         if ok && included { onPlaceSaved() }
         return ok
     }

@@ -176,6 +176,8 @@ final class FakeAPI: TastileAPI, @unchecked Sendable {
     private(set) var folderListCalls = 0
     /// 만들기·고치기·지우기·넣기·빼기가 던질 오류
     var folderError: APIError?
+    /// 넣기·빼기만 실패시킨다
+    var setFolderPlaceError: APIError?
     private(set) var createdFolders: [(name: String, emoji: String, visibility: FolderVisibility)] = []
     private(set) var folderUpdates: [(id: Int, name: String, emoji: String, visibility: FolderVisibility)] = []
     private(set) var deletedFolders: [Int] = []
@@ -210,11 +212,16 @@ final class FakeAPI: TastileAPI, @unchecked Sendable {
 
     func setFolderPlace(folderId: Int, placeId: Int, included: Bool, token: String) async throws {
         lock.withLock { folderPlaceCalls.append((folderId, placeId, included)) }
+        if let setFolderPlaceError { throw setFolderPlaceError }
         if let folderError { throw folderError }
     }
 
+    /// 있으면 `folderIdsResult` 대신 쓴다 (늦게 오는 응답)
+    var folderIdsHandler: (@Sendable () async throws -> [Int])?
+
     func bookmarkFolderIds(placeId: Int, token: String) async throws -> [Int] {
-        try folderIdsResult.get()
+        if let h = folderIdsHandler { return try await h() }
+        return try folderIdsResult.get()
     }
 
     /// 종류 2개, 음식 5개, 먼저 보일 3개
