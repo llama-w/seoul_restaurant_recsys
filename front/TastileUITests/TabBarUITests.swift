@@ -16,6 +16,11 @@ final class TabBarUITests: XCTestCase {
         XCTAssertTrue(map.waitForExistence(timeout: 10))
         XCTAssertTrue(map.isSelected)
         XCTAssertFalse(records.isSelected)
+        let lists = app.buttons["tab.lists"]
+        XCTAssertTrue(lists.exists)
+        lists.tap()
+        XCTAssertTrue(lists.isSelected)
+        XCTAssertFalse(map.isSelected)
         records.tap()
         XCTAssertTrue(records.isSelected)
         XCTAssertFalse(map.isSelected)
