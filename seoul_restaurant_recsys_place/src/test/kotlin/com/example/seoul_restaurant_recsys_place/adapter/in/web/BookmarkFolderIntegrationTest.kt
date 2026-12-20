@@ -1,6 +1,7 @@
 package com.example.seoul_restaurant_recsys_place.adapter.`in`.web
 
 import com.example.seoul_restaurant_recsys_place.TestcontainersConfig
+import com.example.seoul_restaurant_recsys_place.adapter.out.persistence.lockBookmarks
 import org.junit.jupiter.api.BeforeEach
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -12,13 +13,17 @@ import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.mock.web.MockHttpServletResponse
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 /** 즐겨찾기 폴더 API (spec/features/place-bookmark-folders.md). */
 @SpringBootTest
@@ -31,6 +36,9 @@ class BookmarkFolderIntegrationTest {
 
     @Autowired
     lateinit var jdbc: JdbcClient
+
+    @Autowired
+    lateinit var transactionManager: PlatformTransactionManager
 
     private val mapper = JsonMapper()
     private val ids = mutableMapOf<String, Long>()
@@ -158,21 +166,27 @@ class BookmarkFolderIntegrationTest {
         assertEquals(50, folders().size)
     }
 
+    // 다른 트랜잭션이 유저 lock 을 쥔 채 50번째를 넣는다. create 가 lock 을 안 잡으면 49개를 세고 바로 201 이 난다
     @Test
     fun `49개에서 동시에 만들면 하나만 성공한다`() {
         (1..49).forEach { folder("f$it") }
-        val pool = Executors.newFixedThreadPool(5)
-        val start = CountDownLatch(1)
+        val pool = Executors.newSingleThreadExecutor()
 
-        val statuses = try {
-            val futures = (1..5).map { i -> pool.submit<Int> { start.await(); create("""{"name":"g$i"}""").status } }
-            start.countDown()
-            futures.map { it.get(30, TimeUnit.SECONDS) }
+        val status = try {
+            val waiting = TransactionTemplate(transactionManager).execute {
+                jdbc.lockBookmarks(7)
+                val future = pool.submit<Int> { create("""{"name":"g"}""").status }
+                assertFailsWith<TimeoutException> { future.get(1, TimeUnit.SECONDS) }
+                jdbc.sql("INSERT INTO bookmark_folder (user_id, name) VALUES (7, 'f50')").update()
+                future
+            }!!
+            waiting.get(30, TimeUnit.SECONDS)
         } finally {
             pool.shutdownNow()
         }
 
-        assertEquals(listOf(201, 409, 409, 409, 409), statuses.sorted())
+        assertEquals(409, status)
+        assertEquals(50, folders().size)
     }
 
     @Test
