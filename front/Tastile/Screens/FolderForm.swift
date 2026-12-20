@@ -11,6 +11,7 @@ struct FolderForm: View {
     @State private var emoji: String
     @State private var isPublic: Bool
     @State private var saving = false
+    @State private var saved = false
 
     init(model: FolderModel, folder: BookmarkFolder?, onDone: @escaping () -> Void) {
         self.model = model
@@ -50,7 +51,8 @@ struct FolderForm: View {
         .background(DesignTokens.background.ignoresSafeArea())
         .navigationTitle(folder == nil ? "새 폴더" : "폴더 고치기")
         .navigationBarTitleDisplayMode(.inline)
-        .onDisappear { model.dismissMessage() }
+        // 저장 없이 나가면 폼의 오류를 지운다. 저장한 뒤의 문구(가게 넣기 실패)는 고르기 창이 보인다
+        .onDisappear { if !saved { model.dismissMessage() } }
     }
 
     private var canSave: Bool { FolderModel.canSave(name: name) && !saving }
@@ -84,6 +86,7 @@ struct FolderForm: View {
                 ok = await model.create(name: name, emoji: emoji, visibility: visibility)
             }
             saving = false
+            saved = ok
             if ok { onDone() }
         }
     }
