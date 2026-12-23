@@ -231,6 +231,31 @@ struct PublicListModelTests {
         #expect(model.state(3) == nil)
     }
 
+    @Test func aPendingLikeOfTheOldLoginDoesNotBlockTheNewLogin() async {
+        let gate = ManualClock()
+        api.listLikeHandler = { id, liked in
+            try await gate.sleep(for: .seconds(1))
+            return ListLikeState(folderId: id, liked: liked, likeCount: 5)
+        }
+        let session = session()
+        let model = PublicLikesModel(api: api, session: session)
+        loaded(model)
+        let old = Task { await model.toggle(folderId: 3) }
+        await waitUntil { gate.pendingSleepers == 1 }
+        session.logout()
+        session.pasteDevToken("other")
+        let before = model.version(3) // 새 로그인이 상세 조회를 보낸 뒤 앞 요청이 끝난다
+        loaded(model)
+        #expect(model.state(3) == ListLikeState(folderId: 3, liked: false, likeCount: 4))
+        gate.advance(by: .seconds(1))
+        _ = await old.value
+        model.received(folderId: 3, liked: false, likeCount: 6, since: before)
+        #expect(model.state(3)?.likeCount == 6)
+        api.listLikeHandler = { id, liked in ListLikeState(folderId: id, liked: liked, likeCount: 7) }
+        #expect(await model.toggle(folderId: 3) == .done)
+        #expect(model.state(3) == ListLikeState(folderId: 3, liked: true, likeCount: 7))
+    }
+
     // MARK: 상세와 신고
 
     private func detailModel(token: String? = "t") -> (PublicListDetailModel, PublicLikesModel, SessionModel) {

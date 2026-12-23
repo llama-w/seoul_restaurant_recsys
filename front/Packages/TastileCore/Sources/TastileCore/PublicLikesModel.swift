@@ -47,7 +47,7 @@ public final class PublicLikesModel {
     /// 상세를 받았을 때
     public func received(folderId: Int, liked: Bool, likeCount: Int, since: Int) {
         forgetOtherLogin()
-        guard syncing[folderId] == nil, since == version(folderId) else { return }
+        guard syncing[folderId] != revision, since == version(folderId) else { return }
         let state = ListLikeState(folderId: folderId, liked: liked, likeCount: likeCount)
         shown[folderId] = state
         confirmed[folderId] = state
@@ -72,7 +72,8 @@ public final class PublicLikesModel {
         syncing[folderId] = started
         defer {
             if syncing[folderId] == started { syncing[folderId] = nil }
-            versions[folderId, default: 0] += 1
+            // 로그인이 바뀌었으면 새 로그인이 보낸 조회를 버리지 않는다
+            if started == session.revision { versions[folderId, default: 0] += 1 }
         }
         while let target = shown[folderId]?.liked, target != confirmed[folderId]?.liked {
             do {
@@ -85,7 +86,7 @@ public final class PublicLikesModel {
                 shown[folderId] = Self.state(result, liked: shown[folderId]?.liked ?? result.liked)
                 onChanged(folderId, result.likeCount)
             } catch APIError.loginRequired, APIError.authExpired {
-                shown[folderId] = confirmed[folderId]
+                if started == revision { shown[folderId] = confirmed[folderId] }
                 return .loginRequired
             } catch {
                 guard started == session.revision else { return nil }
