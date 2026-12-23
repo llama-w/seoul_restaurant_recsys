@@ -1,0 +1,13 @@
+# 운영 공개 진입점 (spec/features/infra-deploy-vm.md 2절). 인증서 발급·갱신과 http → https 308은 Caddy 기본 동작이다
+{
+	email {$ACME_EMAIL}
+}
+
+api.{$TASTILE_DOMAIN} {
+	reverse_proxy gateway:8000
+}
+
+# 그 밖의 호스트 이름(IP 직접 접속 등)은 응답 없이 끊는다. 없으면 80번이 빈 200을 준다
+http:// {
+	abort
+}
