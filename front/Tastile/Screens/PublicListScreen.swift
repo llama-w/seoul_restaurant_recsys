@@ -82,7 +82,7 @@ struct PublicListScreen: View {
     }
 
     private func load() async {
-        model.onReported = onOutdated
+        model.onReported = { onOutdated() }
         await model.load()
         if model.state == .notFound { onOutdated() }
     }
