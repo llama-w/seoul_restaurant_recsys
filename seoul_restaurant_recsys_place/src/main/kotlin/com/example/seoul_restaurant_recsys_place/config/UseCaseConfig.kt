@@ -4,6 +4,7 @@ import com.example.seoul_restaurant_recsys_place.application.port.`in`.BookmarkF
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.BookmarkUseCase
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.CreateReviewUseCase
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.FoodPreferenceUseCase
+import com.example.seoul_restaurant_recsys_place.application.port.`in`.GetPlaceUseCase
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.GetTileUseCase
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.MyReviewsUseCase
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.PublicListUseCase
@@ -17,6 +18,7 @@ import com.example.seoul_restaurant_recsys_place.application.port.out.FoodPrefer
 import com.example.seoul_restaurant_recsys_place.application.port.out.LocationSearchPort
 import com.example.seoul_restaurant_recsys_place.application.port.out.MyReviewPort
 import com.example.seoul_restaurant_recsys_place.application.port.out.NicknamePort
+import com.example.seoul_restaurant_recsys_place.application.port.out.PlaceDetailPort
 import com.example.seoul_restaurant_recsys_place.application.port.out.PlaceQueryPort
 import com.example.seoul_restaurant_recsys_place.application.port.out.PublicListPort
 import com.example.seoul_restaurant_recsys_place.application.port.out.RankingPort
@@ -28,6 +30,7 @@ import com.example.seoul_restaurant_recsys_place.application.service.BookmarkFol
 import com.example.seoul_restaurant_recsys_place.application.service.BookmarkService
 import com.example.seoul_restaurant_recsys_place.application.service.CreateReviewService
 import com.example.seoul_restaurant_recsys_place.application.service.FoodPreferenceService
+import com.example.seoul_restaurant_recsys_place.application.service.GetPlaceService
 import com.example.seoul_restaurant_recsys_place.application.service.GetTileService
 import com.example.seoul_restaurant_recsys_place.application.service.MyReviewService
 import com.example.seoul_restaurant_recsys_place.application.service.PublicListService
@@ -47,6 +50,9 @@ class UseCaseConfig {
     @Bean
     fun searchPlacesUseCase(placeQueryPort: PlaceQueryPort): SearchPlacesUseCase =
         SearchPlacesService(placeQueryPort)
+
+    @Bean
+    fun getPlaceUseCase(placeDetailPort: PlaceDetailPort): GetPlaceUseCase = GetPlaceService(placeDetailPort)
 
     @Bean
     fun searchLocationsUseCase(locationSearchPort: LocationSearchPort): SearchLocationsUseCase =
