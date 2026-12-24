@@ -44,7 +44,7 @@ struct MapScreen: View {
                         }
                     case .review(let place):
                         ReviewWriteScreen(model: ReviewModel(place: place, api: api, session: session,
-                                                             onReviewed: onReviewed)) { outcome in
+                                                             onReviewed: { onReviewed() })) { outcome in
                             switch outcome {
                             case .reviewed: path = []
                             case .loginRequired: onLogin()

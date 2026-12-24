@@ -17,6 +17,7 @@ struct FolderPickerSheet: View {
                     .buttonStyle(.secondaryAction)
                     .accessibilityIdentifier("folderPicker.new")
                     if let message = model.message { ErrorText(message: message) }
+                    if model.checkFailed { ErrorText(message: FolderModel.checkFailureMessage) }
                     if model.loadFailed { ErrorText(message: "폴더를 불러오지 못했어요") }
                     ForEach(model.folders) { folder in row(folder) }
                 }

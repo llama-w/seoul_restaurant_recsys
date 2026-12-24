@@ -224,6 +224,44 @@ final class FakeAPI: TastileAPI, @unchecked Sendable {
         return try folderIdsResult.get()
     }
 
+    // MARK: 공개 맛집 리스트 (place-public-lists.md)
+
+    var listPageHandler: (@Sendable (PublicListSort, String?) async throws -> PublicListPage)?
+    private(set) var listPageCalls: [(sort: PublicListSort, cursor: String?)] = []
+    var listDetailHandler: (@Sendable (Int, String?) async throws -> PublicListDetail)?
+    private(set) var listDetailTokens: [String?] = []
+    var listLikeHandler: (@Sendable (Int, Bool) async throws -> ListLikeState)?
+    private(set) var listLikeCalls: [(folderId: Int, liked: Bool, token: String)] = []
+    var reportError: APIError?
+    private(set) var reportCalls: [Int] = []
+    var profileResult: Result<PublicProfile, APIError> = .failure(.network("x"))
+
+    func publicLists(sort: PublicListSort, cursor: String?) async throws -> PublicListPage {
+        lock.withLock { listPageCalls.append((sort, cursor)) }
+        return try await listPageHandler?(sort, cursor) ?? PublicListPage(items: [], nextCursor: nil)
+    }
+
+    func publicList(folderId: Int, token: String?) async throws -> PublicListDetail {
+        lock.withLock { listDetailTokens.append(token) }
+        guard let h = listDetailHandler else { throw APIError.network("x") }
+        return try await h(folderId, token)
+    }
+
+    func setListLike(folderId: Int, liked: Bool, token: String) async throws -> ListLikeState {
+        lock.withLock { listLikeCalls.append((folderId, liked, token)) }
+        return try await listLikeHandler?(folderId, liked)
+            ?? ListLikeState(folderId: folderId, liked: liked, likeCount: liked ? 1 : 0)
+    }
+
+    func reportList(folderId: Int, token: String) async throws {
+        lock.withLock { reportCalls.append(folderId) }
+        if let reportError { throw reportError }
+    }
+
+    func publicProfile(userId: Int) async throws -> PublicProfile {
+        try profileResult.get()
+    }
+
     /// 종류 2개, 음식 5개, 먼저 보일 3개
     static let sampleFoodTypes = FoodTypes(
         featured: ["PORK", "SUSHI", "CAFE"],

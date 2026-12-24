@@ -185,6 +185,34 @@ struct MyReviewsTests {
         #expect(rig.model.celebration == nil)
     }
 
+    @Test func aTitleEarnedBeforeButHiddenIsCelebratedWhenItFirstShows() async {
+        let rig = Rig()
+        rig.api.myReviewsResult = .success(items(3, tags: ["SOLO", "GROUP", "VALUE"]) + items(2, tags: ["SOLO", "GROUP"]))
+        await rig.model.load()
+        #expect(rig.model.titles == [.soloGourmet, .partyCaptain]) // 가성비 헌터는 채웠지만 숨어 있다
+        rig.api.myReviewsResult = .success(items(3, tags: ["SOLO", "GROUP", "VALUE"]) + items(2, tags: ["SOLO"])
+                                           + items(1, tags: ["VALUE"]))
+        await rig.model.reviewed().value
+        #expect(rig.model.titles == [.soloGourmet, .bargainHunter])
+        #expect(rig.model.celebration == .title(.bargainHunter))
+    }
+
+    @Test func aTitleThatShowsAgainIsNotCelebratedTwice() async {
+        let rig = Rig()
+        let first = items(5, tags: ["SOLO", "GROUP"])
+        rig.api.myReviewsResult = .success(first)
+        await rig.model.load()
+        let second = first + items(6, tags: ["SOLO", "VALUE"]) // GROUP 은 절반이 안 된다
+        rig.api.myReviewsResult = .success(second)
+        await rig.model.reviewed().value
+        #expect(rig.model.titles == [.soloGourmet, .bargainHunter])
+        while rig.model.celebration != nil { rig.model.dismissCelebration() }
+        rig.api.myReviewsResult = .success(second + items(4, tags: ["GROUP"])) // GROUP 이 다시 보인다
+        await rig.model.reviewed().value
+        #expect(rig.model.titles == [.soloGourmet, .partyCaptain])
+        #expect(rig.model.celebration == nil)
+    }
+
     @Test func reviewWithinTheSameLevelDoesNotCelebrate() async {
         let rig = Rig()
         rig.api.myReviewsResult = .success(items(3))
