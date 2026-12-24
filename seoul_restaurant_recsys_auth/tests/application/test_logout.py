@@ -57,3 +57,11 @@ async def test_already_revoked_token_keeps_its_time(tokens, clock):
     await logout.execute("phone")
 
     assert tokens.tokens[hash_refresh_token("phone")].revoked_at == NOW
+
+
+async def test_expired_token_is_left_as_it_was(tokens, clock):
+    clock.advance(TTL + timedelta(seconds=1))
+
+    await LogoutService(tokens, clock).execute("phone")
+
+    assert tokens.tokens[hash_refresh_token("phone")].revoked_at is None
