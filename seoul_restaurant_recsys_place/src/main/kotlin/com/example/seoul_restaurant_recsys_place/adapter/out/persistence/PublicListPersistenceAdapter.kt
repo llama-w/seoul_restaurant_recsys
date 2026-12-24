@@ -68,6 +68,7 @@ class PublicListPersistenceAdapter(
 
     @Transactional
     override fun like(userId: Long, folderId: Long): Int {
+        jdbc.requireNotDeleted(userId)
         PublicLists.checkCanLike(lockPublicFolder(folderId), userId)
         write("INSERT INTO folder_like (folder_id, user_id) VALUES (:f, :u) ON CONFLICT DO NOTHING", folderId, userId)
         return likeCount(folderId)
@@ -75,6 +76,7 @@ class PublicListPersistenceAdapter(
 
     @Transactional
     override fun unlike(userId: Long, folderId: Long): Int {
+        jdbc.requireNotDeleted(userId)
         PublicLists.checkCanLike(lockPublicFolder(folderId), userId)
         write("DELETE FROM folder_like WHERE folder_id = :f AND user_id = :u", folderId, userId)
         return likeCount(folderId)
@@ -82,6 +84,7 @@ class PublicListPersistenceAdapter(
 
     @Transactional
     override fun report(userId: Long, folderId: Long, reason: String?) {
+        jdbc.requireNotDeleted(userId)
         lockPublicFolder(folderId)
         jdbc.sql(
             "INSERT INTO folder_report (folder_id, user_id, reason) VALUES (:f, :u, :reason) ON CONFLICT DO NOTHING"

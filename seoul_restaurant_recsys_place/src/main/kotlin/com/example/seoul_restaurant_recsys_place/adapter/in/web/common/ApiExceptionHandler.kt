@@ -9,6 +9,7 @@ import com.example.seoul_restaurant_recsys_place.application.port.out.PublicList
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.InvalidUserIdException
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.UnknownCategoryException
 import com.example.seoul_restaurant_recsys_place.application.port.out.BookmarkFolderNotFoundException
+import com.example.seoul_restaurant_recsys_place.application.port.out.DeletedUserException
 import com.example.seoul_restaurant_recsys_place.application.port.out.DuplicateFolderNameException
 import com.example.seoul_restaurant_recsys_place.application.port.out.DuplicateReviewException
 import com.example.seoul_restaurant_recsys_place.application.port.out.RestaurantNotFoundException
@@ -68,6 +69,9 @@ class ApiExceptionHandler : ResponseEntityExceptionHandler() {
 
     @ExceptionHandler(MissingUserIdException::class)
     fun authRequired(e: MissingUserIdException) = error(HttpStatus.UNAUTHORIZED, "PLACE_AUTH_REQUIRED", e.message)
+
+    @ExceptionHandler(DeletedUserException::class)
+    fun deletedUser(e: DeletedUserException) = error(HttpStatus.UNAUTHORIZED, "PLACE_AUTH_REQUIRED", e.message)
 
     @ExceptionHandler(InvalidRestaurantIdException::class)
     fun invalidRestaurantId(e: InvalidRestaurantIdException) =
