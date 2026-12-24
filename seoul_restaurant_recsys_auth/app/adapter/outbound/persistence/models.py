@@ -1,6 +1,7 @@
 """SQLAlchemy ORM 매핑. 스키마의 진실은 Alembic 마이그레이션이며, 이 모델은 그 테이블을 읽고 쓰는 용도다."""
 
 from datetime import datetime
+from uuid import UUID
 
 from sqlalchemy import (
     BigInteger,
@@ -72,3 +73,14 @@ class OAuthAttemptModel(Base):
         BigInteger, ForeignKey("users.id", ondelete="CASCADE")
     )
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class UserDeletionOutboxModel(Base):
+    __tablename__ = "user_deletion_outbox"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    event_id: Mapped[UUID] = mapped_column(unique=True)
+    user_id: Mapped[int] = mapped_column(BigInteger)
+    request_id: Mapped[str | None]
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
