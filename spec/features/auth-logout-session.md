@@ -1,7 +1,7 @@
 # 서버 로그아웃 (리프레시 토큰 폐기)
 
 - 서비스: auth, contracts (gateway 설정 변경 없음)
-- 상태: **초안** (2026-12-24, 승인 대기). `(추정)`은 로드맵이나 기존 스펙에 근거가 없어 새로 정한 것
+- 상태: **승인됨** (2026-12-24, 초안대로). `(추정)`은 로드맵이나 기존 스펙에 근거가 없어 새로 정한 것
 - 근거: [app-store-release-roadmap.md](../plan/app-store-release-roadmap.md) R1 "로그아웃"
 - 관련: [auth-signup-login.md](auth-signup-login.md), [auth-account-deletion.md](auth-account-deletion.md)
 

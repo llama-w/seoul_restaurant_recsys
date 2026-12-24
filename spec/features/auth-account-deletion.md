@@ -1,7 +1,7 @@
 # 회원 탈퇴와 서비스 간 데이터 삭제
 
 - 서비스: auth, place, recommend-worker, contracts, infra (gateway 설정 변경 없음: `/api/v1/auth/me` 라우트가 이미 JWT를 검증한다)
-- 상태: **초안** (2026-12-24, 승인 대기). `(추정)`은 로드맵이나 기존 스펙에 근거가 없어 새로 정한 것
+- 상태: **승인됨** (2026-12-24, 초안대로). `(추정)`은 로드맵이나 기존 스펙에 근거가 없어 새로 정한 것
 - 근거: [app-store-release-roadmap.md](../plan/app-store-release-roadmap.md) R1 "계정 탈퇴". 로드맵의 Kafka 전달은 [infra-redis-streams-events.md](infra-redis-streams-events.md)에 맞춰 Redis Streams로 바꿨다
 - 관련: [auth-logout-session.md](auth-logout-session.md), [place-public-lists.md](place-public-lists.md), [recommend-worker-review-events.md](recommend-worker-review-events.md)
 
