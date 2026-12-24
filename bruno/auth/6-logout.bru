@@ -1,0 +1,21 @@
+meta {
+  name: 6. 로그아웃
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{authUrl}}/api/v1/auth/logout
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "refreshToken": "{{refreshToken}}"
+  }
+}
+
+tests {
+  test("200", () => expect(res.status).to.equal(200));
+}

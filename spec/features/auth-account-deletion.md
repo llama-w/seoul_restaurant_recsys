@@ -56,7 +56,7 @@ auth 삭제는 응답 전에 끝나고, place와 recommend는 보통 몇 초 안
 
 ## auth
 - Alembic `0005`: `user_deletion_outbox(id, event_id uuid UNIQUE, user_id, request_id, occurred_at, published_at NULL)`
-- 삭제 순서는 `refresh_token` 다음 `users`다. 갱신은 토큰 행을 잠근 뒤 `users`를 FK로 확인하므로, 반대로 지우면 동시 갱신과 교착된다.
+- 삭제 순서는 `refresh_token`, `oauth_attempt`, `users`다. 갱신과 카카오 토큰 교환은 자기 행을 잠근 뒤 `users`를 FK로 확인하므로, `users`부터 지우면 동시 요청과 교착된다.
 - 로그인·갱신·카카오 토큰 교환이 탈퇴와 겹쳐 유저 행이 사라졌으면 500이 아니라 각 API의 기존 401로 답한다.
 - 릴레이는 앱 lifespan에서 도는 비동기 작업이다. 1초마다 `published_at IS NULL`을 `FOR UPDATE SKIP LOCKED`로 읽어 `XADD`하고 `published_at`을 채운다. 실패하면 WARN을 남기고 다음 주기에 다시 한다. 중복 발행은 소비자가 견딘다.
 - 새 설정 `AUTH_REDIS_URL`, 새 의존성 `redis`(redis-py). `/health/ready`에는 Redis를 넣지 않는다. Redis가 멈춰도 로그인은 되어야 한다.
@@ -79,8 +79,8 @@ auth 삭제는 응답 전에 끝나고, place와 recommend는 보통 몇 초 안
 ## 소비 실패 처리 (두 소비자 공통)
 | 상황 | 처리 |
 |---|---|
-| DB·Redis 연결 오류 | 확인하지 않고 백오프 뒤 다시 |
-| 그 밖의 예외 | `ERROR user deletion failed`, 확인하지 않는다. 60초마다 다시 시도하고 다음 이벤트는 계속 처리한다. 리뷰 이벤트처럼 3회 뒤 버리지 않는다 |
+| DB·Redis 연결 오류 | 확인하지 않고 다시. worker는 1~30초 백오프, place는 DB 오류면 아래와 같이 60초마다 |
+| 그 밖의 예외 | `ERROR user deletion failed`, 확인하지 않는다. 60초마다(worker는 최대 2분) 다시 시도하고 다음 이벤트는 계속 처리한다. 리뷰 이벤트처럼 3회 뒤 버리지 않는다 |
 | 파싱 실패 | `ERROR`, 확인하고 건너뜀 |
 | 같은 이벤트가 다시 옴 | 결과가 같다. 성공으로 확인 |
 
