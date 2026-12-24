@@ -74,7 +74,7 @@
 - `price`는 응답에 넣되 앱은 쓰지 않는다
 
 ## 데이터 (place, Flyway)
-Flyway V10.
+Flyway V11. V10은 회원 탈퇴(PR 88)가 쓰므로 PR 88을 먼저 병합한다. 이 문서가 먼저 병합되면 둘 중 나중에 병합하는 쪽의 번호를 올린다.
 - `restaurant_menu(id, restaurant_id → restaurant, source varchar(30), source_id varchar(100), name varchar(200), price int NULL, position int, created_at)`
 - `UNIQUE (source, source_id)`, 인덱스 `(restaurant_id, position)`
 - 읽기와 대량 적재는 SQL로 한다 ([persistence.md](../convention/persistence.md)). 메뉴 유무는 우선 `EXISTS`로 확인하고, 아래 p95를 넘으면 `restaurant`에 컬럼을 둔다 (2026-12-24 측정에서 넘지 않아 `EXISTS`로 둔다)
