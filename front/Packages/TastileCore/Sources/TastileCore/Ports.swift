@@ -14,6 +14,8 @@ public protocol TastileAPI: Sendable {
     func createReview(placeId: Int, draft: ReviewDraft, token: String) async throws
     /// 가게의 선택 버튼 개수 (로그인 불필요, 많은 순)
     func reviewTags(placeId: Int) async throws -> [ReviewTagCount]
+    /// 가게 메뉴 (로그인 불필요). 없으면 빈 목록
+    func menus(placeId: Int) async throws -> PlaceMenus
     /// 리프레시 토큰으로 새 토큰 쌍 (rotation: 같은 리프레시 토큰은 한 번만 쓸 수 있다)
     func refresh(refreshToken: String) async throws -> TokenPair
     func me(token: String) async throws -> UserProfile

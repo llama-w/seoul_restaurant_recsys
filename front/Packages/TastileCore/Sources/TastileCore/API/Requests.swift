@@ -38,6 +38,13 @@ public enum Requests {
         return r
     }
 
+    /// 가게 상세와 메뉴 (로그인 불필요)
+    public static func place(base: URL, placeId: Int) -> URLRequest {
+        var r = URLRequest(url: URL(string: base.absoluteString + "/api/v1/places/\(placeId)")!)
+        r.httpMethod = "GET"
+        return r
+    }
+
     public static func login(base: URL, email: String, password: String) -> URLRequest {
         post(base, "/api/v1/auth/login", Credentials(email: email, password: password))
     }

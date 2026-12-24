@@ -79,6 +79,10 @@ final class StubServer {
             return [:]
         case (_, "places", _) where parts.last == "bookmark-folders":
             return ["folderIds": folders.filter { $0.placeIds.contains(1) }.map(\.id)]
+        case ("GET", "places", "1") where parts.count == 2:
+            return ["place": Self.place, "menus": [
+                "items": (1...11).map { ["name": "국수 \($0)", "price": 9000] }, "source": "서울관광재단", "asOf": "2022",
+            ]]
         default: return ["items": [Any]()] // 내 리뷰, 선택 버튼 개수
         }
     }
