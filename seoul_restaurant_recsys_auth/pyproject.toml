@@ -1,7 +1,7 @@
 [project]
 name = "seoul-restaurant-recsys-auth"
 version = "0.1.0"
-description = "Add your description here"
+description = "회원 가입, 로그인, 토큰 발급, 카카오 로그인 인증 서비스"
 readme = "README.md"
 authors = [
     { name = "llama-w", email = "tmdqja96@gmail.com" }

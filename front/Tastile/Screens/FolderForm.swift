@@ -35,7 +35,7 @@ struct FolderForm: View {
                     Toggle("공개", isOn: $isPublic)
                         .font(.rounded(.body)).tint(DesignTokens.warmOrange)
                         .accessibilityIdentifier("folder.visibility")
-                    Text(isPublic ? "곧 다른 사람도 볼 수 있어요" : "나만 봐요")
+                    Text(isPublic ? "다른 사람이 닉네임과 함께 볼 수 있어요" : "나만 봐요")
                         .font(.footnote).foregroundStyle(DesignTokens.onSurfaceVariant)
                 }
                 .padding(DesignTokens.Space.md)

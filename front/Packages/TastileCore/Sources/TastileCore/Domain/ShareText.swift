@@ -13,10 +13,15 @@ public enum ShareText {
     }
 
     public static func folder(_ folder: BookmarkFolder, places: [PlaceSummary]) -> String {
+        self.folder(name: folder.name, emoji: folder.emoji, places: places)
+    }
+
+    /// 남의 공개 리스트도 같은 글로 보낸다
+    public static func folder(name: String, emoji: String, places: [PlaceSummary]) -> String {
         let lines = places.enumerated().map { index, place in
             "\(index + 1). \(title(place)) · \(details(place))\n   \(mapLink(place))"
         }
-        return (["\(folder.emoji) \(folder.name) (\(places.count)곳)"] + lines + [signature]).joined(separator: "\n")
+        return (["\(emoji) \(name) (\(places.count)곳)"] + lines + [signature]).joined(separator: "\n")
     }
 
     private static func title(_ place: PlaceSummary) -> String {

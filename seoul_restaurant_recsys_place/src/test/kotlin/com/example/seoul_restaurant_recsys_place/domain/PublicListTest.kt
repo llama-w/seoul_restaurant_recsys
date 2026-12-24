@@ -54,7 +54,10 @@ class PublicListTest {
         assertNull(PublicLists.reportReason("  "))
         assertEquals("광고", PublicLists.reportReason(" 광고 "))
         assertEquals("가".repeat(200), PublicLists.reportReason("가".repeat(200)))
-        assertFailsWith<InvalidReportException> { PublicLists.reportReason("가".repeat(201)) }
+        val long = assertFailsWith<InvalidReportException> { PublicLists.reportReason("가".repeat(201)) }
+        assertEquals("reason은 200자까지입니다.", long.message)
+        val nul = assertFailsWith<InvalidReportException> { PublicLists.reportReason("광\u0000고") }
+        assertEquals("reason에 쓸 수 없는 문자가 있습니다.", nul.message)
     }
 
     @Test

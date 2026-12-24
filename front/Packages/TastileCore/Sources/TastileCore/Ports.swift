@@ -40,6 +40,14 @@ public protocol TastileAPI: Sendable {
     func setFolderPlace(folderId: Int, placeId: Int, included: Bool, token: String) async throws
     /// 이 가게가 들어 있는 내 폴더 id
     func bookmarkFolderIds(placeId: Int, token: String) async throws -> [Int]
+    /// 공개 리스트 20개씩 (로그인 불필요). `cursor`는 앞 응답의 `nextCursor`
+    func publicLists(sort: PublicListSort, cursor: String?) async throws -> PublicListPage
+    /// 토큰이 있으면 `liked`·`mine`이 채워진다
+    func publicList(folderId: Int, token: String?) async throws -> PublicListDetail
+    /// `liked`면 좋아요(PUT), 아니면 취소(DELETE). 둘 다 이미 그 상태여도 성공
+    func setListLike(folderId: Int, liked: Bool, token: String) async throws -> ListLikeState
+    func reportList(folderId: Int, token: String) async throws
+    func publicProfile(userId: Int) async throws -> PublicProfile
 }
 
 /// 토큰 저장소 포트 (앱에서는 Keychain). `email`은 내 정보 표시용 (개발 토큰·카카오면 nil).

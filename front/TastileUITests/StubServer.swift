@@ -23,6 +23,10 @@ final class StubServer {
     /// 켜면 그 요청을 409 로 거절한다
     var failsFolderCreate = false
     var failsFolderPut = false
+    /// 남이 공개한 리스트 수 (id 101부터, 주인은 `맛집러`). 0이면 내 공개 폴더만 보인다
+    var seededLists = 0
+    var failsLike = false
+    private var likedLists: Set<Int> = []
 
     var baseURL: String { "http://127.0.0.1:\(listener.port?.rawValue ?? 0)" }
 
@@ -51,7 +55,9 @@ final class StubServer {
                 if buffer.count - end.upperBound >= length {
                     let request = head[0].components(separatedBy: " ")
                     let body = try? JSONSerialization.jsonObject(with: buffer[end.upperBound...]) as? [String: Any]
-                    respond(connection, handle(request[0], request[1].components(separatedBy: "?")[0], body ?? [:]))
+                    let target = request[1].components(separatedBy: "?")
+                    let query = target.count > 1 ? target[1] : ""
+                    respond(connection, handle(request[0], target[0], query, body ?? [:]))
                     return
                 }
             }
@@ -66,9 +72,11 @@ final class StubServer {
         connection.send(content: Data(head.utf8) + body, completion: .contentProcessed { _ in connection.cancel() })
     }
 
-    private func handle(_ method: String, _ path: String, _ body: [String: Any]) -> [String: Any] {
+    private func handle(_ method: String, _ path: String, _ query: String, _ body: [String: Any]) -> [String: Any] {
         let parts = path.split(separator: "/").dropFirst(2).map(String.init) // api/v1 를 뺀 조각
         switch (method, parts.first, parts.dropFirst().first) {
+        case (_, "places", "public-lists"): return publicListResult(method, Array(parts.dropFirst(2)), query)
+        case (_, "places", "profiles"): return profile()
         case (_, "places", "recommend"): return ["strategy": "popularity", "items": [Self.place]]
         case (_, "places", "preferences"): return ["onboarded": true, "likes": [String](), "dislikes": [String]()]
         case (_, "places", "bookmarks"): return ["items": saved ? [Self.place] : []]
@@ -110,6 +118,55 @@ final class StubServer {
         default: break
         }
         return [:]
+    }
+
+    /// `rest`: [], [folderId], [folderId, "like"], [folderId, "report"]
+    private func publicListResult(_ method: String, _ rest: [String], _ query: String) -> [String: Any] {
+        guard let id = rest.first.flatMap(Int.init) else {
+            let all = publicCards()
+            let second = query.contains("cursor=page2")
+            let items = Array(second ? all.dropFirst(20) : all.prefix(20))
+            return ["items": items, "nextCursor": !second && all.count > 20 ? "page2" as Any : NSNull()]
+        }
+        switch rest.dropFirst().first {
+        case "like":
+            if failsLike { return ["errorCode": "PLACE_UNAVAILABLE", "message": "x"] }
+            if method == "PUT" { likedLists.insert(id) } else { likedLists.remove(id) }
+            return ["folderId": id, "liked": likedLists.contains(id), "likeCount": likeCount(id)]
+        case "report": return ["folderId": id, "reported": true]
+        default:
+            guard var card = publicCards().first(where: { $0["folderId"] as? Int == id }) else {
+                return ["errorCode": "PLACE_LIST_NOT_FOUND", "message": "x"]
+            }
+            card["liked"] = likedLists.contains(id)
+            card["mine"] = id < 100
+            card["places"] = [Self.place]
+            return card
+        }
+    }
+
+    private func likeCount(_ id: Int) -> Int { (id == 101 ? 12 : 0) + (likedLists.contains(id) ? 1 : 0) }
+
+    private func publicCards() -> [[String: Any]] {
+        let mine = folders.reversed().filter { $0.visibility == "PUBLIC" && !$0.placeIds.isEmpty }
+            .map { card($0.id, $0.name, $0.emoji, owner: 1, "배고픈 고양이 1") }
+        let names = [("을지로 노포 산책", "🍜"), ("비 오는 날 전집", "🥟")]
+        let others = (0..<seededLists).map { index in
+            let (name, emoji) = index < names.count ? names[index] : ("동네 맛집 \(index + 1)", "🍚")
+            return card(101 + index, name, emoji, owner: 7, "맛집러")
+        }
+        return mine + others
+    }
+
+    private func card(_ id: Int, _ name: String, _ emoji: String, owner: Int, _ nickname: String) -> [String: Any] {
+        ["folderId": id, "name": name, "emoji": emoji, "owner": ["userId": owner, "nickname": nickname],
+         "placeCount": 1, "likeCount": likeCount(id), "categories": ["KOREAN"]]
+    }
+
+    private func profile() -> [String: Any] {
+        ["userId": 7, "nickname": "맛집러", "level": 4, "styleTitles": ["SOLO", "KOREAN"],
+         "popularTitles": ["EVERYONES_GOURMET", "WEEKLY_TOP"], "likeCount": 61,
+         "lists": publicCards().filter { ($0["owner"] as? [String: Any])?["userId"] as? Int == 7 }]
     }
 
     private func json(_ folder: Folder) -> [String: Any] {
