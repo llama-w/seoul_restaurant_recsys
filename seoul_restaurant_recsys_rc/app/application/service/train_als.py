@@ -3,6 +3,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+from app.application.port_out.deleted_users import DeletedUserReader
 from app.application.port_out.factor_trainer import FactorTrainer
 from app.application.port_out.interaction_reader import InteractionReader
 from app.application.port_out.model_run_repository import ModelRunRepository
@@ -33,6 +34,7 @@ class TrainAlsService:
         trainer: FactorTrainer,
         runs: ModelRunRepository,
         store: VectorStore,
+        deleted: DeletedUserReader,
         libs: dict[str, str],
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
     ):
@@ -40,6 +42,7 @@ class TrainAlsService:
         self._trainer = trainer
         self._runs = runs
         self._store = store
+        self._deleted = deleted
         self._libs = libs
         self._now = now
 
@@ -79,6 +82,9 @@ class TrainAlsService:
             expected = (len(matrix.user_ids), len(matrix.restaurant_ids))
             if counts != expected:
                 raise RuntimeError(f"벡터 개수 불일치: 기대 {expected}, 실제 {counts}")
+            # 데이터를 읽은 뒤 탈퇴한 유저의 벡터를 뺀다. 벡터를 다 쓴 뒤에 읽어야 그 뒤의 탈퇴는 worker 가 새 run 에서도 지운다
+            withdrawn = self._deleted.read_all_deleted() & set(matrix.user_ids)
+            self._store.delete_users(run_id, withdrawn)
             self._store.switch_current(run_id)
         except Exception:
             self._runs.delete(run_id)

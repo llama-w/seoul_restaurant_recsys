@@ -1,4 +1,4 @@
-"""`place.review-created` 메시지 파싱 (계약: contracts/events/place.review-created.json)."""
+"""스트림 메시지 파싱 (계약: contracts/events/place.review-created.json, auth.user-deleted.json)."""
 
 from typing import Annotated
 from uuid import UUID
@@ -14,6 +14,7 @@ from pydantic import (
 )
 
 from app.domain.review_event import ReviewCreated
+from app.domain.user_deletion import UserDeleted
 
 PositiveId = Annotated[StrictInt, Field(ge=1)]
 
@@ -52,3 +53,22 @@ def parse_review_created(value: bytes | None) -> ReviewCreated:
         rating=m.rating,
         request_id=m.requestId,
     )
+
+
+class UserDeletedMessage(BaseModel):
+    model_config = ConfigDict(strict=True, extra="ignore")
+
+    eventId: UUID
+    occurredAt: AwareDatetime
+    userId: PositiveId
+    requestId: StrictStr | None = None
+
+
+def parse_user_deleted(value: bytes | None) -> UserDeleted:
+    if not value:
+        raise InvalidMessageError("empty message")
+    try:
+        m = UserDeletedMessage.model_validate_json(value)
+    except ValidationError as e:
+        raise InvalidMessageError(str(e)) from e
+    return UserDeleted(m.eventId, m.occurredAt, m.userId, m.requestId)

@@ -27,6 +27,7 @@ def _train(argv: list[str]) -> int:
     )
     from app.adapter.outbound.persistence.postgres import (
         InteractionTableMissingError,
+        PgDeletedUsers,
         PgInteractionReader,
         PgModelRunRepository,
         SchemaNotMigratedError,
@@ -40,6 +41,7 @@ def _train(argv: list[str]) -> int:
         trainer=ImplicitFactorTrainer(),
         runs=PgModelRunRepository(db_url),
         store=RedisVectorStore(Redis.from_url(resolve_redis_url(os.environ))),
+        deleted=PgDeletedUsers(db_url),
         libs=_libs(),
     )
     try:

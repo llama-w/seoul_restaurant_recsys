@@ -84,11 +84,19 @@ class FakeVectors:
         self.writes.append((run_id, user_id, vector))
 
 
+class FakeDeleted:
+    def __init__(self, *user_ids):
+        self.user_ids = set(user_ids)
+
+    def is_deleted(self, user_id: int) -> bool:
+        return user_id in self.user_ids
+
+
 def review(restaurant_id, user_id=42, rating=5):
     return InteractionEvent(user_id, restaurant_id, "REVIEW", rating, T)
 
 
-def build(current, history_events=(), writer=None, params=None, items=None):
+def build(current, history_events=(), writer=None, params=None, items=None, deleted=()):
     parts = {
         "writer": writer or FakeWriter(),
         "history": FakeHistory(list(history_events)),
@@ -104,8 +112,20 @@ def build(current, history_events=(), writer=None, params=None, items=None):
         items=parts["items"],
         params=parts["params"],
         vectors=parts["vectors"],
+        deleted=FakeDeleted(*deleted),
     )
     return service, parts
+
+
+def test_deleted_user_is_neither_stored_nor_folded_in():
+    service, p = build(FakeCurrent(7), [review(913)], deleted=[42])
+
+    result = service.apply(event())
+
+    assert result.deleted_user is True
+    assert result.inserted is False
+    assert p["writer"].calls == []
+    assert p["vectors"].writes == []
 
 
 def test_no_current_model_only_inserts():
