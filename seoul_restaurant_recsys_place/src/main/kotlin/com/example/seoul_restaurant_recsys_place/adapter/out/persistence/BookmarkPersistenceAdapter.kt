@@ -13,11 +13,15 @@ class BookmarkPersistenceAdapter(
 ) : BookmarkPort {
 
     @Transactional
-    override fun add(userId: Long, restaurantId: Long) = jdbc.saveBookmark(userId, restaurantId)
+    override fun add(userId: Long, restaurantId: Long) {
+        jdbc.requireNotDeleted(userId)
+        jdbc.saveBookmark(userId, restaurantId)
+    }
 
     /** 하트를 끄면 내 모든 폴더에서도 뺀다. */
     @Transactional
     override fun remove(userId: Long, restaurantId: Long) {
+        jdbc.requireNotDeleted(userId)
         jdbc.lockBookmarks(userId)
         jdbc.sql(
             """

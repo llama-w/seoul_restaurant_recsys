@@ -9,6 +9,7 @@ import com.example.seoul_restaurant_recsys_place.domain.MyReview
 import org.slf4j.LoggerFactory
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
+import org.springframework.transaction.annotation.Transactional
 import java.sql.ResultSet
 
 /** user_food_preference (text[] 두 개). 배열은 쉼표로 이은 문자열로 넘긴다 (음식 코드에 쉼표가 없다). */
@@ -26,7 +27,9 @@ class FoodPreferencePersistenceAdapter(
             .optional()
             .orElse(null)
 
+    @Transactional
     override fun save(userId: Long, preference: FoodPreference) {
+        jdbc.requireNotDeleted(userId)
         jdbc.sql(
             """
             INSERT INTO user_food_preference (user_id, likes, dislikes, updated_at)

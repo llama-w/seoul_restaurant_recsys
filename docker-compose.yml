@@ -51,6 +51,8 @@ services:
     environment:
       AUTH_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/auth
       AUTH_JWT_PRIVATE_KEY_PATH: /app/.keys/private.pem
+      # 탈퇴 이벤트 스트림 auth.user-deleted. redis 에 depends_on 을 걸지 않는다: 멈춰 있어도 로그인·탈퇴는 되고 나중에 발행한다
+      AUTH_REDIS_URL: redis://redis:6379/0
       # 카카오 로그인 (spec/features/auth-kakao-login.md). 값은 .env.dev 에만. 비어 있으면 auth 는 뜨고 start 만 503
       AUTH_KAKAO_REST_API_KEY: ${KAKAO_REST_API_KEY:-}
       AUTH_KAKAO_CLIENT_SECRET: ${KAKAO_CLIENT_SECRET:-}

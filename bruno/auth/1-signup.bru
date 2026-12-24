@@ -22,6 +22,10 @@ script:pre-request {
   bru.setVar("email", `bruno-${Date.now()}@example.com`);
 }
 
+vars:post-response {
+  signupUserId: res.body.result.id
+}
+
 tests {
   test("201 created", () => expect(res.status).to.equal(201));
 }

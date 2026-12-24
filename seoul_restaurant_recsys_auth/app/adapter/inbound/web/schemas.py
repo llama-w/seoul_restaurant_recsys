@@ -61,6 +61,15 @@ class MeResponse(BaseModel):
         return cls(id=me.id, nickname=me.nickname)
 
 
+class LoggedOutResponse(BaseModel):
+    loggedOut: bool = True
+
+
+class AccountDeletedResponse(BaseModel):
+    id: int
+    deleted: bool = True
+
+
 class NicknamesRequest(BaseModel):
     userIds: list[Annotated[StrictInt, Field(gt=0, le=2**63 - 1)]] = Field(
         max_length=50

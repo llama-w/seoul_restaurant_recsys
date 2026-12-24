@@ -30,6 +30,8 @@ class Fakes:
         self.deleted_versions = None
         self.deleted_run = None
         self.cleaned_new = None
+        self.withdrawn = set()
+        self.removed = None
 
     # InteractionReader
     def read_all(self):
@@ -73,6 +75,15 @@ class Fakes:
         self.calls.append("verify")
         return len(self.written[1]), len(self.written[2])
 
+    # DeletedUserReader
+    def read_all_deleted(self):
+        self.calls.append("read_deleted")
+        return self.withdrawn
+
+    def delete_users(self, run_id, user_ids):
+        self.calls.append("delete_users")
+        self.removed = (run_id, set(user_ids))
+
     def switch_current(self, run_id):
         self.calls.append("switch")
 
@@ -95,6 +106,7 @@ def make(f):
         trainer=f,
         runs=f,
         store=f,
+        deleted=f,
         libs={"implicit": "x", "numpy": "y"},
         now=lambda: T,
     )
@@ -117,12 +129,21 @@ def test_normal_call_order():
         "insert_run",
         "write",
         "verify",
+        "read_deleted",
+        "delete_users",
         "switch",
         "cleanup",
     ]
     assert result.run_id == 9
     assert (result.users, result.items, result.pairs) == (2, 2, 3)
     assert f.deleted_versions == {3, 5}  # 새 9, 직전 8 유지
+
+
+def test_users_who_withdrew_during_training_are_removed_before_switch():
+    f = Fakes(events())
+    f.withdrawn = {10, 999}
+    make(f).run(AlsParams(factors=4))
+    assert f.removed == (9, {10})
 
 
 def test_vectors_written_with_original_ids():

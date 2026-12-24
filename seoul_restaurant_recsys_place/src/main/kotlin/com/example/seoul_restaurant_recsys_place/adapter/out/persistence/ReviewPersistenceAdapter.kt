@@ -21,6 +21,7 @@ class ReviewPersistenceAdapter(
 
     @Transactional
     override fun create(userId: Long, restaurantId: Long, rating: Int, content: String?, tags: Set<ReviewTag>): Review {
+        jdbc.requireNotDeleted(userId)
         val (lng, lat) = lockActiveRestaurant(restaurantId)
         val saved = try {
             reviewRepository.saveAndFlush(ReviewEntity(restaurantId, userId, rating.toShort(), content))
@@ -29,7 +30,7 @@ class ReviewPersistenceAdapter(
             throw e
         }
         insertTags(saved.id!!, tags)
-        refreshStat(restaurantId)
+        jdbc.refreshRestaurantStat(restaurantId)
         return Review(saved.id!!, saved.restaurantId, saved.userId, saved.rating.toInt(), saved.content, saved.createdAt!!, lng, lat)
     }
 
@@ -80,24 +81,6 @@ class ReviewPersistenceAdapter(
             .orElse(null)
         if (row == null || !row.first) throw RestaurantNotFoundException(restaurantId)
         return row.second to row.third
-    }
-
-    /** 리뷰 테이블에서 다시 집계한다. 언제 실행해도 같은 값이 되는 파생값 */
-    private fun refreshStat(restaurantId: Long) {
-        jdbc.sql(
-            """
-            INSERT INTO restaurant_stat (restaurant_id, review_count, rating_avg, updated_at)
-            SELECT :id, count(*), round(avg(rating), 2), now()
-            FROM review
-            WHERE restaurant_id = :id
-            ON CONFLICT (restaurant_id) DO UPDATE
-               SET review_count = EXCLUDED.review_count,
-                   rating_avg = EXCLUDED.rating_avg,
-                   updated_at = EXCLUDED.updated_at
-            """.trimIndent()
-        )
-            .param("id", restaurantId)
-            .update()
     }
 
     private fun isDuplicate(e: DataIntegrityViolationException): Boolean =

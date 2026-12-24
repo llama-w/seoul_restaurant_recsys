@@ -18,6 +18,10 @@ class UserRepositoryPort(Protocol):
         """있는 유저만. 순서는 정하지 않는다."""
         ...
 
+    async def delete(self, user_id: int) -> bool:
+        """유저와 토큰, 소셜 연결, 진행 중인 소셜 로그인을 지운다. 없는 유저면 False."""
+        ...
+
     async def update_nickname(self, user_id: int, nickname: str) -> None:
         """다른 유저와 닉네임(대소문자 무시)이 겹치면 NicknameTakenError."""
         ...

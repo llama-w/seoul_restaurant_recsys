@@ -30,6 +30,7 @@ class BookmarkFolderPersistenceAdapter(
 
     @Transactional
     override fun create(userId: Long, folder: NewBookmarkFolder): BookmarkFolder {
+        jdbc.requireNotDeleted(userId)
         jdbc.lockBookmarks(userId)
         val count = jdbc.sql("SELECT count(*) FROM bookmark_folder WHERE user_id = :u")
             .param("u", userId)
@@ -52,6 +53,7 @@ class BookmarkFolderPersistenceAdapter(
 
     @Transactional
     override fun update(userId: Long, folderId: Long, change: BookmarkFolderChange): BookmarkFolder {
+        jdbc.requireNotDeleted(userId)
         jdbc.lockBookmarks(userId)
         requireOwned(userId, folderId)
         if (change.name != null || change.emoji != null || change.visibility != null) {
@@ -78,6 +80,7 @@ class BookmarkFolderPersistenceAdapter(
 
     @Transactional
     override fun delete(userId: Long, folderId: Long) {
+        jdbc.requireNotDeleted(userId)
         jdbc.lockBookmarks(userId)
         val deleted = jdbc.sql("DELETE FROM bookmark_folder WHERE id = :f AND user_id = :u")
             .param("f", folderId)
@@ -93,6 +96,7 @@ class BookmarkFolderPersistenceAdapter(
 
     @Transactional
     override fun addPlace(userId: Long, folderId: Long, restaurantId: Long) {
+        jdbc.requireNotDeleted(userId)
         jdbc.lockBookmarks(userId)
         requireOwned(userId, folderId)
         jdbc.saveBookmark(userId, restaurantId) // 아래에서 상한에 걸리면 함께 롤백된다
@@ -117,6 +121,7 @@ class BookmarkFolderPersistenceAdapter(
 
     @Transactional
     override fun removePlace(userId: Long, folderId: Long, restaurantId: Long) {
+        jdbc.requireNotDeleted(userId)
         jdbc.lockBookmarks(userId)
         requireOwned(userId, folderId)
         val removed = jdbc.sql("DELETE FROM bookmark_folder_item WHERE folder_id = :f AND restaurant_id = :r")

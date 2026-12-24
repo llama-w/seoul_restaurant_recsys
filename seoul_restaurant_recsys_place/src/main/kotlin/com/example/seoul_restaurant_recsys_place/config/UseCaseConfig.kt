@@ -3,6 +3,7 @@ package com.example.seoul_restaurant_recsys_place.config
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.BookmarkFolderUseCase
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.BookmarkUseCase
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.CreateReviewUseCase
+import com.example.seoul_restaurant_recsys_place.application.port.`in`.DeleteUserDataUseCase
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.FoodPreferenceUseCase
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.GetTileUseCase
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.MyReviewsUseCase
@@ -24,9 +25,11 @@ import com.example.seoul_restaurant_recsys_place.application.port.out.ReviewEven
 import com.example.seoul_restaurant_recsys_place.application.port.out.ReviewTagQueryPort
 import com.example.seoul_restaurant_recsys_place.application.port.out.ReviewWritePort
 import com.example.seoul_restaurant_recsys_place.application.port.out.TileCachePort
+import com.example.seoul_restaurant_recsys_place.application.port.out.UserDataPort
 import com.example.seoul_restaurant_recsys_place.application.service.BookmarkFolderService
 import com.example.seoul_restaurant_recsys_place.application.service.BookmarkService
 import com.example.seoul_restaurant_recsys_place.application.service.CreateReviewService
+import com.example.seoul_restaurant_recsys_place.application.service.DeleteUserDataService
 import com.example.seoul_restaurant_recsys_place.application.service.FoodPreferenceService
 import com.example.seoul_restaurant_recsys_place.application.service.GetTileService
 import com.example.seoul_restaurant_recsys_place.application.service.MyReviewService
@@ -85,6 +88,10 @@ class UseCaseConfig {
         reviewEventPublisher: ReviewEventPublisher,
         tileCachePort: TileCachePort,
     ): CreateReviewUseCase = CreateReviewService(reviewWritePort, reviewEventPublisher, tileCachePort)
+
+    @Bean
+    fun deleteUserDataUseCase(userDataPort: UserDataPort, tileCachePort: TileCachePort): DeleteUserDataUseCase =
+        DeleteUserDataService(userDataPort, tileCachePort)
 
     @Bean
     fun reviewTagUseCase(reviewTagQueryPort: ReviewTagQueryPort): ReviewTagUseCase = ReviewTagService(reviewTagQueryPort)
