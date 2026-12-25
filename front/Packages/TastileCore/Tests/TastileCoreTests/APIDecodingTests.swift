@@ -69,7 +69,7 @@ struct APIDecodingTests {
         let r = try decodeRecommend(body(strategy: "popularity", items: [item(1, rating: "null", count: 0)]))
         #expect(r.items[0].ratingAvg == nil)
         #expect(r.items[0].reviewCount == 0)
-        #expect(RatingFormat.ratingText(r.items[0].ratingAvg) == "리뷰 없음")
+        #expect(RatingFormat.ratingText(r.items[0].ratingAvg) == "평점 없음")
     }
 
     @Test func decodesTokenPair() throws {

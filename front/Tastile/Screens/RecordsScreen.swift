@@ -3,11 +3,26 @@ import TastileCore
 
 /// 내 기록 탭 (front-meok-levels-hero.md): 주인공 영역 + 레벨 카드 + 버튼 두 개 + 내 폴더 (place-bookmark-folders.md).
 /// 로그인 전에는 주인공 영역과 로그인 버튼.
+/// 일기장 칸 (front-visit-diary.md 2절)
+enum RecordsSegment: String, CaseIterable, Hashable {
+    case diary, map, saved
+
+    var title: String {
+        switch self {
+        case .diary: "일기"
+        case .map: "지도"
+        case .saved: "저장"
+        }
+    }
+}
+
 struct RecordsScreen: View {
     enum Route: Hashable {
         case detail(PlaceSummary)
         case review(PlaceSummary)
-        case myReviews
+        case diary(MyReviewItem)
+        case edit(MyReviewItem)
+        case placeDiaries(PlaceSummary)
         case allSaved
         case folder(Int)
     }
@@ -27,6 +42,8 @@ struct RecordsScreen: View {
     let onSelectPlace: (PlaceSummary) -> Void
     /// 다른 탭에서 `내 폴더`로 오라고 한 횟수: 열려 있던 화면을 닫는다
     let foldersRequest: Int
+    /// 고른 칸 (앱을 다시 켜면 `일기`로 돌아간다)
+    @Binding var segment: RecordsSegment
 
     @State private var path: [Route] = []
     /// 주인공 영역이 상태 막대 뒤로 지나간 비율 (상태 막대 색)
@@ -63,9 +80,10 @@ struct RecordsScreen: View {
             .navigationDestination(for: Route.self) { route in
                 switch route {
                 case .detail(let place):
-                    PlaceDetailScreen(place: place, api: api, showsMap: naver.showsMap, bookmarks: bookmarks, onLogin: onLogin) {
-                        if session.isLoggedIn { path.append(.review(place)) } else { onLogin() }
-                    }
+                    PlaceDetailScreen(place: place, api: api, showsMap: naver.showsMap, bookmarks: bookmarks, onLogin: onLogin,
+                                      onWriteReview: { if session.isLoggedIn { path.append(.review(place)) } else { onLogin() } },
+                                      myDiaryCount: myReviews.visitCount(placeId: place.id),
+                                      onMyDiaries: { path.append(.placeDiaries(place)) })
                 case .review(let place):
                     ReviewWriteScreen(model: ReviewModel(place: place, api: api, session: session,
                                                          onReviewed: { onReviewed() })) { outcome in
@@ -74,8 +92,20 @@ struct RecordsScreen: View {
                         case .loginRequired: onLogin()
                         }
                     }
-                case .myReviews:
-                    myReviewsPage
+                case .diary(let item):
+                    DiaryDetailScreen(item: item, model: myReviews, onOpenPlace: { path.append(.detail($0)) },
+                                      onEdit: { path.append(.edit($0)) }, onDeleted: { path.removeLast() })
+                case .edit(let item):
+                    ReviewWriteScreen(model: ReviewModel(place: item.place, api: api, session: session, editing: item,
+                                                         onReviewed: { onReviewed() })) { outcome in
+                        switch outcome {
+                        case .reviewed: path = []
+                        case .loginRequired: onLogin()
+                        }
+                    }
+                case .placeDiaries(let place):
+                    PlaceDiariesScreen(place: place, model: myReviews, onOpen: { path.append(.diary($0)) },
+                                       onWrite: { path.append(.review(place)) })
                 case .allSaved:
                     allSavedPage
                 case .folder(let id):
@@ -131,15 +161,17 @@ struct RecordsScreen: View {
         .padding(DesignTokens.Space.md)
     }
 
-    /// 리뷰 수를 아직 모르면(불러오는 중·실패) 등급을 말하지 않는다
+    /// 가게 수를 아직 모르면(불러오는 중·실패) 등급을 말하지 않는다
     private var hero: some View {
         let language = AppLanguage.device
-        let level = myReviews.reviewCount.map(TasteLevel.level(reviewCount:))
+        let level = myReviews.level
         return HeroView(emoji: level?.emoji ?? CategoryLabel.allEmoji) {
             if let level {
                 Text(level.name(language)).font(.rounded(.largeTitle)).foregroundStyle(DesignTokens.onSurface)
                     .accessibilityAddTraits(.isHeader)
                 Text(level.line(language)).font(.footnote).foregroundStyle(DesignTokens.onSurfaceVariant)
+                Text(myReviews.countLine).font(.footnote).foregroundStyle(DesignTokens.onSurface)
+                    .accessibilityIdentifier("records.countLine")
                 titlePills(language)
             }
         }
@@ -162,13 +194,31 @@ struct RecordsScreen: View {
 
     private var records: some View {
         VStack(spacing: DesignTokens.Space.md) {
-            if let count = myReviews.reviewCount { LevelCard(reviewCount: count) }
-            HStack(spacing: DesignTokens.Space.sm) {
-                actionCard("✍️ 리뷰 쓰기", detail: "리뷰 \(myReviews.reviewCountText)개",
-                           id: "records.writeReview", action: onShowMap)
-                actionCard("🗂 내 리뷰", detail: "\(myReviews.reviewCountText)개 보기",
-                           id: "records.myReviews") { path.append(.myReviews) }
+            if let count = myReviews.placeCount { LevelCard(placeCount: count) }
+            Picker("보기", selection: $segment) {
+                ForEach(segments, id: \.self) { item in
+                    Text(item.title).tag(item).accessibilityIdentifier("records.segment.\(item.rawValue)")
+                }
             }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("records.segment")
+            switch shownSegment {
+            case .diary:
+                DiaryList(model: myReviews, onOpen: { path.append(.diary($0)) }, onShowMap: onShowMap)
+            case .map:
+                DiaryMapPanel(model: myReviews) { path.append(.placeDiaries($0)) }
+            case .saved:
+                saved
+            }
+        }
+    }
+
+    /// 네이버 지도를 쓸 수 없으면 `지도` 칸을 만들지 않는다
+    private var segments: [RecordsSegment] { naver.showsMap ? RecordsSegment.allCases : [.diary, .saved] }
+    private var shownSegment: RecordsSegment { segments.contains(segment) ? segment : .diary }
+
+    private var saved: some View {
+        VStack(spacing: DesignTokens.Space.md) {
             Text("📁 내 폴더")
                 .font(.rounded(.headline)).foregroundStyle(DesignTokens.onSurface)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -186,34 +236,6 @@ struct RecordsScreen: View {
         .refreshable { await bookmarks.load() }
         .background(DesignTokens.background.ignoresSafeArea())
         .navigationTitle("저장한 맛집 전체")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.visible, for: .navigationBar)
-    }
-
-    private func actionCard(_ title: String, detail: String, id: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: DesignTokens.Space.xs) {
-                Text(title).font(.rounded(.body)).foregroundStyle(DesignTokens.onSurface)
-                Text(detail).font(.footnote).foregroundStyle(DesignTokens.onSurfaceVariant)
-            }
-            .multilineTextAlignment(.center)
-            .padding(DesignTokens.Space.sm)
-            .frame(maxWidth: .infinity, minHeight: DesignTokens.Size.actionCard, maxHeight: .infinity)
-            .whiteCard(radius: DesignTokens.Radius.panel)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.pressable)
-        .accessibilityIdentifier(id)
-    }
-
-    private var myReviewsPage: some View {
-        ScrollView {
-            MyReviewsList(model: myReviews, onOpen: { path.append(.detail($0)) }, onShowMap: onShowMap)
-                .padding(DesignTokens.Space.md)
-        }
-        .refreshable { await myReviews.load() }
-        .background(DesignTokens.background.ignoresSafeArea())
-        .navigationTitle("내 리뷰")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
     }
@@ -257,7 +279,7 @@ struct RecordsScreen: View {
 
     private var guestHero: some View {
         HeroView(emoji: TasteLevel.baby.emoji) {
-            Text("리뷰를 남기면 먹린이 탈출!").font(.rounded(.title2)).foregroundStyle(DesignTokens.onSurface)
+            Text("첫 일기를 쓰면 먹린이 탈출!").font(.rounded(.title2)).foregroundStyle(DesignTokens.onSurface)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("records.hero")

@@ -31,6 +31,7 @@ final class FoldersUITests: XCTestCase {
         app.openRecordsLoggedOut()
         app.pasteDevToken("stub-token")
         app.skipOnboarding()
+        app.openSaved()
     }
 
     private func wait(_ id: String, line: UInt = #line) -> XCUIElement {
@@ -161,6 +162,10 @@ final class FoldersUITests: XCTestCase {
         logIn(largeText: true, textSize: "UICTContentSizeCategoryAccessibilityXXXL") // 주인공 영역이 다 지나갈 만큼 길게
         app.buttons["tab.records"].tap()
         _ = wait("folders.all")
+        // `저장` 칸을 누를 때 XCUITest가 화면을 내렸으므로 맨 위로 돌린다
+        app.swipeDown()
+        app.swipeDown()
+        Thread.sleep(forTimeInterval: 1)
         XCTAssertTrue(try isMint(statusBarColor()), "맨 위")
         shot("records-top")
         // 조금만 스크롤: 상태 막대와 바로 아래 주인공 영역의 색이 이어진다

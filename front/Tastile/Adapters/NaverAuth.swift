@@ -16,6 +16,10 @@ final class NaverAuth: NSObject, NMFAuthManagerDelegate {
 
     override init() {
         super.init()
+        #if DEBUG
+        // UI 테스트: `-NoNaverMap YES`면 지도 없는 화면을 본다 (front-visit-diary.md 2-2)
+        if UserDefaults.standard.bool(forKey: "NoNaverMap") { return }
+        #endif
         let key = (Bundle.main.object(forInfoDictionaryKey: "NMFNcpKeyId") as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard !key.isEmpty else { return }

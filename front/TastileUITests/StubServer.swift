@@ -27,6 +27,17 @@ final class StubServer {
     var seededLists = 0
     var failsLike = false
     private var likedLists: Set<Int> = []
+    /// 내 일기 (메모리). `seededDiaries`면 처음부터 가게 1에 일기 2편
+    private var diaries: [[String: Any]] = []
+    private var nextDiaryId = 1
+    var seededDiaries = false {
+        didSet {
+            guard seededDiaries else { return }
+            for (day, rating) in [("2026-12-20", 4), ("2026-11-03", 5)] {
+                addDiary(["rating": rating, "content": "\(day) 국물", "visitedOn": day])
+            }
+        }
+    }
 
     var baseURL: String { "http://127.0.0.1:\(listener.port?.rawValue ?? 0)" }
 
@@ -74,6 +85,7 @@ final class StubServer {
 
     private func handle(_ method: String, _ path: String, _ query: String, _ body: [String: Any]) -> [String: Any] {
         let parts = path.split(separator: "/").dropFirst(2).map(String.init) // api/v1 를 뺀 조각
+        if parts.first == "places", parts.contains("reviews") { return diaryResult(method, parts, query, body) }
         switch (method, parts.first, parts.dropFirst().first) {
         case (_, "places", "public-lists"): return publicListResult(method, Array(parts.dropFirst(2)), query)
         case (_, "places", "profiles"): return profile()
@@ -91,8 +103,49 @@ final class StubServer {
             return ["place": Self.place, "menus": [
                 "items": (1...11).map { ["name": "국수 \($0)", "price": 9000] }, "source": "서울관광재단", "asOf": "2022",
             ]]
-        default: return ["items": [Any]()] // 내 리뷰, 선택 버튼 개수
+        default: return ["items": [Any]()] // 선택 버튼 개수
         }
+    }
+
+    /// 일기: GET reviews/mine[?placeId], GET reviews/mine/places, POST {id}/reviews, PATCH·DELETE reviews/{id}
+    private func diaryResult(_ method: String, _ parts: [String], _ query: String, _ body: [String: Any]) -> [String: Any] {
+        let sorted = diaries.sorted {
+            let a = $0["visitedOn"] as! String, b = $1["visitedOn"] as! String
+            return a != b ? a > b : ($0["id"] as! Int) > ($1["id"] as! Int)
+        }
+        switch (method, parts.count) {
+        case ("GET", 3):
+            let placeId = query.split(separator: "&").first { $0.hasPrefix("placeId=") }.flatMap { Int($0.dropFirst(8)) }
+            let items = placeId == nil ? sorted : sorted.filter { (($0["place"] as! [String: Any])["id"] as! Int) == placeId }
+            return ["items": items, "nextCursor": NSNull()]
+        case ("GET", 4):
+            guard let latest = sorted.first else { return ["items": [Any]()] }
+            return ["items": [["place": Self.place, "visitCount": diaries.count,
+                               "latest": latest.filter { ["id", "visitedOn", "rating", "content", "tags"].contains($0.key) }]]]
+        case ("POST", 3):
+            return addDiary(body)
+        case ("PATCH", 3):
+            guard let id = Int(parts[2]), let i = diaries.firstIndex(where: { $0["id"] as? Int == id }) else { return [:] }
+            for key in ["rating", "content", "tags", "visitedOn"] where body.keys.contains(key) { diaries[i][key] = body[key] }
+            return diaries[i]
+        case ("DELETE", 3):
+            diaries.removeAll { $0["id"] as? Int == Int(parts[2]) }
+            return [:]
+        default:
+            return ["items": [Any]()] // 선택 버튼 개수
+        }
+    }
+
+    @discardableResult
+    private func addDiary(_ body: [String: Any]) -> [String: Any] {
+        let diary: [String: Any] = [
+            "id": nextDiaryId, "rating": body["rating"] ?? 3, "content": body["content"] ?? NSNull(),
+            "tags": body["tags"] ?? [String](), "visitedOn": body["visitedOn"] ?? "2026-12-26",
+            "createdAt": "2026-12-26T03:00:00Z", "place": Self.place,
+        ]
+        nextDiaryId += 1
+        diaries.append(diary)
+        return diary
     }
 
     /// `rest`: [], [folderId], [folderId, "places"], [folderId, "places", placeId]

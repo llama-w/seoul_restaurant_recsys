@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 /// 내 리뷰 목록 응답 한 건 (`GET /places/reviews/mine`). `createdAt`은 ISO-8601 문자열 그대로 둔다.
-public struct MyReviewItem: Sendable, Decodable, Equatable {
+public struct MyReviewItem: Sendable, Decodable, Hashable {
     /// 응답 필드 이름은 `id`다
     public let reviewId: Int
     public let rating: Int
@@ -52,6 +52,8 @@ public struct MyReviewCard: Equatable, Identifiable, Sendable {
     public let tagNames: [String]
     /// `2026.12.18` (한국 시간). 해석하지 못하면 빈 문자열
     public let dateText: String
+    /// 한 줄 평가 (없으면 nil)
+    public let content: String?
 
     public var placeName: String { place.name }
     public var categoryLabel: String { CategoryLabel.label(for: place.category) }
@@ -60,13 +62,15 @@ public struct MyReviewCard: Equatable, Identifiable, Sendable {
         id = item.reviewId
         place = item.place
         rating = item.rating
-        caption = Self.caption(for: item.rating)
+        caption = Self.shortCaption(item.rating)
+        content = item.content
         let chosen = Set(item.tags.compactMap(ReviewTag.init(rawValue:)))
         tagNames = ReviewTag.ordered(chosen).map(\.label)
         dateText = item.visitedOn.map(DiaryRules.dateText) ?? Self.dateText(item.createdAt)
     }
 
-    private static func caption(for rating: Int) -> String {
+    /// `또 가고 싶어요`처럼 점수를 뺀 설명
+    public static func shortCaption(_ rating: Int) -> String {
         let full = ReviewModel.caption(for: rating)
         return full.components(separatedBy: " · ").last ?? full
     }
@@ -123,6 +127,8 @@ public final class MyReviewsModel {
     public var countLine: String { "다녀온 곳 \(placeCountText)곳 · 일기 \(diaryCount.map(String.init) ?? "-")편" }
     public var titles: [TasteTitle] { isCurrent ? TasteTitle.shown(reviews: titleItems) : [] }
     public var hasMore: Bool { nextCursor != nil }
+    /// 그 가게의 내 일기 수 (모르면 0)
+    public func visitCount(placeId: Int) -> Int { visited.first { $0.place.id == placeId }?.visitCount ?? 0 }
     public var celebration: Celebration? { celebrations.first }
 
     /// 칭호는 가게마다 최근 일기 1편으로 센다

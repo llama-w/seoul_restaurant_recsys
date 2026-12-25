@@ -429,6 +429,16 @@ struct DiaryBookTests {
         #expect(rig.api.myReviewsCalls.last?.placeId == 7)
     }
 
+    @Test func visitCountForAPlace() async {
+        let rig = Rig()
+        rig.api.visitedResult = .success([Self.visited(7, count: 2, latest: 9)])
+        await rig.model.load()
+        #expect(rig.model.visitCount(placeId: 7) == 2)
+        #expect(rig.model.visitCount(placeId: 8) == 0)
+        let routes: Set<MyReviewItem> = [Self.diary(1, place: 1, on: "2026-12-20")]
+        #expect(routes.count == 1)
+    }
+
     @Test func cardDateIsTheVisitDay() {
         let card = MyReviewCard(Self.diary(1, place: 1, on: "2026-12-25"))
         #expect(card.dateText == "12.25 (금)")

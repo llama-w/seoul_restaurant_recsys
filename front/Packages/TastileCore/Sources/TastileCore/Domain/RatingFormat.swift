@@ -10,12 +10,12 @@ public enum RatingFormat {
             halves >= (i + 1) * 2 ? .full : halves == i * 2 + 1 ? .half : .empty
         }
     }
-    /// 소수 1자리 반올림(4.35 -> 4.4). 평점이 없으면 `리뷰 없음`.
+    /// 소수 1자리 반올림(4.35 -> 4.4). 평점이 없으면 `평점 없음`.
     /// 가게 카드·상세: 다녀간 사람이 없을 때 (`한식 · 아직 다녀간 사람 없음`)
     public static let noReviewYetText = "아직 다녀간 사람 없음"
 
     public static func ratingText(_ avg: Double?) -> String {
-        guard let avg else { return "리뷰 없음" }
+        guard let avg else { return "평점 없음" }
         return String(format: "%.1f", (avg * 10).rounded() / 10)
     }
 

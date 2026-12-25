@@ -12,6 +12,7 @@ struct RootTabView: View {
     }
 
     @State private var tab: Tab = .map
+    @State private var recordsSegment: RecordsSegment = .diary
     @State private var showsLogin = false
     @State private var foldersRequest = 0
     @State private var showsProfile = false
@@ -64,7 +65,7 @@ struct RootTabView: View {
         CustomTabBar.Item(id: Tab.map.rawValue, title: "지도", icon: "map", selectedIcon: "map.fill"),
         CustomTabBar.Item(id: Tab.lists.rawValue, title: "맛집 리스트", icon: "heart.text.square",
                           selectedIcon: "heart.text.square.fill"),
-        CustomTabBar.Item(id: Tab.records.rawValue, title: "내 기록", icon: "leaf", selectedIcon: "leaf.fill"),
+        CustomTabBar.Item(id: Tab.records.rawValue, title: "일기장", icon: "book.closed", selectedIcon: "book.closed.fill"),
     ]
 
     private func reviewed() {
@@ -78,6 +79,7 @@ struct RootTabView: View {
     }
 
     private func showFolders() {
+        recordsSegment = .saved
         foldersRequest += 1
         tab = .records
     }
@@ -108,14 +110,15 @@ struct RootTabView: View {
         VStack(spacing: 0) {
             TabView(selection: $tab) {
                 MapScreen(model: env.map, location: env.location, session: env.session, naver: env.naver, api: env.api,
-                          bookmarks: env.bookmarks, onLogin: { showsLogin = true }, onReviewed: reviewed)
+                          bookmarks: env.bookmarks, myReviews: env.myReviews, onLogin: { showsLogin = true }, onReviewed: reviewed)
                                     .tag(Tab.map).toolbar(.hidden, for: .tabBar)
                 PublicListsScreen(lists: env.publicLists, likes: env.listLikes, session: env.session, api: env.api,
                                   onLogin: { showsLogin = true }, onSelectPlace: showOnMap, onShowFolders: showFolders)
                                     .tag(Tab.lists).toolbar(.hidden, for: .tabBar)
                 RecordsScreen(bookmarks: env.bookmarks, folders: env.folders, myReviews: env.myReviews, session: env.session, naver: env.naver,
                               api: env.api, onLogin: { showsLogin = true }, onProfile: openProfile, onReviewed: reviewed,
-                              onShowMap: { tab = .map }, onSelectPlace: showOnMap, foldersRequest: foldersRequest)
+                              onShowMap: { tab = .map }, onSelectPlace: showOnMap, foldersRequest: foldersRequest,
+                              segment: $recordsSegment)
                                     .tag(Tab.records).toolbar(.hidden, for: .tabBar)
             }
             CustomTabBar(items: Self.items, selectedID: tab.rawValue) { tab = Tab(rawValue: $0) ?? .map }

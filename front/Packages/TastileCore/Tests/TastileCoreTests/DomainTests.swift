@@ -16,7 +16,7 @@ struct DomainTests {
     @Test func ratingText() {
         #expect(RatingFormat.ratingText(4.35) == "4.4")
         #expect(RatingFormat.ratingText(4.0) == "4.0")
-        #expect(RatingFormat.ratingText(nil) == "리뷰 없음")
+        #expect(RatingFormat.ratingText(nil) == "평점 없음")
     }
 
     @Test func reviewCountText() {
