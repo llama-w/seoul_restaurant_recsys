@@ -9,32 +9,36 @@ public struct MyReviewItem: Sendable, Decodable, Equatable {
     public let content: String?
     public let tags: [String]
     public let visitedOn: String?
-    public let visibility: String?
     public let createdAt: String
     public let place: PlaceSummary
 
     private enum CodingKeys: String, CodingKey {
         case reviewId = "id"
-        case rating, content, tags, visitedOn, visibility, createdAt, place
+        case rating, content, tags, visitedOn, createdAt, place
     }
 
     public init(reviewId: Int, rating: Int, tags: [String], createdAt: String, place: PlaceSummary,
-                content: String? = nil, visitedOn: String? = nil, visibility: String? = nil) {
+                content: String? = nil, visitedOn: String? = nil) {
         self.reviewId = reviewId
         self.rating = rating
         self.content = content
         self.tags = tags
         self.visitedOn = visitedOn
-        self.visibility = visibility
         self.createdAt = createdAt
         self.place = place
     }
 }
 
-public struct MyReviewList: Sendable, Decodable {
+/// 내 일기 한 쪽. 다음 쪽이 없으면 `nextCursor`가 nil
+public struct MyReviewPage: Sendable, Decodable, Equatable {
     public let items: [MyReviewItem]
-    /// 다음 쪽 커서. 아직 쪽 넘기기는 하지 않는다
+    /// 다음 쪽 커서
     public let nextCursor: String?
+
+    public init(items: [MyReviewItem], nextCursor: String?) {
+        self.items = items
+        self.nextCursor = nextCursor
+    }
 }
 
 /// 카드가 그릴 값 (place-my-reviews.md "동작").
@@ -132,7 +136,7 @@ public final class MyReviewsModel {
         do {
             let items = try await session.authorized { token in
                 guard let token else { throw APIError.loginRequired }
-                return try await self.api.myReviews(token: token)
+                return try await self.api.myReviews(token: token, placeId: nil, cursor: nil).items
             }
             guard revision == session.revision else { return }
             if loadedRevision != revision { seenTitles = [] }

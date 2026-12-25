@@ -9,9 +9,9 @@ struct MyReviewsTests {
 
     static let json = """
     {"code":200,"result":{"items":[
-      {"id":12,"rating":4,"content":"국물 진함","tags":["VALUE","SOLO","NEW_ONE"],"visitedOn":"2026-12-18","visibility":"PRIVATE","createdAt":"2026-12-18T10:20:30Z",
+      {"id":12,"rating":4,"content":"국물 진함","tags":["VALUE","SOLO","NEW_ONE"],"visitedOn":"2026-12-18","createdAt":"2026-12-18T10:20:30Z",
        "place":{"id":913,"name":"을지로 국수집","category":"KOREAN","lat":37.5,"lng":127.0,"reviewCount":3,"ratingAvg":4.2,"roadAddress":null}},
-      {"id":11,"rating":1,"content":null,"tags":[],"visitedOn":"2026-12-17","visibility":"PUBLIC","createdAt":"2026-12-17T15:30:00Z",
+      {"id":11,"rating":1,"content":null,"tags":[],"visitedOn":"2026-12-17","createdAt":"2026-12-17T15:30:00Z",
        "place":{"id":7,"name":"카페","category":"CAFE","lat":37.5,"lng":127.0,"reviewCount":0,"ratingAvg":null,"roadAddress":"서울 어딘가"}}
     ],"nextCursor":"abc"}}
     """
@@ -22,21 +22,20 @@ struct MyReviewsTests {
     }
 
     @Test func requestIsAuthorizedGetToMine() {
-        let r = Requests.myReviews(base: base, token: "t")
+        let r = Requests.myReviews(base: base, token: "t", placeId: nil, cursor: nil)
         #expect(r.httpMethod == "GET")
         #expect(r.url?.absoluteString == "http://localhost:9000/api/v1/places/reviews/mine")
         #expect(r.value(forHTTPHeaderField: "Authorization") == "Bearer t")
     }
 
     @Test func decodesItemsWithPlace() throws {
-        let items = try decodeEnvelope(MyReviewList.self, from: Data(Self.json.utf8)).items
+        let items = try decodeEnvelope(MyReviewPage.self, from: Data(Self.json.utf8)).items
         #expect(items.map(\.reviewId) == [12, 11])
         #expect(items[0].place.name == "을지로 국수집")
         #expect(items[0].tags == ["VALUE", "SOLO", "NEW_ONE"])
         #expect(items[1].place.ratingAvg == nil)
         #expect(items.map(\.content) == ["국물 진함", nil])
         #expect(items.map(\.visitedOn) == ["2026-12-18", "2026-12-17"])
-        #expect(items.map(\.visibility) == ["PRIVATE", "PUBLIC"])
     }
 
     @Test func cardShowsStarCaptionWithoutScoreAndKnownTagsInButtonOrder() {

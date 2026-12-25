@@ -27,8 +27,13 @@ public protocol TastileAPI: Sendable {
     func savePreferences(likes: [String], dislikes: [String], token: String) async throws -> FoodPreferences
     /// 내 즐겨찾기 (최근 저장 순, 문 닫은 가게는 빠진다)
     func bookmarks(token: String) async throws -> [PlaceSummary]
-    /// 내가 남긴 리뷰 (최근 순, 최대 100개)
-    func myReviews(token: String) async throws -> [MyReviewItem]
+    /// 내 일기 한 쪽 (간 날짜 최근순 20편). `placeId`가 있으면 그 가게만
+    func myReviews(token: String, placeId: Int?, cursor: String?) async throws -> MyReviewPage
+    /// 다녀온 가게 전부 (가게마다 최근 일기 1편과 방문 수, 최근 1000곳까지)
+    func myVisitedPlaces(token: String) async throws -> [VisitedPlace]
+    /// 내 일기 고치기 (바뀐 필드만)
+    func updateReview(reviewId: Int, patch: DiaryPatch, token: String) async throws
+    func deleteReview(reviewId: Int, token: String) async throws
     /// `saved`면 저장(PUT), 아니면 해제(DELETE). 둘 다 이미 그 상태여도 성공
     func setBookmark(placeId: Int, saved: Bool, token: String) async throws
     /// 내 폴더 (최근 수정 순)

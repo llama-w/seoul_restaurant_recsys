@@ -154,10 +154,46 @@ final class FakeAPI: TastileAPI, @unchecked Sendable {
 
     var myReviewsResult: Result<[MyReviewItem], APIError> = .success([])
     private(set) var myReviewsTokens: [String] = []
+    /// 쪽마다 따로 돌려줄 때 (cursor → 결과). 없으면 `myReviewsResult`를 한 쪽으로 준다
+    var myReviewPages: [String?: MyReviewPage] = [:]
+    /// (placeId, cursor) 호출 기록
+    private(set) var myReviewsCalls: [(placeId: Int?, cursor: String?)] = []
+    var myReviewsHandler: (@Sendable (Int?, String?) async throws -> MyReviewPage)?
 
-    func myReviews(token: String) async throws -> [MyReviewItem] {
-        lock.withLock { myReviewsTokens.append(token) }
-        return try myReviewsResult.get()
+    func myReviews(token: String, placeId: Int?, cursor: String?) async throws -> MyReviewPage {
+        lock.withLock {
+            myReviewsTokens.append(token)
+            myReviewsCalls.append((placeId, cursor))
+        }
+        if let h = myReviewsHandler { return try await h(placeId, cursor) }
+        if let page = lock.withLock({ myReviewPages[cursor] }) { return page }
+        return MyReviewPage(items: try myReviewsResult.get(), nextCursor: nil)
+    }
+
+    var visitedResult: Result<[VisitedPlace], APIError> = .success([])
+    private(set) var visitedCalls = 0
+    var visitedHandler: (@Sendable () async throws -> [VisitedPlace])?
+
+    func myVisitedPlaces(token: String) async throws -> [VisitedPlace] {
+        lock.withLock { visitedCalls += 1 }
+        if let h = visitedHandler { return try await h() }
+        return try visitedResult.get()
+    }
+
+    private(set) var updateCalls: [(reviewId: Int, patch: DiaryPatch)] = []
+    var updateResult: Result<Void, APIError> = .success(())
+
+    func updateReview(reviewId: Int, patch: DiaryPatch, token: String) async throws {
+        lock.withLock { updateCalls.append((reviewId, patch)) }
+        try updateResult.get()
+    }
+
+    private(set) var deleteCalls: [Int] = []
+    var deleteResult: Result<Void, APIError> = .success(())
+
+    func deleteReview(reviewId: Int, token: String) async throws {
+        lock.withLock { deleteCalls.append(reviewId) }
+        try deleteResult.get()
     }
 
     // MARK: 리뷰 선택 버튼 (place-review-tags.md)
