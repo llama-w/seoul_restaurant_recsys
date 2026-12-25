@@ -28,7 +28,7 @@ struct ReviewModelTests {
         #expect(rig.model.rating == 3)
         #expect(rig.model.canSubmit)
         #expect(await rig.model.submit() == .reviewed)
-        #expect(rig.api.reviewCalls.map(\.1) == [ReviewDraft(rating: 3, content: nil)])
+        #expect(rig.api.reviewCalls.map(\.1.rating) == [3])
     }
 
     // ---- 5점 = 나의 소울 음식점 (spec/features/front-map-dots.md "별점 기본 3점")
@@ -102,24 +102,24 @@ struct ReviewModelTests {
         #expect(rig.reviewedSignals == 1)
         #expect(rig.api.reviewCalls.count == 1)
         #expect(rig.api.reviewCalls[0].0 == 913)
-        #expect(rig.api.reviewCalls[0].1 == ReviewDraft(rating: 5, content: "맛있어요"))
+        #expect(rig.api.reviewCalls[0].1.rating == 5)
+        #expect(rig.api.reviewCalls[0].1.content == "맛있어요")
         #expect(rig.api.reviewCalls[0].2 == "t")
         #expect(rig.model.message == nil)
     }
 
-    @Test func duplicateShowsMessageWithoutSignal() async {
+    @Test func writingTwiceForTheSamePlaceSucceeds() async {
         let rig = Rig(place: place)
-        rig.api.reviewResult = .failure(.client(errorCode: "PLACE_REVIEW_DUPLICATE", message: "x"))
-        rig.model.rating = 4
-        let outcome = await rig.model.submit()
-        #expect(outcome == nil)
-        #expect(rig.model.message == "이미 리뷰를 남긴 곳이에요")
-        #expect(rig.reviewedSignals == 0)
+        #expect(await rig.model.submit() == .reviewed)
+        let again = ReviewModel(place: place, api: rig.api, session: rig.session, onReviewed: {})
+        #expect(await again.submit() == .reviewed)
+        #expect(rig.api.reviewCalls.count == 2)
     }
 
     @Test func otherErrorCodesMapToFixedMessages() async {
         let cases: [(APIError, String)] = [
             (.client(errorCode: "PLACE_RESTAURANT_NOT_FOUND", message: "x"), "문을 닫았거나 없는 가게예요"),
+            (.client(errorCode: "PLACE_REVIEW_NOT_FOUND", message: "x"), "지워졌거나 없는 일기예요"),
             (.client(errorCode: "PLACE_INVALID_REVIEW", message: "x"), "평점과 내용을 확인해 주세요"),
             (.upstream(message: "HTTP 500"), "잠시 후 다시 시도해 주세요"),
             (.network("offline"), "잠시 후 다시 시도해 주세요"),
@@ -213,5 +213,76 @@ struct ReviewModelTests {
         async let second = rig.model.submit()
         _ = await (first, second)
         #expect(rig.api.reviewCalls.count == 1)
+    }
+
+    // MARK: 일기 (front-visit-diary.md 3절)
+
+    /// 2026-12-25 16:00 UTC = 서울 2026-12-26 01:00
+    nonisolated static let now = ISO8601DateFormatter().date(from: "2026-12-25T16:00:00Z")!
+
+    func diaryModel(_ rig: Rig, editing: MyReviewItem? = nil) -> ReviewModel {
+        ReviewModel(place: place, api: rig.api, session: rig.session, editing: editing, now: { Self.now }, onReviewed: {})
+    }
+
+    var saved: MyReviewItem {
+        MyReviewItem(reviewId: 77, rating: 4, tags: ["SOLO"], createdAt: "2026-12-20T03:00:00Z", place: place,
+                     content: "국물 진함", visitedOn: "2026-12-20")
+    }
+
+    @Test func visitDayStartsTodayInSeoul() {
+        let model = diaryModel(Rig(place: place))
+        #expect(DiaryRules.dayString(model.visitedOn) == "2026-12-26")
+        #expect(model.submitTitle == "일기 저장")
+        #expect(ReviewModel.notice == "일기는 나만 봐요. 별점은 이름 없이 가게 평균에 들어가요")
+        #expect(ReviewModel.placeholder == "오늘 이 집 어땠나요?")
+    }
+
+    @Test func dateRangeIsFrom2000ToToday() {
+        let model = diaryModel(Rig(place: place))
+        #expect(DiaryRules.dayString(model.dateRange.lowerBound) == "2000-01-01")
+        #expect(DiaryRules.dayString(model.dateRange.upperBound) == "2026-12-26")
+    }
+
+    @Test func savingSendsTheVisitDay() async {
+        let rig = Rig(place: place)
+        let model = diaryModel(rig)
+        model.visitedOn = DiaryRules.day(from: "2026-12-01")!
+        #expect(await model.submit() == .reviewed)
+        #expect(rig.api.reviewCalls.map(\.1.visitedOn) == ["2026-12-01"])
+    }
+
+    @Test func editingStartsFromTheSavedDiary() {
+        let model = diaryModel(Rig(place: place), editing: saved)
+        #expect(model.rating == 4)
+        #expect(model.content == "국물 진함")
+        #expect(model.tags == [.solo])
+        #expect(DiaryRules.dayString(model.visitedOn) == "2026-12-20")
+        #expect(model.submitTitle == "고친 내용 저장")
+    }
+
+    @Test func editingSendsOnlyChangedFields() async {
+        let rig = Rig(place: place)
+        let model = diaryModel(rig, editing: saved)
+        model.rating = 2
+        model.content = ""
+        #expect(await model.submit() == .reviewed)
+        #expect(rig.api.reviewCalls.isEmpty)
+        #expect(rig.api.updateCalls.map(\.reviewId) == [77])
+        #expect(rig.api.updateCalls.first?.patch == DiaryPatch(rating: 2, content: .some(nil)))
+    }
+
+    @Test func movingTheDayEarlierSendsOnlyTheDay() async {
+        let rig = Rig(place: place)
+        let model = diaryModel(rig, editing: saved)
+        model.visitedOn = DiaryRules.day(from: "2026-10-03")!
+        #expect(await model.submit() == .reviewed)
+        #expect(rig.api.updateCalls.first?.patch == DiaryPatch(visitedOn: "2026-10-03"))
+    }
+
+    @Test func editingWithoutChangesSendsNothing() async {
+        let rig = Rig(place: place)
+        let model = diaryModel(rig, editing: saved)
+        #expect(await model.submit() == .reviewed)
+        #expect(rig.api.updateCalls.isEmpty)
     }
 }

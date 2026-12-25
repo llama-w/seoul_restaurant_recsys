@@ -11,8 +11,8 @@ public enum RatingFormat {
         }
     }
     /// 소수 1자리 반올림(4.35 -> 4.4). 평점이 없으면 `리뷰 없음`.
-    /// 지도 시트 가게 카드: 리뷰가 없을 때 (`한식 · 아직 리뷰 없음`)
-    public static let noReviewYetText = "아직 리뷰 없음"
+    /// 가게 카드·상세: 다녀간 사람이 없을 때 (`한식 · 아직 다녀간 사람 없음`)
+    public static let noReviewYetText = "아직 다녀간 사람 없음"
 
     public static func ratingText(_ avg: Double?) -> String {
         guard let avg else { return "리뷰 없음" }
@@ -24,9 +24,9 @@ public enum RatingFormat {
         "(\(grouped(count)))"
     }
 
-    /// 상세 화면: 1284 -> `리뷰 1,284개`.
-    public static func reviewCountLabel(_ count: Int) -> String {
-        "리뷰 \(grouped(count))개"
+    /// 상세 화면: 서버는 사람 수로 센다. 1284 -> `1,284명 다녀감`.
+    public static func visitorsLabel(_ count: Int) -> String {
+        "\(grouped(count))명 다녀감"
     }
 
     private static func grouped(_ count: Int) -> String {

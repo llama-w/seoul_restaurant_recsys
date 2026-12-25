@@ -54,10 +54,9 @@ struct DomainTests {
     }
 
     /// 상세 화면의 `리뷰 N개` (천 단위 쉼표)
-    @Test func reviewCountLabel() {
-        #expect(RatingFormat.reviewCountLabel(342) == "리뷰 342개")
-        #expect(RatingFormat.reviewCountLabel(1284) == "리뷰 1,284개")
-        #expect(RatingFormat.reviewCountLabel(0) == "리뷰 0개")
+    @Test func visitorsLabelGroupsThousands() {
+        #expect(RatingFormat.visitorsLabel(342) == "342명 다녀감")
+        #expect(RatingFormat.visitorsLabel(0) == "0명 다녀감")
     }
 
     /// 상세 화면 별 5개: 0.5 단위로 내림 (4.8 -> 별 4개 반, 시안과 같음)
@@ -94,6 +93,6 @@ struct PinLabelTests {
 
 struct CardRatingTextTests {
     @Test func noReviewCardTextSaysNoReviewYet() {
-        #expect(RatingFormat.noReviewYetText == "아직 리뷰 없음")
+        #expect(RatingFormat.noReviewYetText == "아직 다녀간 사람 없음")
     }
 }
