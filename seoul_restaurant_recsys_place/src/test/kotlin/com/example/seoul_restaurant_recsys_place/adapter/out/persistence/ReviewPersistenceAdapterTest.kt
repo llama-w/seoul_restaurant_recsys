@@ -1,7 +1,6 @@
 package com.example.seoul_restaurant_recsys_place.adapter.out.persistence
 
 import com.example.seoul_restaurant_recsys_place.TestcontainersConfig
-import com.example.seoul_restaurant_recsys_place.application.port.out.DuplicateReviewException
 import com.example.seoul_restaurant_recsys_place.application.port.out.RestaurantNotFoundException
 import com.example.seoul_restaurant_recsys_place.domain.ReviewTag
 import org.junit.jupiter.api.BeforeEach
@@ -103,19 +102,6 @@ class ReviewPersistenceAdapterTest {
     }
 
     @Test
-    fun `같은 유저의 두 번째 리뷰는 DuplicateReview이고 첫 번째 상태가 유지된다`() {
-        val restaurantId = insertRestaurant("a")
-        adapter.create(userId = 42, restaurantId = restaurantId, rating = 5, content = null)
-
-        assertFailsWith<DuplicateReviewException> {
-            adapter.create(userId = 42, restaurantId = restaurantId, rating = 1, content = null)
-        }
-
-        assertEquals(1, reviewCount())
-        assertEquals(1 to BigDecimal("5.00"), stat(restaurantId))
-    }
-
-    @Test
     fun `폐업이나 없는 음식점은 RestaurantNotFound이고 아무 행도 생기지 않는다`() {
         val closed = insertRestaurant("closed", active = false)
 
@@ -169,16 +155,6 @@ class ReviewPersistenceAdapterTest {
 
         assertEquals(emptyList(), tagRows())
         assertEquals(1, reviewCount())
-    }
-
-    @Test
-    fun `중복 리뷰로 실패하면 버튼도 저장되지 않는다`() {
-        val restaurantId = insertRestaurant("a")
-        adapter.create(42, restaurantId, 5, null, setOf(ReviewTag.SOLO))
-
-        assertFailsWith<DuplicateReviewException> { adapter.create(42, restaurantId, 1, null, setOf(ReviewTag.CLEAN)) }
-
-        assertEquals(listOf("SOLO"), tagRows().map { it.second })
     }
 
     @Test

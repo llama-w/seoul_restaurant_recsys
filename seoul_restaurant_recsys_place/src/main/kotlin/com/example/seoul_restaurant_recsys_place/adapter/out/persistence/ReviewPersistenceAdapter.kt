@@ -6,6 +6,8 @@ import com.example.seoul_restaurant_recsys_place.application.port.out.ReviewTagQ
 import com.example.seoul_restaurant_recsys_place.application.port.out.ReviewWritePort
 import com.example.seoul_restaurant_recsys_place.domain.Review
 import com.example.seoul_restaurant_recsys_place.domain.ReviewTag
+import com.example.seoul_restaurant_recsys_place.domain.VisitDates
+import java.time.LocalDate
 import org.hibernate.exception.ConstraintViolationException
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.jdbc.core.simple.JdbcClient
@@ -24,7 +26,7 @@ class ReviewPersistenceAdapter(
         jdbc.requireNotDeleted(userId)
         val (lng, lat) = lockActiveRestaurant(restaurantId)
         val saved = try {
-            reviewRepository.saveAndFlush(ReviewEntity(restaurantId, userId, rating.toShort(), content))
+            reviewRepository.saveAndFlush(ReviewEntity(restaurantId, userId, rating.toShort(), content, LocalDate.now(VisitDates.ZONE), "PRIVATE"))
         } catch (e: DataIntegrityViolationException) {
             if (isDuplicate(e)) throw DuplicateReviewException(userId, restaurantId)
             throw e
@@ -41,13 +43,14 @@ class ReviewPersistenceAdapter(
             .optional()
             .orElse(false)
         if (!active) throw RestaurantNotFoundException(restaurantId)
-        // idx_review_restaurant 로 가게 리뷰를 찾고 review_tag PK 로 붙인다
+        // 사람마다 가장 최근 일기 1개의 태그만 센다 (DISTINCT ON). review_tag 는 PK 로 붙인다
         return jdbc.sql(
             """
             SELECT t.tag, count(*) AS cnt
-            FROM review v
-            JOIN review_tag t ON t.review_id = v.id
-            WHERE v.restaurant_id = :id
+            FROM (SELECT DISTINCT ON (user_id) id
+                    FROM review WHERE restaurant_id = :id
+                   ORDER BY user_id, visited_on DESC, id DESC) latest
+            JOIN review_tag t ON t.review_id = latest.id
             GROUP BY t.tag
             """.trimIndent()
         )
