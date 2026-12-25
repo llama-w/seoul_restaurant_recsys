@@ -3,16 +3,29 @@ import Observation
 
 /// 내 리뷰 목록 응답 한 건 (`GET /places/reviews/mine`). `createdAt`은 ISO-8601 문자열 그대로 둔다.
 public struct MyReviewItem: Sendable, Decodable, Equatable {
+    /// 응답 필드 이름은 `id`다
     public let reviewId: Int
     public let rating: Int
+    public let content: String?
     public let tags: [String]
+    public let visitedOn: String?
+    public let visibility: String?
     public let createdAt: String
     public let place: PlaceSummary
 
-    public init(reviewId: Int, rating: Int, tags: [String], createdAt: String, place: PlaceSummary) {
+    private enum CodingKeys: String, CodingKey {
+        case reviewId = "id"
+        case rating, content, tags, visitedOn, visibility, createdAt, place
+    }
+
+    public init(reviewId: Int, rating: Int, tags: [String], createdAt: String, place: PlaceSummary,
+                content: String? = nil, visitedOn: String? = nil, visibility: String? = nil) {
         self.reviewId = reviewId
         self.rating = rating
+        self.content = content
         self.tags = tags
+        self.visitedOn = visitedOn
+        self.visibility = visibility
         self.createdAt = createdAt
         self.place = place
     }
@@ -20,6 +33,8 @@ public struct MyReviewItem: Sendable, Decodable, Equatable {
 
 public struct MyReviewList: Sendable, Decodable {
     public let items: [MyReviewItem]
+    /// 다음 쪽 커서. 아직 쪽 넘기기는 하지 않는다
+    public let nextCursor: String?
 }
 
 /// 카드가 그릴 값 (place-my-reviews.md "동작").

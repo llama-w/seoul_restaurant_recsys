@@ -9,11 +9,11 @@ struct MyReviewsTests {
 
     static let json = """
     {"code":200,"result":{"items":[
-      {"reviewId":12,"rating":4,"tags":["VALUE","SOLO","NEW_ONE"],"createdAt":"2026-12-18T10:20:30Z",
+      {"id":12,"rating":4,"content":"국물 진함","tags":["VALUE","SOLO","NEW_ONE"],"visitedOn":"2026-12-18","visibility":"PRIVATE","createdAt":"2026-12-18T10:20:30Z",
        "place":{"id":913,"name":"을지로 국수집","category":"KOREAN","lat":37.5,"lng":127.0,"reviewCount":3,"ratingAvg":4.2,"roadAddress":null}},
-      {"reviewId":11,"rating":1,"tags":[],"createdAt":"2026-12-17T15:30:00Z",
+      {"id":11,"rating":1,"content":null,"tags":[],"visitedOn":"2026-12-17","visibility":"PUBLIC","createdAt":"2026-12-17T15:30:00Z",
        "place":{"id":7,"name":"카페","category":"CAFE","lat":37.5,"lng":127.0,"reviewCount":0,"ratingAvg":null,"roadAddress":"서울 어딘가"}}
-    ]}}
+    ],"nextCursor":"abc"}}
     """
 
     func item(rating: Int = 4, tags: [String] = [], createdAt: String = "2026-12-18T10:20:30Z") -> MyReviewItem {
@@ -34,6 +34,9 @@ struct MyReviewsTests {
         #expect(items[0].place.name == "을지로 국수집")
         #expect(items[0].tags == ["VALUE", "SOLO", "NEW_ONE"])
         #expect(items[1].place.ratingAvg == nil)
+        #expect(items.map(\.content) == ["국물 진함", nil])
+        #expect(items.map(\.visitedOn) == ["2026-12-18", "2026-12-17"])
+        #expect(items.map(\.visibility) == ["PRIVATE", "PUBLIC"])
     }
 
     @Test func cardShowsStarCaptionWithoutScoreAndKnownTagsInButtonOrder() {

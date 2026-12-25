@@ -70,7 +70,7 @@ NOTE: 기본 엔진(`taste`)은 recommend를 부르지 않는다. 그래서 이�
 
 1. 앱이 `POST /api/v1/places/{id}/reviews`를 보낸다.
 2. place가 리뷰, 가게 통계, 태그를 한 트랜잭션으로 저장한다. (`CreateReviewService.kt:create`)
-3. place가 커밋 뒤에 Redis 스트림 `place.review-created`에 이벤트를 넣는다. 발행이 실패해도 리뷰 등록은 성공한다. (`ReviewStreamPublisher.kt:publish`)
+3. 그 가게의 반영 별점(가장 최근 방문의 별점)이 바뀌면 place가 커밋 뒤에 Redis 스트림 `place.visit-rating-changed`에 이벤트를 넣는다. 발행이 실패해도 리뷰 등록은 성공한다. (`VisitRatingStreamPublisher.kt:publish`)
 4. place가 그 가게가 들어 있는 지도 타일 캐시를 지운다.
 5. recommend-worker가 소비자 그룹으로 이벤트를 읽는다. (`consumer.py:handle`)
 6. recommend-worker가 이벤트를 `interaction` 테이블에 저장하고, 그 유저 벡터만 다시 계산한다. 아이템 벡터는 그대로 둔다(fold-in). (`apply_review_event.py:apply`, `fold_in.py:fold_in`)
@@ -88,7 +88,7 @@ flowchart LR
   GW --> AUTH[auth<br/>FastAPI]
   GW --> PLACE[place<br/>Kotlin / Spring]
   PLACE -->|후보 재정렬 요청| REC[recommend-api<br/>FastAPI]
-  PLACE -.->|리뷰 이벤트| EV{{Redis Streams<br/>place.review-created}}
+  PLACE -.->|리뷰 이벤트| EV{{Redis Streams<br/>place.visit-rating-changed}}
   EV -.-> W[recommend-worker]
   AUTH -.->|탈퇴 이벤트| EV2{{Redis Streams<br/>auth.user-deleted}}
   EV2 -.-> W

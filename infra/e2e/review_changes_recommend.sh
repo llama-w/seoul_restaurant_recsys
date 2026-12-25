@@ -32,8 +32,9 @@ cleanup() {
     DELETE FROM review WHERE user_id = $USER_ID;
     DELETE FROM user_food_preference WHERE user_id = $USER_ID;
     UPDATE restaurant_stat s
-       SET review_count = (SELECT count(*) FROM review r WHERE r.restaurant_id = s.restaurant_id),
-           rating_avg = (SELECT round(avg(rating), 2) FROM review r WHERE r.restaurant_id = s.restaurant_id),
+       SET review_count = (SELECT count(DISTINCT user_id) FROM review r WHERE r.restaurant_id = s.restaurant_id),
+           rating_avg = (SELECT round(avg(rating), 2) FROM (SELECT DISTINCT ON (user_id) rating FROM review r
+                          WHERE r.restaurant_id = s.restaurant_id ORDER BY user_id, visited_on DESC, id DESC) latest),
            updated_at = now()
      WHERE s.restaurant_id IN (SELECT restaurant_id FROM e2e_touched);
     DELETE FROM restaurant_stat
@@ -45,7 +46,7 @@ cleanup() {
   echo "     cleaned up user $USER_ID"
 }
 trap 'cleanup; rm -rf "$WORK"' EXIT
-STREAM=place.review-created
+STREAM=place.visit-rating-changed
 GROUP=recommend-worker
 redis_cli() { compose exec -T redis redis-cli "$@"; }
 xlen() { redis_cli XLEN "$STREAM"; }
@@ -154,9 +155,9 @@ worker_applied_lines() {
 }
 check "log: worker 'review event applied' for requestId $RID1 exactly once" [ "$(worker_applied_lines)" = "1" ]
 
-# 6. 같은 음식점에 같은 토큰으로 다시 -> 409
-req dup -X POST "$GW/api/v1/places/$FIRST/reviews" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"rating":4}'
-check "6. duplicate review -> 409 PLACE_REVIEW_DUPLICATE" sh -c "[ \"\$(cat '$WORK/dup.status')\" = 409 ] && [ \"\$(jq -r .result.errorCode '$WORK/dup.body')\" = PLACE_REVIEW_DUPLICATE ]"
+# 6. 같은 음식점에 옛 날짜 일기를 하나 더 -> 201. 반영 별점(가장 최근 방문)은 그대로라 이벤트가 없다 (8단계가 3행 그대로)
+req dup -X POST "$GW/api/v1/places/$FIRST/reviews" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"rating":2,"visitedOn":"2026-01-01"}'
+check "6. older diary for the same place -> 201" status_is dup 201
 
 # 7. 토큰 없이 -> 401
 req anon -X POST "$GW/api/v1/places/$FIRST/reviews" -H 'Content-Type: application/json' -d '{"rating":4}'
