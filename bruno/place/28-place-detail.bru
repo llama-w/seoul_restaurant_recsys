@@ -1,0 +1,21 @@
+meta {
+  name: 28. 가게 상세와 메뉴
+  type: http
+  seq: 28
+}
+
+get {
+  url: {{placeUrl}}/api/v1/places/1
+  body: none
+  auth: none
+}
+
+docs {
+  로그인 없이. 메뉴가 없으면 menus.items 는 빈 배열, source 와 asOf 는 null.
+}
+
+tests {
+  test("200", () => {
+    expect(res.status).to.equal(200);
+  });
+}

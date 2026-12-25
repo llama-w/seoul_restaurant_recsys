@@ -47,6 +47,10 @@ public actor APIClient: TastileAPI {
         try decode(ReviewTagCounts.self, try await send(Requests.reviewTags(base: baseURL, placeId: placeId))).items
     }
 
+    public func menus(placeId: Int) async throws -> PlaceMenus {
+        try decode(PlaceDetail.self, try await send(Requests.place(base: baseURL, placeId: placeId))).menus
+    }
+
     public func refresh(refreshToken: String) async throws -> TokenPair {
         let data = try await send(Requests.refresh(base: baseURL, refreshToken: refreshToken))
         return try decode(TokenPair.self, data)
