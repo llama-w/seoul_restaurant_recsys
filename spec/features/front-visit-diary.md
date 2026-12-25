@@ -1,7 +1,7 @@
 # 맛집 일기 화면 개편과 내 기행 지도 (front + place)
 
 - 서비스: front (iOS), place (API 2개 추가)
-- 상태: **초안** (2026-12-25, 승인 필요)
+- 상태: **승인됨** (2026-12-25. 화면 구성, place API 변경, 등급·칭호 기준, 결정 표 1~4 승인)
 - 사용자 결정 (2026-12-25): **일기는 항상 비공개**다. 남과 나누는 것은 맛집 리스트(공개 폴더)뿐이다. 공개 글은 나중에 리스트 안 가게 한 줄 소개로 둔다 (맛집 리스트 개편 때)
 - 기준: [place-visit-diary.md](place-visit-diary.md)(서버 일기, 병합됨). 디자인은 지금 토큰([DesignTokens.swift](../../front/Tastile/Design/DesignTokens.swift))을 그대로 쓴다. 새 색과 새 디자인 시스템은 만들지 않는다 (2026-12-25 사용자: "지금꺼에서 바로 수정")
 - 이 문서가 바꾸는 것: [front-my-records.md](front-my-records.md)의 `내 기록` 탭 구성, [front-meok-levels-hero.md](front-meok-levels-hero.md)의 등급 세는 기준(리뷰 수 → 다녀온 가게 수)
