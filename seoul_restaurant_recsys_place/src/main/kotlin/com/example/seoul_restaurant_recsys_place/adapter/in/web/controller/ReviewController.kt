@@ -16,6 +16,8 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
+import com.example.seoul_restaurant_recsys_place.domain.VisitDates
+import java.time.LocalDate
 import tools.jackson.databind.json.JsonMapper
 
 @RestController
@@ -35,7 +37,7 @@ class ReviewController(
         val command = CreateReviewCommand(
             userId = parseUserId(userId ?: throw MissingUserIdException()),
             restaurantId = parseRestaurantId(id),
-            review = parseNewReview(jsonMapper, body),
+            review = parseNewReview(jsonMapper, body, LocalDate.now(VisitDates.ZONE)),
         )
         val review = createReview.create(command)
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse(HttpStatus.CREATED.value(), ReviewResponse.from(review)))

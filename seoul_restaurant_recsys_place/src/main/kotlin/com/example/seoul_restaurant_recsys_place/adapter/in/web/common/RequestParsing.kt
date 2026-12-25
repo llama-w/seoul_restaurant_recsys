@@ -16,7 +16,10 @@ import com.example.seoul_restaurant_recsys_place.domain.InvalidReviewException
 import com.example.seoul_restaurant_recsys_place.domain.NewBookmarkFolder
 import com.example.seoul_restaurant_recsys_place.domain.NewReview
 import com.example.seoul_restaurant_recsys_place.domain.PublicLists
+import com.example.seoul_restaurant_recsys_place.domain.ReviewPatch
+import java.time.LocalDate
 import tools.jackson.core.JacksonException
+import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
 
 // 파라미터를 문자열로 받아 직접 파싱한다: 형식 오류도 스펙의 오류 코드로 응답하기 위해서
@@ -50,32 +53,67 @@ internal fun parseRestaurantId(raw: String): Long =
     raw.takeIf { POSITIVE_DECIMAL.matches(it) }?.toLongOrNull()
         ?: throw InvalidRestaurantIdException("음식점 id는 양의 정수여야 합니다.")
 
-/** 리뷰 본문 `{"rating": 1~5 정수, "content": 문자열|null, "tags": [버튼 코드]|null}`. 형식 오류는 모두 PLACE_INVALID_REVIEW. */
-internal fun parseNewReview(jsonMapper: JsonMapper, raw: String?): NewReview {
+/**
+ * 일기 쓰기 본문 `{"rating": 1~5 정수, "content": 문자열|null, "tags": [버튼 코드]|null,
+ * "visitedOn": "YYYY-MM-DD"|null, "visibility": "PRIVATE"|"PUBLIC"|null}`. 형식 오류는 모두 PLACE_INVALID_REVIEW.
+ */
+internal fun parseNewReview(jsonMapper: JsonMapper, raw: String?, today: LocalDate): NewReview {
+    val node = reviewBody(jsonMapper, raw)
+    val rating = reviewRating(node.get("rating")) ?: throw InvalidReviewException("rating은 1~5 사이의 정수여야 합니다.")
+    return NewReview.of(
+        rating,
+        reviewString(node.get("content"), "content"),
+        reviewTags(node.get("tags")) ?: emptyList(),
+        reviewString(node.get("visitedOn"), "visitedOn"),
+        reviewString(node.get("visibility"), "visibility"),
+        today,
+    )
+}
+
+/** 일기 고치기 본문. 쓰기와 같은 필드이고 모두 선택이다. content는 키가 없으면 그대로, null이면 지운다. rating은 null을 받지 않는다. */
+internal fun parseReviewPatch(jsonMapper: JsonMapper, raw: String?, today: LocalDate): ReviewPatch {
+    val node = reviewBody(jsonMapper, raw)
+    val ratingNode = node.get("rating")
+    val rating = ratingNode?.let { reviewRating(it) ?: throw InvalidReviewException("rating은 1~5 사이의 정수여야 합니다.") }
+    return ReviewPatch.of(
+        rating = rating,
+        contentGiven = node.has("content"),
+        content = reviewString(node.get("content"), "content"),
+        tags = reviewTags(node.get("tags")),
+        visitedOn = reviewString(node.get("visitedOn"), "visitedOn"),
+        visibility = reviewString(node.get("visibility"), "visibility"),
+        today = today,
+    )
+}
+
+private fun reviewBody(jsonMapper: JsonMapper, raw: String?): JsonNode {
     val node = try {
         raw?.takeIf { it.isNotBlank() }?.let { jsonMapper.readTree(it) }
     } catch (_: JacksonException) {
         null
     }
     if (node == null || !node.isObject) throw InvalidReviewException("본문은 JSON 객체여야 합니다.")
-    val ratingNode = node.get("rating")
-    val rating = ratingNode?.takeIf { it.isIntegralNumber && it.canConvertToInt() }?.intValue()
-        ?: throw InvalidReviewException("rating은 1~5 사이의 정수여야 합니다.")
-    val contentNode = node.get("content")
-    val content = when {
-        contentNode == null || contentNode.isNull -> null
-        contentNode.isString -> contentNode.stringValue()
-        else -> throw InvalidReviewException("content는 문자열이어야 합니다.")
+    return node
+}
+
+/** 정수 rating. 문자열 "5" 같은 다른 타입이면 null (호출한 쪽이 오류로 바꾼다). */
+private fun reviewRating(node: JsonNode?): Int? =
+    node?.takeIf { it.isIntegralNumber && it.canConvertToInt() }?.intValue()
+
+/** 없거나 null이면 null, 문자열이 아니면 오류. */
+private fun reviewString(node: JsonNode?, field: String): String? = when {
+    node == null || node.isNull -> null
+    node.isString -> node.stringValue()
+    else -> throw InvalidReviewException("${field}는 문자열이어야 합니다.")
+}
+
+/** 없거나 null이면 null, 문자열 배열이 아니면 오류. */
+private fun reviewTags(node: JsonNode?): List<String>? = when {
+    node == null || node.isNull -> null
+    node.isArray -> (0 until node.size()).map { i ->
+        node.get(i).takeIf { it.isString }?.stringValue() ?: throw InvalidReviewException("tags는 문자열 배열이어야 합니다.")
     }
-    val tagsNode = node.get("tags")
-    val tags = when {
-        tagsNode == null || tagsNode.isNull -> emptyList()
-        tagsNode.isArray -> (0 until tagsNode.size()).map { i ->
-            tagsNode.get(i).takeIf { it.isString }?.stringValue() ?: throw InvalidReviewException("tags는 문자열 배열이어야 합니다.")
-        }
-        else -> throw InvalidReviewException("tags는 문자열 배열이어야 합니다.")
-    }
-    return NewReview.of(rating, content, tags)
+    else -> throw InvalidReviewException("tags는 문자열 배열이어야 합니다.")
 }
 
 /** 취향 본문 `{"likes": [문자열], "dislikes": [문자열]}` (둘 다 필수). 형식 오류는 모두 PLACE_INVALID_PREFERENCE. */
