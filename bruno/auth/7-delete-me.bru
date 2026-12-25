@@ -1,0 +1,24 @@
+meta {
+  name: 7. 회원 탈퇴
+  type: http
+  seq: 7
+}
+
+delete {
+  url: {{authUrl}}/api/v1/auth/me
+  body: none
+  auth: none
+}
+
+headers {
+  X-User-Id: {{signupUserId}}
+}
+
+docs {
+  `1. 회원가입`이 만든 계정만 지운다 (`signupUserId`).
+  되돌릴 수 없다. place 와 recommend 의 데이터는 이벤트(`auth.user-deleted`)로 몇 초 안에 지워진다. 이미 탈퇴했으면 `401 AUTH_AUTH_REQUIRED`.
+}
+
+tests {
+  test("200", () => expect(res.status).to.equal(200));
+}

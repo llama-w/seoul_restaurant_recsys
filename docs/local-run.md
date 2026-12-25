@@ -118,6 +118,14 @@ docker compose --env-file .env.dev exec redis redis-cli XINFO GROUPS place.revie
 - 합성 유저에게 이벤트가 없으면 `als`가 나오지 않습니다. 그때는 rc DB에서 `SELECT user_id FROM interaction LIMIT 1`로 고르세요.
 - API를 GUI로 확인하려면 [Bruno](https://www.usebruno.com/)에서 `bruno/` 폴더를 컬렉션으로 열고 환경 `local`을 고르세요 (auth 가입→로그인→갱신, place 조회/추천, recommend 내부 API, 헬스체크, gateway 경유). CLI: `cd bruno && npx @usebruno/cli run --env local -r --env-var devToken=$DEV` (`gateway/4`가 개발 토큰을 쓴다. gateway 폴더만: `npx @usebruno/cli run gateway --env local --env-var devToken=$DEV`)
 
+### 회원 탈퇴 (auth.user-deleted)
+탈퇴하면 auth가 계정을 지우면서 아웃박스에 이벤트를 남기고, Redis 스트림 `auth.user-deleted`로 발행합니다. place와 recommend-worker가 각자의 소비자 그룹으로 읽어 그 유저의 데이터를 지웁니다. Redis가 멈춰 있어도 탈퇴는 되고, 돌아오면 발행합니다.
+
+```bash
+# 영업 중인 음식점이 1곳 이상 있어야 합니다. 가입 → 로그아웃 → 리뷰·폴더·취향 → 탈퇴 → 세 DB와 Redis에서 삭제 확인
+sh infra/e2e/account_deletion.sh
+```
+
 ## 5. iOS 앱
 Xcode, `brew install xcodegen`이 필요합니다. 백엔드는 위처럼 로컬 gateway(`localhost:9000`)를 띄워 두고 씁니다.
 

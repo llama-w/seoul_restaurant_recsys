@@ -40,7 +40,9 @@ def database_url():
 async def engine(database_url):
     engine = create_async_engine(database_url)
     async with engine.begin() as conn:
-        await conn.execute(text("TRUNCATE users RESTART IDENTITY CASCADE"))
+        await conn.execute(
+            text("TRUNCATE users, user_deletion_outbox RESTART IDENTITY CASCADE")
+        )
     yield engine
     await engine.dispose()
 

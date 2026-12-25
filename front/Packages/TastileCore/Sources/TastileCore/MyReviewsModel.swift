@@ -81,6 +81,8 @@ public final class MyReviewsModel {
     /// 방금 리뷰로 얻은 것 (축하 카드 하나에 하나씩, 앞에서부터)
     private var celebrations: [Celebration] = []
     private var items: [MyReviewItem] = []
+    /// 이 로그인에서 화면에 한 번이라도 보인 칭호 (다시 보여도 축하하지 않는다)
+    private var seenTitles: Set<TasteTitle> = []
     /// `cards`를 받아 온 로그인 상태
     private var loadedRevision: Int?
 
@@ -118,7 +120,9 @@ public final class MyReviewsModel {
                 return try await self.api.myReviews(token: token)
             }
             guard revision == session.revision else { return }
+            if loadedRevision != revision { seenTitles = [] }
             self.items = items
+            seenTitles.formUnion(TasteTitle.shown(reviews: items))
             cards = items.map(MyReviewCard.init)
             loadedRevision = revision
             state = cards.isEmpty ? .empty : .loaded
@@ -128,12 +132,12 @@ public final class MyReviewsModel {
         }
     }
 
-    /// 리뷰 등록 뒤: 목록을 다시 받아 등급이 올랐는지, 화면에 보이는 새 칭호가 붙었는지 본다. 승급을 먼저 축하한다.
+    /// 리뷰 등록 뒤: 목록을 다시 받아 등급이 올랐는지, 화면에 처음 보이게 된 칭호가 있는지 본다. 승급을 먼저 축하한다.
     /// 이전 개수와 칭호는 호출하는 순간 잡는다 (화면이 다시 보이며 부르는 `load`가 먼저 끝날 수 있다).
     @discardableResult
     public func reviewed() -> Task<Void, Never> {
         let before = reviewCount
-        let titlesBefore = TasteTitle.titles(reviews: items)
+        let titlesBefore = Array(seenTitles)
         return Task {
             await load()
             guard let before, let after = reviewCount else { return }

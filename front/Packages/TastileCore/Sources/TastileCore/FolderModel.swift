@@ -22,6 +22,10 @@ public final class FolderModel {
     /// `picking` 이 들어 있는 폴더
     public private(set) var checked: Set<Int> = []
     public private(set) var message: String?
+    /// 체크 표시를 받지 못했다. `message`와 따로 두어 다른 문구를 덮지 않고, 창을 닫거나 받아 올 때까지 남는다
+    public private(set) var checkFailed = false
+    /// 창을 띄울 때마다 오른다: 닫은 창의 늦은 응답을 버린다
+    private var window = 0
     /// 창을 띄운 뒤 사용자가 바꾼 폴더: 늦게 온 체크 응답이 덮어쓰지 않는다
     private var changed: Set<Int> = []
     /// 넣기·빼기가 성공한 뒤의 상태와 받아 온 체크 응답. 실패하면 이 상태로 되돌린다
@@ -30,13 +34,17 @@ public final class FolderModel {
 
     /// 폴더에 넣으면 저장(하트)도 된다: 저장 목록을 다시 받게 한다
     private let onPlaceSaved: @MainActor () -> Void
+    /// 폴더나 그 안의 가게가 바뀐 뒤: 둘러보기 목록을 다시 받게 한다
+    private let onChanged: @MainActor () -> Void
     private let api: TastileAPI
     private let session: SessionModel
 
-    public init(api: TastileAPI, session: SessionModel, onPlaceSaved: @escaping @MainActor () -> Void) {
+    public init(api: TastileAPI, session: SessionModel, onPlaceSaved: @escaping @MainActor () -> Void,
+                onChanged: @escaping @MainActor () -> Void = {}) {
         self.api = api
         self.session = session
         self.onPlaceSaved = onPlaceSaved
+        self.onChanged = onChanged
     }
 
     /// 서버와 같은 규칙: 앞뒤 공백을 지운 1~20자 (코드 포인트로 센다)
@@ -94,16 +102,18 @@ public final class FolderModel {
     /// 창을 열 때: 폴더 목록과 체크 표시
     public func loadPicker() async {
         guard let place = picking else { return }
+        let opened = window
         await load()
         do {
             let ids = try await withToken { try await self.api.bookmarkFolderIds(placeId: place.id, token: $0) }
-            guard picking == place else { return }
+            guard opened == window else { return }
+            checkFailed = false
             fetched = Set(ids)
             checked = Set(ids).subtracting(changed).union(checked.intersection(changed))
         } catch APIError.loginRequired, APIError.authExpired {
             reset()
         } catch {
-            if picking == place { message = Self.checkFailureMessage }
+            if opened == window { checkFailed = true }
         }
     }
 
@@ -112,8 +122,9 @@ public final class FolderModel {
         guard let place = picking else { return }
         let included = !checked.contains(folderId)
         check(folderId, included)
+        let opened = window
         if await put(place, into: folderId, included: included) { await load() }
-        else if picking == place { revert(folderId, attempted: included) }
+        else if opened == window { revert(folderId, attempted: included) }
     }
 
     // MARK: 만들기·고치기·지우기
@@ -126,7 +137,10 @@ public final class FolderModel {
                                                               visibility: visibility, token: token)
         }
         guard ok, let created else { return false }
-        if let place = picking, await put(place, into: created.id, included: true) { check(created.id, true) }
+        let opened = window
+        if let place = picking, await put(place, into: created.id, included: true), opened == window {
+            check(created.id, true)
+        }
         await load()
         return true
     }
@@ -173,13 +187,16 @@ public final class FolderModel {
         changed = []
         confirmed = [:]
         fetched = nil
+        checkFailed = false
+        window += 1
     }
 
     private func put(_ place: PlaceSummary, into folderId: Int, included: Bool) async -> Bool {
+        let opened = window
         let ok = await run { token in
             try await self.api.setFolderPlace(folderId: folderId, placeId: place.id, included: included, token: token)
         }
-        if ok && picking == place { confirmed[folderId] = included }
+        if ok && opened == window { confirmed[folderId] = included }
         if ok && included { onPlaceSaved() }
         return ok
     }
@@ -189,6 +206,7 @@ public final class FolderModel {
         message = nil
         do {
             try await withToken(call)
+            onChanged()
             return true
         } catch APIError.loginRequired, APIError.authExpired {
             reset()

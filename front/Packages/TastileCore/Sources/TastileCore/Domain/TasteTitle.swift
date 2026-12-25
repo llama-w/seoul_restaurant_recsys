@@ -24,6 +24,17 @@ public enum TasteTitle: Hashable, Sendable {
         }
     }
 
+    /// `code`의 반대 (프로필 응답). 모르는 코드는 nil
+    public init?(code: String) {
+        if let title = Self.tagTitles.first(where: { $0.0.rawValue == code })?.1 {
+            self = title
+        } else if CategoryLabel.codes.contains(code) {
+            self = .lover(category: code)
+        } else {
+            return nil
+        }
+    }
+
     /// `🍜 고독한 미식가`
     public func name(_ language: AppLanguage) -> String {
         let korean = language == .korean

@@ -154,6 +154,33 @@ public enum Requests {
         bare(base, "/api/v1/places/\(placeId)/bookmark-folders", "GET", token)
     }
 
+    private static let publicListsPath = "/api/v1/places/public-lists"
+
+    public static func publicLists(base: URL, sort: PublicListSort, cursor: String?) -> URLRequest {
+        var c = URLComponents(string: base.absoluteString + publicListsPath)!
+        c.queryItems = [URLQueryItem(name: "sort", value: sort.rawValue)]
+            + (cursor.map { [URLQueryItem(name: "cursor", value: $0)] } ?? [])
+        return URLRequest(url: c.url!)
+    }
+
+    public static func publicList(base: URL, folderId: Int, token: String?) -> URLRequest {
+        var r = URLRequest(url: URL(string: base.absoluteString + "\(publicListsPath)/\(folderId)")!)
+        authorize(&r, token)
+        return r
+    }
+
+    public static func setListLike(base: URL, folderId: Int, liked: Bool, token: String) -> URLRequest {
+        bare(base, "\(publicListsPath)/\(folderId)/like", liked ? "PUT" : "DELETE", token)
+    }
+
+    public static func reportList(base: URL, folderId: Int, token: String) -> URLRequest {
+        bare(base, "\(publicListsPath)/\(folderId)/report", "POST", token)
+    }
+
+    public static func publicProfile(base: URL, userId: Int) -> URLRequest {
+        URLRequest(url: URL(string: base.absoluteString + "/api/v1/places/profiles/\(userId)")!)
+    }
+
     /// 본문 없는 인증 요청
     private static func bare(_ base: URL, _ path: String, _ method: String, _ token: String) -> URLRequest {
         var r = URLRequest(url: URL(string: base.absoluteString + path)!)

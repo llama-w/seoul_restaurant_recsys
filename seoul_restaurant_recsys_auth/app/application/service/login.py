@@ -1,6 +1,6 @@
 from datetime import timedelta
 
-from app.application.errors import InvalidCredentialsError
+from app.application.errors import InvalidCredentialsError, UserNotFoundError
 from app.application.port_in.auth import TokenPair
 from app.application.port_out.clock import ClockPort
 from app.application.port_out.password_hasher import PasswordHasherPort
@@ -42,9 +42,12 @@ class LoginService:
         await self._tokens.delete_expired(user.id, now)
         access = self._issuer.issue_access_token(user.id)
         refresh = self._issuer.generate_refresh_token()
-        await self._tokens.add(
-            user.id, hash_refresh_token(refresh), now + self._refresh_ttl
-        )
+        try:
+            await self._tokens.add(
+                user.id, hash_refresh_token(refresh), now + self._refresh_ttl
+            )
+        except UserNotFoundError as error:
+            raise InvalidCredentialsError from error
         return TokenPair(
             access_token=access.token,
             refresh_token=refresh,

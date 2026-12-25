@@ -11,6 +11,9 @@ class Settings(BaseSettings):
     jwt_issuer: str = "tastile-auth"
     access_token_ttl_seconds: int = 900
     refresh_token_ttl_days: int = 14
+    # 탈퇴 이벤트 auth.user-deleted 발행 (spec/features/auth-account-deletion.md)
+    redis_url: str = "redis://localhost:6379/0"
+    user_deletion_relay_interval_seconds: float = 1.0
     # 카카오 로그인 (spec/features/auth-kakao-login.md). 키가 비어 있으면 start 만 503
     kakao_rest_api_key: str = ""
     kakao_client_secret: str = ""

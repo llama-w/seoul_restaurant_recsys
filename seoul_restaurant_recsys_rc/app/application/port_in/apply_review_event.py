@@ -12,6 +12,7 @@ class ApplyResult:
     model: bool = (
         True  # 서빙 중인 모델(current + params)이 있었는지. False 면 저장만 했다
     )
+    deleted_user: bool = False  # 탈퇴한 유저라 아무것도 하지 않았다
 
 
 class ApplyReviewEventUseCase(Protocol):

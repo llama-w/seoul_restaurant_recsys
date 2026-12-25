@@ -10,6 +10,8 @@ extension AppLanguage {
 /// 진짜 캐릭터 그림이 생기면 `character`만 바꾼다.
 struct HeroView<Caption: View>: View {
     let emoji: String
+    /// 둘레의 음식 그림이 떠다니는지 (내 기록만)
+    var floating = true
     @ViewBuilder let caption: () -> Caption
 
     var body: some View {
@@ -22,7 +24,7 @@ struct HeroView<Caption: View>: View {
         .padding(.horizontal, DesignTokens.Space.md)
         .padding(.bottom, DesignTokens.Space.md)
         .frame(maxWidth: .infinity, minHeight: DesignTokens.Size.hero)
-        .background { FloatingSnacks() }
+        .background { FloatingSnacks(enabled: floating) }
         .background(LinearGradient(colors: [DesignTokens.heroTop, DesignTokens.heroBottom],
                                    startPoint: .top, endPoint: .bottom))
     }
@@ -42,10 +44,11 @@ struct HeroView<Caption: View>: View {
 
 /// 둘레의 작은 음식 그림. 저마다 다른 박자로 위아래로 떠다닌다
 private struct FloatingSnacks: View {
+    let enabled: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var floats: Bool {
-        TasteLevel.heroFloats(reduceMotion: reduceMotion,
+        enabled && TasteLevel.heroFloats(reduceMotion: reduceMotion,
                               disabled: UserDefaults.standard.bool(forKey: "DisableHeroAnimation"))
     }
 
@@ -70,6 +73,19 @@ private struct FloatingSnacks: View {
 
     private func text(_ emoji: String) -> some View {
         Text(emoji).font(.system(size: DesignTokens.Size.heroSnack))
+    }
+}
+
+/// 칭호 알약
+struct TitlePill: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.rounded(.footnote, weight: .semibold)).foregroundStyle(DesignTokens.primary)
+            .padding(.horizontal, DesignTokens.Space.md).padding(.vertical, DesignTokens.Space.xs)
+            .background(DesignTokens.surfaceLowest, in: Capsule())
+            .softShadow()
     }
 }
 

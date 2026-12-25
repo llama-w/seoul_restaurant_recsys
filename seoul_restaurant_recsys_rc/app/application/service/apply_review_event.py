@@ -4,6 +4,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from app.application.port_in.apply_review_event import ApplyResult
+from app.application.port_out.deleted_users import DeletedUserReader
 from app.application.port_out.interaction_writer import InteractionWriter
 from app.application.port_out.item_model_loader import ItemModelLoader
 from app.application.port_out.model_params_reader import ModelParamsReader
@@ -40,6 +41,7 @@ class ApplyReviewEventService:
         items: ItemModelLoader,
         params: ModelParamsReader,
         vectors: UserVectorWriter,
+        deleted: DeletedUserReader,
     ):
         self._interactions = interactions
         self._history = history
@@ -47,9 +49,13 @@ class ApplyReviewEventService:
         self._items = items
         self._params = params
         self._vectors = vectors
+        self._deleted = deleted
         self._cached: _LoadedModel | None = None
 
     def apply(self, event: ReviewCreated) -> ApplyResult:
+        # worker 가 탈퇴 처리와 이 처리를 동시에 돌리지 않으므로 확인 뒤에 탈퇴가 끼어들지 않는다
+        if self._deleted.is_deleted(event.user_id):
+            return ApplyResult(inserted=False, deleted_user=True)
         # 중복(이미 저장된 event_id)이어도 계속한다: 저장 후 벡터 쓰기 전에 죽었던 경우를 복구
         inserted = self._interactions.insert_review(event)
         run_id = self._current.current_run_id()

@@ -118,6 +118,9 @@
 
 3명이 신고한 폴더는 둘러보기와 프로필에서 숨긴다.
 
+### deleted_user ([auth-account-deletion](../features/auth-account-deletion.md))
+`user_id` PK, `deleted_at`. 탈퇴한 유저의 묘비. 남은 액세스 토큰으로 온 쓰기를 401로 거절한다. FK 없음 (auth 소유)
+
 ### 핵심 쿼리
 - bbox 조회: `WHERE geom && ST_MakeEnvelope(minLng, minLat, maxLng, maxLat, 4326) AND is_active`
 - 인기순: bbox 후보를 `restaurant_stat`과 `id`로 조인해 `review_count desc` (`/places`는 동률이면 `id`)
@@ -143,6 +146,10 @@
 `state_hash` PK, `challenge`, `login_code_hash` NULL 유일, `user_id` NULL FK → users (CASCADE), `expires_at`
 - state·loginCode는 원문 대신 SHA-256 해시만. start 후 10분, loginCode 발급 후 60초. 만료 행은 start 때 지운다
 
+### user_deletion_outbox ([auth-account-deletion](../features/auth-account-deletion.md))
+`id`, `event_id` uuid UNIQUE, `user_id`(FK 없음), `request_id`, `occurred_at`, `published_at` NULL
+- 계정 삭제와 같은 트랜잭션에서 넣고 릴레이가 스트림 `auth.user-deleted`로 발행한다. 부분 인덱스 `(id) WHERE published_at IS NULL`. 발행한 행도 지우지 않는다
+
 ## recommend (DB: `rc`)
 ### interaction (이벤트 저장소, 학습 입력)
 | 컬럼 | 타입 | 비고 |
@@ -156,6 +163,9 @@
 
 인덱스: `(user_id, occurred_at)`, `(occurred_at)` (시간순 80/20 분할용), `event_id` 유일
 - place의 `review`와 별개: `review`는 place의 도메인 데이터, `interaction`은 recommend가 이벤트로 받아 쌓는 학습용 사본.
+
+### deleted_user ([auth-account-deletion](../features/auth-account-deletion.md))
+`user_id` PK, `deleted_at`. 탈퇴 뒤 도착한 리뷰 이벤트와 진행 중이던 학습이 데이터를 되살리지 않게 한다
 
 ### model_run (3일차는 rc `schema.sql`, 4일차에 Alembic으로 이관)
 `id`, `trained_at`, `params` jsonb, `metrics` jsonb (precision@10, recall@10, NDCG@10 등 포트폴리오 수치 기록)

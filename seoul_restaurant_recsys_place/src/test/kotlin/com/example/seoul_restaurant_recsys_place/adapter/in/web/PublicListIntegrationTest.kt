@@ -184,10 +184,11 @@ class PublicListIntegrationTest {
 
     @Test
     fun `인기순은 좋아요 많은 순이고 같으면 최신순, 최신순은 만든 시각 순`() {
+        // 동률의 늦게 만든 폴더를 먼저 넣는다: id 순으로는 최신순이 나오지 않는다
+        likes(folder("최신 1", minute = 3), 1)
         likes(folder("오래된 1", minute = 1), 1)
         likes(folder("둘", minute = 2), 2)
         folder("최신 0", minute = 4)
-        likes(folder("최신 1", minute = 3), 1)
 
         assertEquals(listOf("둘", "최신 1", "오래된 1", "최신 0"), names())
         assertEquals(listOf("둘", "최신 1", "오래된 1", "최신 0"), names("?sort=popular"))

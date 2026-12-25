@@ -7,6 +7,7 @@ from psycopg.types.json import Jsonb
 
 from app.adapter.outbound.cache.redis_store import RedisVectorStore
 from app.adapter.outbound.persistence.postgres import (
+    PgDeletedUsers,
     PgInteractionWriter,
     PgModelParamsReader,
     PgUserHistoryReader,
@@ -51,6 +52,7 @@ def _service(rc_tables, store):
         items=store,
         params=PgModelParamsReader(rc_tables),
         vectors=store,
+        deleted=PgDeletedUsers(rc_tables),
     )
 
 

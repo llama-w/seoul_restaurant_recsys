@@ -14,6 +14,8 @@ final class AppEnvironment {
     let bookmarks: BookmarkModel
     let myReviews: MyReviewsModel
     let folders: FolderModel
+    let publicLists: PublicListsModel
+    let listLikes: PublicLikesModel
     let naver = NaverAuth()
 
     init() {
@@ -33,16 +35,21 @@ final class AppEnvironment {
         // 즐겨찾기를 바꾸면 지도로 돌아올 때 다시 부른다 (place-bookmarks.md)
         let bookmarks = BookmarkModel(api: api, session: session, onChanged: { map.markStale() })
         self.bookmarks = bookmarks
+        let publicLists = PublicListsModel(api: api)
+        self.publicLists = publicLists
+        listLikes = PublicLikesModel(api: api, session: session)
+        listLikes.onChanged = { publicLists.setLikeCount(folderId: $0, $1) }
         // 폴더에 넣으면 저장도 된다: 저장 목록을 다시 받는다
         let folders = FolderModel(api: api, session: session, onPlaceSaved: {
             map.markStale()
             Task { await bookmarks.load() }
-        })
+        }, onChanged: { publicLists.markStale() })
         self.folders = folders
         // 하트를 켜면 `폴더에 넣기` 창, 끄면 서버가 모든 폴더에서 빼므로 다시 받는다
         bookmarks.onSaved = { folders.pick($0) }
         bookmarks.onChanged = {
             map.markStale()
+            publicLists.markStale() // 저장을 풀면 공개 폴더에서도 빠진다
             Task { await folders.load() }
         }
         myReviews = MyReviewsModel(api: api, session: session)

@@ -10,6 +10,10 @@ class InvalidRefreshTokenError(Exception):
     pass
 
 
+class UserNotFoundError(Exception):
+    """토큰을 저장하려는 사이에 그 유저가 탈퇴했다."""
+
+
 class KakaoNotConfiguredError(Exception):
     pass
 
