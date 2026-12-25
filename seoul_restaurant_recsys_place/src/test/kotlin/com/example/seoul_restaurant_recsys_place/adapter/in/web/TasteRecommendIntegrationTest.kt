@@ -87,7 +87,7 @@ class TasteRecommendIntegrationTest {
     }
 
     private fun review(userId: Long, name: String, rating: Int) {
-        jdbc.sql("INSERT INTO review (restaurant_id, user_id, rating) VALUES (:r, :u, :rating)")
+        jdbc.sql("INSERT INTO review (restaurant_id, user_id, rating, visited_on) VALUES (:r, :u, :rating, CURRENT_DATE)")
             .param("r", ids.getValue(name)).param("u", userId).param("rating", rating).update()
     }
 

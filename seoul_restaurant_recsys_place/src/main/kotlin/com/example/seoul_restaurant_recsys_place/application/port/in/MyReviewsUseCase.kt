@@ -1,9 +1,10 @@
 package com.example.seoul_restaurant_recsys_place.application.port.`in`
 
-import com.example.seoul_restaurant_recsys_place.domain.MyReviewItem
+import com.example.seoul_restaurant_recsys_place.domain.MyReviewPage
+import com.example.seoul_restaurant_recsys_place.domain.ReviewCursor
 
-/** 내 리뷰 목록 (spec/features/place-my-reviews.md). */
+/** 내 일기 목록 (spec/features/place-visit-diary.md). */
 interface MyReviewsUseCase {
-    /** 최근 쓴 순, 최대 100개. */
-    fun list(userId: Long): List<MyReviewItem>
+    /** 간 날짜 최근순 20편씩. */
+    fun list(userId: Long, cursor: ReviewCursor?): MyReviewPage
 }

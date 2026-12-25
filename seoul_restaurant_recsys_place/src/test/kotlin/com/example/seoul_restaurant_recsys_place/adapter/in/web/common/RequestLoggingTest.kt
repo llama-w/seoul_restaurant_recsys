@@ -77,6 +77,12 @@ class RequestLoggingTest {
         }
 
         @Bean
+        fun fakePublicReviews() = object : com.example.seoul_restaurant_recsys_place.application.port.`in`.PublicReviewsUseCase {
+            override fun list(restaurantId: Long, viewerId: Long?, cursor: com.example.seoul_restaurant_recsys_place.domain.ReviewCursor?) =
+                com.example.seoul_restaurant_recsys_place.domain.PublicReviewPage(emptyList(), null)
+        }
+
+        @Bean
         fun clock(): java.time.Clock = java.time.Clock.systemUTC()
 
         @Bean

@@ -90,6 +90,12 @@ class ReviewControllerTest {
         fun fakeEditReview() = FakeEditReview()
 
         @Bean
+        fun fakePublicReviews() = object : com.example.seoul_restaurant_recsys_place.application.port.`in`.PublicReviewsUseCase {
+            override fun list(restaurantId: Long, viewerId: Long?, cursor: com.example.seoul_restaurant_recsys_place.domain.ReviewCursor?) =
+                com.example.seoul_restaurant_recsys_place.domain.PublicReviewPage(emptyList(), null)
+        }
+
+        @Bean
         fun clock(): Clock = Clock.fixed(Instant.parse("2026-12-25T03:00:00Z"), VisitDates.ZONE)
 
         @Bean
@@ -359,14 +365,6 @@ class ReviewControllerTest {
         patchReview(body = """{"rating":"5"}""").andExpect {
             status { isBadRequest() }
             jsonPath("$.result.errorCode") { value("PLACE_INVALID_REVIEW") }
-        }
-    }
-
-    @Test
-    fun `리뷰 조회 GET은 405 PLACE_METHOD_NOT_ALLOWED`() {
-        mockMvc.get("/api/v1/places/1/reviews").andExpect {
-            status { isMethodNotAllowed() }
-            jsonPath("$.result.errorCode") { value("PLACE_METHOD_NOT_ALLOWED") }
         }
     }
 

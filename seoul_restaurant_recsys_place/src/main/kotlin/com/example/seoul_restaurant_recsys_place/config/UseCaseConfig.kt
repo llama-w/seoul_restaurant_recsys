@@ -33,6 +33,9 @@ import com.example.seoul_restaurant_recsys_place.application.service.BookmarkSer
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.EditReviewUseCase
 import com.example.seoul_restaurant_recsys_place.application.service.CreateReviewService
 import com.example.seoul_restaurant_recsys_place.application.service.EditReviewService
+import com.example.seoul_restaurant_recsys_place.application.service.PublicReviewService
+import com.example.seoul_restaurant_recsys_place.application.port.`in`.PublicReviewsUseCase
+import com.example.seoul_restaurant_recsys_place.application.port.out.PublicReviewPort
 import com.example.seoul_restaurant_recsys_place.application.service.ReviewWriteFollowUp
 import com.example.seoul_restaurant_recsys_place.domain.VisitDates
 import java.time.Clock
@@ -103,6 +106,10 @@ class UseCaseConfig {
     @Bean
     fun createReviewUseCase(reviewWritePort: ReviewWritePort, followUp: ReviewWriteFollowUp): CreateReviewUseCase =
         CreateReviewService(reviewWritePort, followUp)
+
+    @Bean
+    fun publicReviewsUseCase(publicReviewPort: PublicReviewPort, nicknamePort: NicknamePort): PublicReviewsUseCase =
+        PublicReviewService(publicReviewPort, nicknamePort)
 
     @Bean
     fun editReviewUseCase(reviewWritePort: ReviewWritePort, followUp: ReviewWriteFollowUp): EditReviewUseCase =
