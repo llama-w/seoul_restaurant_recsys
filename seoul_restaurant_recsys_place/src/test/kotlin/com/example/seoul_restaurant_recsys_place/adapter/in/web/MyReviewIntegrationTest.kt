@@ -66,11 +66,15 @@ class MyReviewIntegrationTest {
         return id
     }
 
-    private fun mine(user: String?, cursor: String? = null): MockHttpServletResponse =
+    private fun mine(user: String?, cursor: String? = null, placeId: String? = null): MockHttpServletResponse =
         mockMvc.get("/api/v1/places/reviews/mine") {
             user?.let { header("X-User-Id", it) }
             cursor?.let { param("cursor", it) }
+            placeId?.let { param("placeId", it) }
         }.andReturn().response
+
+    private fun places(user: String?): MockHttpServletResponse =
+        mockMvc.get("/api/v1/places/reviews/mine/places") { user?.let { header("X-User-Id", it) } }.andReturn().response
 
     private fun json(response: MockHttpServletResponse): JsonNode = mapper.readTree(response.contentAsString)
 
@@ -128,5 +132,66 @@ class MyReviewIntegrationTest {
         assertEquals(400, bad.status)
         assertEquals("PLACE_INVALID_CURSOR", json(bad)["result"]["errorCode"].asString())
         assertEquals(401, mine(null).status)
+    }
+
+    @Test
+    fun `places 로그인 없으면 401`() {
+        assertEquals(401, places(null).status)
+    }
+
+    @Test
+    fun `places는 가게마다 방문 수와 latest를 준다`() {
+        diary(7, ids[0], 3, "2026-12-01")
+        val latest = diary(7, ids[0], 5, "2026-12-20", "또 왔다", "SOLO")
+
+        val items = json(places("7"))["result"]["items"]
+
+        assertEquals(1, items.size())
+        val first = items[0]
+        assertEquals(setOf("place", "visitCount", "latest"), first.propertyNames().asSequence().toSet())
+        assertEquals(ids[0], first["place"]["id"].asLong())
+        assertEquals(2, first["visitCount"].asInt())
+        assertEquals(setOf("id", "visitedOn", "rating", "content", "tags"), first["latest"].propertyNames().asSequence().toSet())
+        assertEquals(latest, first["latest"]["id"].asLong())
+        assertEquals("2026-12-20", first["latest"]["visitedOn"].asString())
+        assertEquals("SOLO", first["latest"]["tags"][0].asString())
+    }
+
+    @Test
+    fun `placeId=7이면 7번 가게 일기만 최근순`() {
+        jdbc.sql(
+            "INSERT INTO restaurant (id, source, source_id, name, category_code, geom, is_active) OVERRIDING SYSTEM VALUE " +
+                "VALUES (7, 'test', 'r7', 'r7', 'KOREAN', ST_SetSRID(ST_MakePoint(127.0, 37.55), 4326), true)",
+        ).update()
+        diary(7, ids[0], 3, "2026-12-24")
+        val old = diary(7, 7, 4, "2026-12-01")
+        val latest = diary(7, 7, 5, "2026-12-20")
+        diary(8, 7, 5, "2026-12-22")
+
+        val found = json(mine("7", placeId = "7"))["result"]["items"].toList().map { it["id"].asLong() }
+
+        assertEquals(listOf(latest, old), found)
+    }
+
+    @Test
+    fun `placeId abc와 0은 400 PLACE_INVALID_RESTAURANT_ID`() {
+        listOf("abc", "0").forEach { placeId ->
+            val response = mine("7", placeId = placeId)
+            assertEquals(400, response.status, "placeId=$placeId")
+            assertEquals("PLACE_INVALID_RESTAURANT_ID", json(response)["result"]["errorCode"].asString())
+        }
+    }
+
+    @Test
+    fun `placeId와 cursor를 같이 주면 그 가게 안에서 다음 쪽`() {
+        val written = (1..25).map { diary(7, ids[0], 4, "2026-12-%02d".format(it)) }
+        (1..25).forEach { diary(7, ids[1], 4, "2026-12-%02d".format(it)) }
+
+        val first = json(mine("7", placeId = ids[0].toString()))["result"]
+        val second = json(mine("7", first["nextCursor"].asString(), ids[0].toString()))["result"]
+
+        val seen = (first["items"].toList() + second["items"].toList()).map { it["id"].asLong() }
+        assertEquals(written.reversed(), seen)
+        assertTrue(second["nextCursor"].isNull)
     }
 }

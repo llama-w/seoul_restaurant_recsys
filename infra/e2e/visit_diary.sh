@@ -2,6 +2,7 @@
 # 맛집 일기 종단 확인 (spec/features/place-visit-diary.md).
 # 같은 가게에 일기 2편 → 가게 평균은 최근 방문 → 최근 일기를 지우면 옛 일기로 → 다 지우면 rc 에 rating NULL, 유저 벡터 없음.
 # 일기는 항상 비공개: visibility 를 보내도 무시하고, 가게 공개 일기 GET 은 405, 내 일기 목록에는 둘 다 나온다.
+# 다녀온 가게 목록은 가게 1개에 방문 수를 세고, placeId 로 그 가게 일기만 거른다.
 # 항목별 ok/FAIL, 하나라도 실패하면 종료 코드 1. 매 실행 새 이메일로 가입하고, 끝나면(중단돼도) 이 실행이 만든 계정·일기·interaction 을 지운다.
 # 전제: docker compose --env-file .env.dev --profile app up -d --build --wait, 음식점 적재
 # 필요: curl, jq, docker. 실행: sh infra/e2e/visit_diary.sh
@@ -92,6 +93,12 @@ req pub "$GW/api/v1/places/$PLACE/reviews" -H "$(auth)"
 check "3. public diaries are gone -> 405" status_is pub 405
 req mine "$GW/api/v1/places/reviews/mine" -H "$(auth)"
 check "3. my diaries -> newest first, both" [ "$(jq -r '[.result.items[] | select(.place.id == '"$PLACE"') | .id] | join(",")' "$WORK/mine.body")" = "$NEW_ID,$OLD_ID" ]
+req places "$GW/api/v1/places/reviews/mine/places" -H "$(auth)"
+check "3. places: two diaries for one place -> 1 item, visitCount 2, latest is today's" jq_is places '[.result.items[] | "\(.place.id):\(.visitCount):\(.latest.id)"] | join(",")' "$PLACE:2:$NEW_ID"
+req byplace "$GW/api/v1/places/reviews/mine?placeId=$PLACE" -H "$(auth)"
+check "3. placeId filter -> both diaries of that place" jq_is byplace '[.result.items[].id] | join(",")' "$NEW_ID,$OLD_ID"
+req otherplace "$GW/api/v1/places/reviews/mine?placeId=$((PLACE + 1))" -H "$(auth)"
+check "3. placeId of another place -> empty" jq_is otherplace '.result.items | length' 0
 
 # 4. 한 줄 평가만 바꾸고 visibility 를 보내면 무시하고, 반영 별점은 그대로 (rc 마지막 값 5 유지)
 req vis -X PATCH "$GW/api/v1/places/reviews/$NEW_ID" -H "$(auth)" -H 'Content-Type: application/json' -d '{"content":"다시 왔다","visibility":"PUBLIC"}'
@@ -110,6 +117,8 @@ check "5. delete again -> 404 PLACE_REVIEW_NOT_FOUND" jq_is del1again .result.er
 # 6. 남은 일기도 지우면 rc 에 rating NULL, 유저 벡터 없음
 req del2 -X DELETE "$GW/api/v1/places/reviews/$OLD_ID" -H "$(auth)"
 check "6. delete the last diary -> 200" status_is del2 200
+req noplaces "$GW/api/v1/places/reviews/mine/places" -H "$(auth)"
+check "6. places: no item left" jq_is noplaces '.result.items | length' 0
 check "6. place stat 0 people" [ "$(stat_of)" = "0|" ]
 check "6. rc last REVIEW rating NULL (within ${WAIT_SECONDS}s)" wait_rc_rating null
 # 서빙 중인 모델의 유저 벡터 해시(rc:model:<run>:users)에 이 유저가 없다. 모델이 없으면 벡터도 없다

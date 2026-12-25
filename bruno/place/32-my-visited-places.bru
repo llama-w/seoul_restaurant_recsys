@@ -1,0 +1,28 @@
+meta {
+  name: 32. 내가 다녀온 가게
+  type: http
+  seq: 32
+}
+
+get {
+  url: {{placeUrl}}/api/v1/places/reviews/mine/places
+  body: none
+  auth: none
+}
+
+headers {
+  X-User-Id: 8999999001
+}
+
+docs {
+  6번을 먼저 실행한다.
+  다녀온 가게마다 방문 수(`visitCount`)와 가장 최근 일기(`latest`)를 준다. 최근 방문순, 최대 1000곳이고 나눠 받지 않는다.
+  한 가게의 내 일기만 보려면 `GET /api/v1/places/reviews/mine?placeId=13&cursor=`를 부른다.
+}
+
+tests {
+  test("200", () => {
+    expect(res.status).to.equal(200);
+    expect(res.body.result.items).to.be.an("array");
+  });
+}
