@@ -136,7 +136,7 @@ data class ReviewPatch(
     }
 }
 
-/** 저장된 리뷰. lng, lat은 음식점 좌표 (리뷰 후 타일 캐시 무효화에 쓴다. 응답에는 싣지 않는다). */
+/** 저장된 일기. lng, lat은 음식점 좌표 (쓰기 후 타일 캐시 무효화에 쓴다. 응답에는 싣지 않는다). tags는 이름순. */
 data class Review(
     val id: Long,
     val restaurantId: Long,
@@ -146,31 +146,10 @@ data class Review(
     val createdAt: Instant,
     val lng: Double,
     val lat: Double,
+    val visitedOn: LocalDate,
+    val visibility: Visibility,
+    val tags: List<ReviewTag>,
 )
-
-/**
- * 리뷰 등록 이벤트 (`contracts/events/place.review-created.json`). 본문(content)은 싣지 않는다.
- * requestId는 발행 어댑터가 요청 문맥에서 채운다.
- */
-data class ReviewCreated(
-    val eventId: UUID,
-    val occurredAt: Instant,
-    val reviewId: Long,
-    val userId: Long,
-    val restaurantId: Long,
-    val rating: Int,
-) {
-    companion object {
-        fun of(eventId: UUID, review: Review) = ReviewCreated(
-            eventId = eventId,
-            occurredAt = review.createdAt,
-            reviewId = review.id,
-            userId = review.userId,
-            restaurantId = review.restaurantId,
-            rating = review.rating,
-        )
-    }
-}
 
 /** 일기 쓰기·고치기·지우기 결과. ratingBefore/After는 그 사람·가게의 반영 별점 (일기가 없으면 null). 지우기면 review는 지운 행이다. */
 data class ReviewWrite(val review: Review, val ratingBefore: Int?, val ratingAfter: Int?)

@@ -30,7 +30,12 @@ import com.example.seoul_restaurant_recsys_place.application.port.out.TileCacheP
 import com.example.seoul_restaurant_recsys_place.application.port.out.UserDataPort
 import com.example.seoul_restaurant_recsys_place.application.service.BookmarkFolderService
 import com.example.seoul_restaurant_recsys_place.application.service.BookmarkService
+import com.example.seoul_restaurant_recsys_place.application.port.`in`.EditReviewUseCase
 import com.example.seoul_restaurant_recsys_place.application.service.CreateReviewService
+import com.example.seoul_restaurant_recsys_place.application.service.EditReviewService
+import com.example.seoul_restaurant_recsys_place.application.service.ReviewWriteFollowUp
+import com.example.seoul_restaurant_recsys_place.domain.VisitDates
+import java.time.Clock
 import com.example.seoul_restaurant_recsys_place.application.service.DeleteUserDataService
 import com.example.seoul_restaurant_recsys_place.application.service.FoodPreferenceService
 import com.example.seoul_restaurant_recsys_place.application.service.GetPlaceService
@@ -89,11 +94,19 @@ class UseCaseConfig {
     ): PublicListUseCase = PublicListService(publicListPort, nicknamePort, myReviewPort)
 
     @Bean
-    fun createReviewUseCase(
-        reviewWritePort: ReviewWritePort,
-        reviewEventPublisher: ReviewEventPublisher,
-        tileCachePort: TileCachePort,
-    ): CreateReviewUseCase = CreateReviewService(reviewWritePort, reviewEventPublisher, tileCachePort)
+    fun clock(): Clock = Clock.system(VisitDates.ZONE)
+
+    @Bean
+    fun reviewWriteFollowUp(reviewEventPublisher: ReviewEventPublisher, tileCachePort: TileCachePort, clock: Clock) =
+        ReviewWriteFollowUp(reviewEventPublisher, tileCachePort, clock)
+
+    @Bean
+    fun createReviewUseCase(reviewWritePort: ReviewWritePort, followUp: ReviewWriteFollowUp): CreateReviewUseCase =
+        CreateReviewService(reviewWritePort, followUp)
+
+    @Bean
+    fun editReviewUseCase(reviewWritePort: ReviewWritePort, followUp: ReviewWriteFollowUp): EditReviewUseCase =
+        EditReviewService(reviewWritePort, followUp)
 
     @Bean
     fun deleteUserDataUseCase(userDataPort: UserDataPort, tileCachePort: TileCachePort): DeleteUserDataUseCase =

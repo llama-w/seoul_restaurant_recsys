@@ -9,7 +9,7 @@ import kotlin.test.assertNull
 class VisitRatingChangedTest {
     private val id = UUID.fromString("5b0c6a2e-8f1d-4c3a-9b7e-2d4f6a8c1e30")
     private val at = Instant.parse("2026-12-25T03:12:45Z")
-    private val review = Review(17, 913, 42, 4, null, at, 127.0, 37.5)
+    private val review = Review(17, 913, 42, 4, null, at, 127.0, 37.5, java.time.LocalDate.of(2026, 12, 20), Visibility.PRIVATE, emptyList())
 
     @Test
     fun `반영 별점이 같으면 이벤트가 없다`() {

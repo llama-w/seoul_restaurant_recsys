@@ -6,6 +6,7 @@ import com.example.seoul_restaurant_recsys_place.application.port.`in`.InvalidLi
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.InvalidRestaurantIdException
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.InvalidUserIdException
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.SearchPlacesQuery
+import com.example.seoul_restaurant_recsys_place.application.port.out.ReviewNotFoundException
 import com.example.seoul_restaurant_recsys_place.domain.BookmarkFolderChange
 import com.example.seoul_restaurant_recsys_place.domain.BoundingBox
 import com.example.seoul_restaurant_recsys_place.domain.InvalidBoundingBoxException
@@ -187,3 +188,8 @@ internal fun parseReportReason(jsonMapper: JsonMapper, raw: String?): String? {
     if (!reason.isString) throw InvalidReportException("reason은 문자열이어야 합니다.")
     return PublicLists.reportReason(reason.stringValue())
 }
+
+/** 경로의 일기 id. 양의 정수가 아니면 없는 일기와 같게 PLACE_REVIEW_NOT_FOUND (스펙에 없는 에러 코드를 만들지 않는다). */
+internal fun parseReviewId(raw: String): Long =
+    raw.takeIf { POSITIVE_DECIMAL.matches(it) }?.toLongOrNull()
+        ?: throw ReviewNotFoundException(0)

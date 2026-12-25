@@ -71,9 +71,18 @@ class RequestLoggingTest {
         }
 
         @Bean
+        fun fakeEditReview() = object : com.example.seoul_restaurant_recsys_place.application.port.`in`.EditReviewUseCase {
+            override fun update(userId: Long, reviewId: Long, patch: com.example.seoul_restaurant_recsys_place.domain.ReviewPatch) = error("unused")
+            override fun delete(userId: Long, reviewId: Long) = error("unused")
+        }
+
+        @Bean
+        fun clock(): java.time.Clock = java.time.Clock.systemUTC()
+
+        @Bean
         fun fakeReview() = object : CreateReviewUseCase {
             override fun create(command: CreateReviewCommand) =
-                Review(1, command.restaurantId, command.userId, 5, null, Instant.EPOCH, 127.0, 37.5)
+                Review(1, command.restaurantId, command.userId, 5, null, Instant.EPOCH, 127.0, 37.5, command.review.visitedOn, command.review.visibility, emptyList())
         }
     }
 

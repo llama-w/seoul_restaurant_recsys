@@ -20,16 +20,16 @@ class ReviewEntity(
     val userId: Long,
 
     @Column(nullable = false)
-    val rating: Short,
+    var rating: Short,
 
     @Column(columnDefinition = "text")
-    val content: String?,
+    var content: String?,
 
     @Column(name = "visited_on", nullable = false)
-    val visitedOn: LocalDate,
+    var visitedOn: LocalDate,
 
     @Column(nullable = false, length = 10)
-    val visibility: String,
+    var visibility: String,
 ) {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
