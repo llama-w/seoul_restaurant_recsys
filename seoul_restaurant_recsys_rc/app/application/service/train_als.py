@@ -52,6 +52,8 @@ class TrainAlsService:
             raise NoInteractionsError("interaction 이 비어 있다 (sim_users 적재 먼저)")
 
         pairs = bundle_pairs(events)
+        if not pairs:
+            raise NoInteractionsError("학습할 쌍이 없다 (남은 REVIEW·CLICK·VISIT 없음)")
         matrix = build_matrix(pairs, params.alpha)
 
         started = time.monotonic()

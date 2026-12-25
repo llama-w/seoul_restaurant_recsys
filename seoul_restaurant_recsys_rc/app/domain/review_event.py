@@ -4,14 +4,13 @@ from uuid import UUID
 
 
 @dataclass(frozen=True)
-class ReviewCreated:
-    """`place.review-created` 이벤트 (계약: contracts/events/place.review-created.json).
-    형식·범위 검증은 메시지를 읽는 adapter 가 한다."""
+class VisitRatingChanged:
+    """`place.visit-rating-changed` 이벤트 (계약: contracts/events/place.visit-rating-changed.json).
+    rating 이 None 이면 그 가게의 일기가 모두 지워진 것이다. 형식·범위 검증은 메시지를 읽는 adapter 가 한다."""
 
     event_id: UUID
     occurred_at: datetime
-    review_id: int
     user_id: int
     restaurant_id: int
-    rating: int
+    rating: int | None
     request_id: str | None = None

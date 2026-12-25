@@ -4,7 +4,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 from app.application.port_out.model_params_reader import FoldInParams
-from app.domain.review_event import ReviewCreated
+from app.domain.review_event import VisitRatingChanged
 from app.domain.signals import InteractionEvent
 
 HINT = "`alembic upgrade head` 먼저 실행할 것"
@@ -39,7 +39,7 @@ class PgInteractionReader:
         try:
             with psycopg.connect(self._dsn) as conn:
                 rows = conn.execute(
-                    "SELECT user_id, restaurant_id, event_type, rating, occurred_at "
+                    "SELECT user_id, restaurant_id, event_type, rating, occurred_at, id "
                     "FROM interaction"
                 ).fetchall()
         except psycopg.errors.UndefinedTable as e:
@@ -77,7 +77,7 @@ class PgInteractionWriter:
     def __init__(self, dsn: str):
         self._dsn = dsn
 
-    def insert_review(self, event: ReviewCreated) -> bool:
+    def insert_review(self, event: VisitRatingChanged) -> bool:
         with psycopg.connect(self._dsn, autocommit=True) as conn:
             row = conn.execute(
                 "INSERT INTO interaction "
@@ -102,7 +102,7 @@ class PgUserHistoryReader:
     def read_user(self, user_id: int) -> list[InteractionEvent]:
         with psycopg.connect(self._dsn) as conn:
             rows = conn.execute(
-                "SELECT user_id, restaurant_id, event_type, rating, occurred_at "
+                "SELECT user_id, restaurant_id, event_type, rating, occurred_at, id "
                 "FROM interaction WHERE user_id = %s",
                 (user_id,),
             ).fetchall()

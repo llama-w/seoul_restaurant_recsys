@@ -117,3 +117,21 @@ def test_cold_positive_rate():
     positives = {1: [5, 6], 2: [7]}
     assert cold_positive_rate(positives, train_restaurants={5}) == 2 / 3
     assert cold_positive_rate({}, set()) == 0.0
+
+
+def test_user_without_any_training_pair_is_not_evaluated():
+    # 학습 구간의 별점이 모두 지워진 유저는 학습 행렬에 없으므로 평가할 수 없다
+    events = [
+        event
+        for rid in range(1, 5)
+        for event in (
+            ev(1, rid, "REVIEW", rid, 5),
+            ev(1, rid, "REVIEW", rid, None, hour=1),
+        )
+    ]
+    events.append(ev(1, 5, "REVIEW", 5, 5))
+
+    res = split_events(events, set(range(1, 6)), EvalConfig(min_user_pairs=5))
+
+    assert res.eval_users == []
+    assert res.positives == {}

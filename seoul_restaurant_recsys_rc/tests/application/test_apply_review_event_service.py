@@ -6,7 +6,7 @@ import numpy as np
 from app.application.port_out.item_model_loader import ItemModel
 from app.application.port_out.model_params_reader import FoldInParams
 from app.application.service.apply_review_event import ApplyReviewEventService
-from app.domain.review_event import ReviewCreated
+from app.domain.review_event import VisitRatingChanged
 from app.domain.signals import InteractionEvent
 
 T = datetime(2026, 11, 16, 3, 12, 45, tzinfo=UTC)
@@ -14,17 +14,17 @@ FACTORS = 4
 
 
 def event(user_id=42, restaurant_id=913, rating=5, event_id: UUID | None = None):
-    return ReviewCreated(
-        event_id or uuid4(), T, 17, user_id, restaurant_id, rating, "gw-1"
+    return VisitRatingChanged(
+        event_id or uuid4(), T, user_id, restaurant_id, rating, "gw-1"
     )
 
 
 class FakeWriter:
     def __init__(self, inserted=True):
         self.inserted = inserted
-        self.calls: list[ReviewCreated] = []
+        self.calls: list[VisitRatingChanged] = []
 
-    def insert_review(self, e: ReviewCreated) -> bool:
+    def insert_review(self, e: VisitRatingChanged) -> bool:
         self.calls.append(e)
         return self.inserted
 
@@ -84,6 +84,18 @@ class FakeVectors:
         self.writes.append((run_id, user_id, vector))
 
 
+class FakeDeleter:
+    def __init__(self, *versions):
+        self.versions = set(versions)
+        self.calls: list[tuple[int, list[int]]] = []
+
+    def list_versions(self) -> set[int]:
+        return self.versions
+
+    def delete_users(self, run_id, user_ids) -> None:
+        self.calls.append((run_id, list(user_ids)))
+
+
 class FakeDeleted:
     def __init__(self, *user_ids):
         self.user_ids = set(user_ids)
@@ -104,6 +116,7 @@ def build(current, history_events=(), writer=None, params=None, items=None, dele
         "items": items or FakeItems(),
         "params": params or FakeParams(),
         "vectors": FakeVectors(),
+        "deleter": FakeDeleter(6, 7),
     }
     service = ApplyReviewEventService(
         interactions=parts["writer"],
@@ -113,6 +126,7 @@ def build(current, history_events=(), writer=None, params=None, items=None, dele
         params=parts["params"],
         vectors=parts["vectors"],
         deleted=FakeDeleted(*deleted),
+        deleter=parts["deleter"],
     )
     return service, parts
 
@@ -126,6 +140,7 @@ def test_deleted_user_is_neither_stored_nor_folded_in():
     assert result.inserted is False
     assert p["writer"].calls == []
     assert p["vectors"].writes == []
+    assert p["deleter"].calls == []
 
 
 def test_no_current_model_only_inserts():
@@ -171,6 +186,37 @@ def test_history_without_model_restaurants_writes_nothing():
 
     assert p["vectors"].writes == []
     assert result.pairs == 0
+    assert result.vector_deleted is True
+
+
+def test_null_rating_removing_last_review_deletes_vector():
+    history = [
+        InteractionEvent(42, 913, "REVIEW", 5, T, 1),
+        InteractionEvent(42, 913, "REVIEW", None, T, 2),
+    ]
+    service, p = build(FakeCurrent(7), history)
+
+    result = service.apply(event(rating=None))
+
+    assert sorted(p["deleter"].calls) == [(6, [42]), (7, [42])]
+    assert p["vectors"].writes == []
+    assert result.vector_deleted is True
+    assert result.pairs == 0
+
+
+def test_null_rating_with_other_reviews_left_recomputes_vector():
+    history = [
+        InteractionEvent(42, 913, "REVIEW", None, T, 2),
+        review(914),
+    ]
+    service, p = build(FakeCurrent(7), history)
+
+    result = service.apply(event(rating=None))
+
+    assert len(p["vectors"].writes) == 1
+    assert p["deleter"].calls == []
+    assert result.vector_deleted is False
+    assert result.pairs == 1
 
 
 def test_switch_during_processing_recomputes_for_new_run():

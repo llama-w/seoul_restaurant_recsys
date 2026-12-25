@@ -13,8 +13,8 @@ from app.domain.signals import (
 T = datetime(2026, 1, 1, tzinfo=UTC)
 
 
-def ev(user, rest, kind, rating=None, at=T):
-    return InteractionEvent(user, rest, kind, rating, at)
+def ev(user, rest, kind, rating=None, at=T, id=0):
+    return InteractionEvent(user, rest, kind, rating, at, id)
 
 
 def one_pair(events):
@@ -62,6 +62,49 @@ def test_latest_review_rating_wins():
     pair = one_pair([ev(1, 1, "REVIEW", 1, late), ev(1, 1, "REVIEW", 5, early)])
     assert pair.rating == 1
     assert strength(pair) == 1
+
+
+LATER = datetime(2026, 2, 1, tzinfo=UTC)
+
+
+@pytest.mark.parametrize("order", [1, -1])
+def test_latest_review_by_time_then_id_wins(order):
+    events = [ev(1, 1, "REVIEW", 5, id=10), ev(1, 1, "REVIEW", 3, id=11)]
+
+    assert one_pair(events[::order]).rating == 3
+
+
+def test_rating_5_then_2_counts_as_2():
+    pair = one_pair([ev(1, 1, "REVIEW", 5, id=1), ev(1, 1, "REVIEW", 2, LATER, 2)])
+
+    assert pair.rating == 2
+    assert strength(pair) == 1
+
+
+def test_null_latest_review_removes_the_pair():
+    events = [ev(1, 1, "REVIEW", 5, id=1), ev(1, 1, "REVIEW", None, LATER, 2)]
+
+    assert bundle_pairs(events) == []
+
+
+def test_review_after_null_review_counts_again():
+    events = [ev(1, 1, "REVIEW", None, id=1), ev(1, 1, "REVIEW", 4, LATER, 2)]
+
+    assert strength(one_pair(events)) == 7
+
+
+@pytest.mark.parametrize("kind,expected", [("CLICK", 1), ("VISIT", 4)])
+def test_null_latest_review_keeps_click_and_visit(kind, expected):
+    pair = one_pair(
+        [
+            ev(1, 1, kind),
+            ev(1, 1, "REVIEW", 5, id=1),
+            ev(1, 1, "REVIEW", None, LATER, 2),
+        ]
+    )
+
+    assert pair.rating is None
+    assert strength(pair) == expected
 
 
 def test_pairs_split_by_user_and_restaurant():
