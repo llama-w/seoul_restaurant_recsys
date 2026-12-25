@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tastile.local/contracts/events/place.visit-rating-changed.json",
+  "title": "place.visit-rating-changed",
+  "description": "place가 일기를 쓰거나 고치거나 지운 뒤, 그 사람·가게의 반영 별점(가장 최근 방문의 별점)이 바뀌면 발행하고 recommend-worker가 소비하는 이벤트. Redis 스트림 place.visit-rating-changed, 엔트리 필드 payload = 이 스키마의 JSON(UTF-8). rating: null은 그 가게의 일기가 모두 지워졌다는 뜻이다. 하위 호환 규칙: 필드 추가만 (소비자는 모르는 필드를 무시한다). 일기 본문은 싣지 않는다. spec/features/place-visit-diary.md",
+  "type": "object",
+  "required": ["eventId", "occurredAt", "userId", "restaurantId", "rating"],
+  "properties": {
+    "eventId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "발행 시 생성. 소비 멱등성 키"
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "반영 별점이 바뀐 시각 (UTC)"
+    },
+    "userId": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "일기를 쓴 사람 (X-User-Id)"
+    },
+    "restaurantId": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "rating": {
+      "type": ["integer", "null"],
+      "minimum": 1,
+      "maximum": 5,
+      "description": "새 반영 별점. null이면 그 가게의 일기가 모두 지워졌다"
+    },
+    "requestId": {
+      "type": "string",
+      "description": "발행 요청의 X-Request-Id (로그 검색용, 선택)"
+    }
+  },
+  "additionalProperties": true,
+  "examples": [
+    {
+      "eventId": "5b0c6a2e-8f1d-4c3a-9b7e-2d4f6a8c1e30",
+      "occurredAt": "2026-12-25T03:12:45Z",
+      "userId": 42,
+      "restaurantId": 913,
+      "rating": 4,
+      "requestId": "gw-1"
+    },
+    {
+      "eventId": "0e7f3b1a-2c4d-4e5f-8a9b-1c2d3e4f5a6b",
+      "occurredAt": "2026-12-25T03:20:00Z",
+      "userId": 42,
+      "restaurantId": 913,
+      "rating": null
+    }
+  ]
+}
