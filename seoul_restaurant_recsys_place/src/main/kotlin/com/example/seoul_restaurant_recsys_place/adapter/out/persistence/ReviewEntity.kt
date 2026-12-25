@@ -27,9 +27,6 @@ class ReviewEntity(
 
     @Column(name = "visited_on", nullable = false)
     var visitedOn: LocalDate,
-
-    @Column(nullable = false, length = 10)
-    var visibility: String,
 ) {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

@@ -11,17 +11,6 @@ import java.util.UUID
 
 class InvalidReviewException(message: String) : RuntimeException(message)
 
-/** 일기 공개 여부. 비공개 일기도 이름 없이 집계와 추천에 들어간다. */
-enum class Visibility {
-    PRIVATE, PUBLIC;
-
-    companion object {
-        fun parse(raw: String?): Visibility? = raw?.let { code ->
-            entries.firstOrNull { it.name == code } ?: throw InvalidReviewException("visibility는 PRIVATE 또는 PUBLIC이어야 합니다.")
-        }
-    }
-}
-
 /** 간 날짜 규칙: 2000-01-01부터 오늘(Asia/Seoul)까지, 형식은 YYYY-MM-DD. */
 object VisitDates {
     val MIN: LocalDate = LocalDate.of(2000, 1, 1)
@@ -69,14 +58,13 @@ private object ReviewFields {
 
 /**
  * 쓸 일기 입력. rating은 1~5, content는 [ReviewFields.content] 규칙, tags는 선택 버튼 코드 (중복은 하나로, 모르는 코드는 오류).
- * visitedOn은 생략하면 오늘(Asia/Seoul), visibility는 생략하면 PRIVATE.
+ * visitedOn은 생략하면 오늘(Asia/Seoul). 일기는 항상 비공개이고, 이름 없이 집계와 추천에 들어간다.
  */
 class NewReview private constructor(
     val rating: Int,
     val content: String?,
     val tags: Set<ReviewTag>,
     val visitedOn: LocalDate,
-    val visibility: Visibility,
 ) {
 
     companion object {
@@ -89,14 +77,12 @@ class NewReview private constructor(
             content: String?,
             tags: List<String> = emptyList(),
             visitedOn: String? = null,
-            visibility: String? = null,
             today: LocalDate = LocalDate.now(VisitDates.ZONE),
         ): NewReview = NewReview(
             ReviewFields.rating(rating),
             ReviewFields.content(content),
             ReviewTags.parse(tags),
             VisitDates.parse(visitedOn, today) ?: today,
-            Visibility.parse(visibility) ?: Visibility.PRIVATE,
         )
     }
 }
@@ -111,7 +97,6 @@ data class ReviewPatch(
     val content: String?,
     val tags: Set<ReviewTag>?,
     val visitedOn: LocalDate?,
-    val visibility: Visibility?,
 ) {
     /** 반영 별점(가장 최근 방문의 별점)이 바뀔 수 있는 고치기인가. */
     val touchesRating: Boolean get() = rating != null || visitedOn != null
@@ -123,7 +108,6 @@ data class ReviewPatch(
             content: String?,
             tags: List<String>?,
             visitedOn: String?,
-            visibility: String?,
             today: LocalDate,
         ) = ReviewPatch(
             rating = rating?.let { ReviewFields.rating(it) },
@@ -131,7 +115,6 @@ data class ReviewPatch(
             content = if (contentGiven) ReviewFields.content(content) else null,
             tags = tags?.let { ReviewTags.parse(it) },
             visitedOn = VisitDates.parse(visitedOn, today),
-            visibility = Visibility.parse(visibility),
         )
     }
 }
@@ -147,7 +130,6 @@ data class Review(
     val lng: Double,
     val lat: Double,
     val visitedOn: LocalDate,
-    val visibility: Visibility,
     val tags: List<ReviewTag>,
 )
 

@@ -9,7 +9,6 @@ import com.example.seoul_restaurant_recsys_place.domain.Review
 import com.example.seoul_restaurant_recsys_place.domain.ReviewPatch
 import com.example.seoul_restaurant_recsys_place.domain.ReviewTag
 import com.example.seoul_restaurant_recsys_place.domain.ReviewWrite
-import com.example.seoul_restaurant_recsys_place.domain.Visibility
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Transactional
@@ -30,7 +29,7 @@ class ReviewPersistenceAdapter(
         val location = lockRestaurant(restaurantId, activeOnly = true)
         val before = jdbc.effectiveRating(userId, restaurantId)
         val saved = reviewRepository.saveAndFlush(
-            ReviewEntity(restaurantId, userId, review.rating.toShort(), review.content, review.visitedOn, review.visibility.name)
+            ReviewEntity(restaurantId, userId, review.rating.toShort(), review.content, review.visitedOn)
         )
         insertTags(saved.id!!, review.tags)
         return finish(saved, review.tags, location, before)
@@ -46,7 +45,6 @@ class ReviewPersistenceAdapter(
         patch.rating?.let { entity.rating = it.toShort() }
         if (patch.contentGiven) entity.content = patch.content
         patch.visitedOn?.let { entity.visitedOn = it }
-        patch.visibility?.let { entity.visibility = it.name }
         val saved = reviewRepository.saveAndFlush(entity)
         patch.tags?.let {
             jdbc.sql("DELETE FROM review_tag WHERE review_id = :id").param("id", reviewId).update()
@@ -74,7 +72,7 @@ class ReviewPersistenceAdapter(
         val after = jdbc.effectiveRating(entity.userId, entity.restaurantId)
         val review = Review(
             entity.id!!, entity.restaurantId, entity.userId, entity.rating.toInt(), entity.content, entity.createdAt!!,
-            location.first, location.second, entity.visitedOn, Visibility.valueOf(entity.visibility), tags.sortedBy { it.name },
+            location.first, location.second, entity.visitedOn, tags.sortedBy { it.name },
         )
         return ReviewWrite(review, before, after)
     }

@@ -47,7 +47,7 @@ class PublicListService(
     override fun profile(userId: Long): Profile {
         val lists = listPort.findByOwner(userId).ifEmpty { throw ProfileNotFoundException(userId) }
         // 등급은 일기를 쓴 가게 수, 칭호는 최근 일기 100편으로 센다
-        val reviews = myReviewPort.findMine(userId, null, MyReviewItem.MAX_LIST)
+        val reviews = myReviewPort.findMine(userId, null, null, MyReviewItem.MAX_LIST)
         val likes = lists.sumOf { it.likeCount }
         val cards = cards(lists)
         return Profile(

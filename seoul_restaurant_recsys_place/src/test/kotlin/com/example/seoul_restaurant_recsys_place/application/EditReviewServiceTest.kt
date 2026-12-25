@@ -20,7 +20,7 @@ class EditReviewServiceTest {
     private val publisher = FakePublisher(calls)
     private val tiles = FakeTileCache(calls)
     private val today = LocalDate.of(2026, 12, 25)
-    private val empty = ReviewPatch.of(null, false, null, null, null, null, today)
+    private val empty = ReviewPatch.of(null, false, null, null, null, today)
 
     private fun service(port: FakeWritePort) = EditReviewService(port, ReviewWriteFollowUp(publisher, tiles, clock))
 

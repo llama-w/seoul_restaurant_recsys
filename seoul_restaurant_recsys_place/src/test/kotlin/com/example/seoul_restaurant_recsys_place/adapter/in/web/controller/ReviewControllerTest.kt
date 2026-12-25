@@ -15,7 +15,6 @@ import com.example.seoul_restaurant_recsys_place.domain.RankingStrategy
 import com.example.seoul_restaurant_recsys_place.domain.Review
 import com.example.seoul_restaurant_recsys_place.domain.ReviewPatch
 import com.example.seoul_restaurant_recsys_place.domain.ReviewTag
-import com.example.seoul_restaurant_recsys_place.domain.Visibility
 import com.example.seoul_restaurant_recsys_place.domain.VisitDates
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.TestConfiguration
@@ -57,7 +56,6 @@ class ReviewControllerTest {
                 lng = 126.978,
                 lat = 37.5665,
                 visitedOn = command.review.visitedOn,
-                visibility = command.review.visibility,
                 tags = command.review.tags.sorted(),
             )
         }
@@ -72,7 +70,7 @@ class ReviewControllerTest {
             lastPatch = patch
             failure?.let { throw it }
             return Review(reviewId, 913, userId, patch.rating ?: 4, null, Instant.parse("2026-11-16T03:12:45Z"), 126.978, 37.5665,
-                patch.visitedOn ?: LocalDate.of(2026, 12, 1), patch.visibility ?: Visibility.PRIVATE, emptyList())
+                patch.visitedOn ?: LocalDate.of(2026, 12, 1), emptyList())
         }
 
         override fun delete(userId: Long, reviewId: Long) {
@@ -88,12 +86,6 @@ class ReviewControllerTest {
 
         @Bean
         fun fakeEditReview() = FakeEditReview()
-
-        @Bean
-        fun fakePublicReviews() = object : com.example.seoul_restaurant_recsys_place.application.port.`in`.PublicReviewsUseCase {
-            override fun list(restaurantId: Long, viewerId: Long?, cursor: com.example.seoul_restaurant_recsys_place.domain.ReviewCursor?) =
-                com.example.seoul_restaurant_recsys_place.domain.PublicReviewPage(emptyList(), null)
-        }
 
         @Bean
         fun clock(): Clock = Clock.fixed(Instant.parse("2026-12-25T03:00:00Z"), VisitDates.ZONE)
@@ -277,18 +269,17 @@ class ReviewControllerTest {
     }
 
     @Test
-    fun `간 날짜와 공개 여부를 생략하면 오늘(서울)과 PRIVATE으로 201`() {
+    fun `간 날짜를 생략하면 오늘(서울)로 201`() {
         postReview(body = """{"rating":4}""").andExpect {
             status { isCreated() }
             jsonPath("$.result.visitedOn") { value("2026-12-25") }
-            jsonPath("$.result.visibility") { value("PRIVATE") }
             jsonPath("$.result.tags") { isArray() }
         }
     }
 
     @Test
-    fun `내일 날짜나 모르는 공개 값은 400 PLACE_INVALID_REVIEW`() {
-        listOf("""{"rating":4,"visitedOn":"2026-12-26"}""", """{"rating":4,"visibility":"FRIENDS"}""").forEach { body ->
+    fun `내일 날짜는 400 PLACE_INVALID_REVIEW`() {
+        listOf("""{"rating":4,"visitedOn":"2026-12-26"}""").forEach { body ->
             postReview(body = body).andExpect {
                 status { isBadRequest() }
                 jsonPath("$.code") { value(400) }
@@ -306,6 +297,11 @@ class ReviewControllerTest {
 
     private fun deleteReview(id: String = "17", userId: String? = "42") =
         mockMvc.delete("/api/v1/places/reviews/$id") { userId?.let { header("X-User-Id", it) } }
+
+    @Test
+    fun `가게 일기 GET은 405`() {
+        mockMvc.get("/api/v1/places/913/reviews").andExpect { status { isMethodNotAllowed() } }
+    }
 
     @Test
     fun `고치기는 200과 고친 일기`() {

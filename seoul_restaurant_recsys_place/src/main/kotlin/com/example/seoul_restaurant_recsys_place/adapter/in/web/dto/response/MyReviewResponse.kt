@@ -17,7 +17,6 @@ data class MyReviewResponse(
     val content: String?,
     val tags: List<String>,
     val visitedOn: String,
-    val visibility: String,
     val createdAt: Instant,
     val place: PlaceResponse,
 ) {
@@ -28,7 +27,6 @@ data class MyReviewResponse(
             content = review.content,
             tags = review.tags.map { it.name },
             visitedOn = review.visitedOn.toString(),
-            visibility = review.visibility.name,
             createdAt = review.createdAt,
             place = PlaceResponse.from(review.place),
         )
