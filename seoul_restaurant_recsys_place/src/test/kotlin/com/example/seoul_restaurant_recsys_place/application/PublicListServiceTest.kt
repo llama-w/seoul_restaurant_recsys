@@ -8,7 +8,6 @@ import com.example.seoul_restaurant_recsys_place.application.service.PublicListS
 import com.example.seoul_restaurant_recsys_place.domain.MyReviewItem
 import com.example.seoul_restaurant_recsys_place.domain.ReviewCursor
 import com.example.seoul_restaurant_recsys_place.domain.TasteLevel
-import com.example.seoul_restaurant_recsys_place.domain.Visibility
 import com.example.seoul_restaurant_recsys_place.domain.PlaceSummary
 import com.example.seoul_restaurant_recsys_place.domain.PopularTitle
 import com.example.seoul_restaurant_recsys_place.domain.PublicList
@@ -106,7 +105,7 @@ class PublicListServiceTest {
         val tenDiaries = object : MyReviewPort {
             override fun findMine(userId: Long, cursor: ReviewCursor?, limit: Int) = List(10) {
                 MyReviewItem(it.toLong(), 4, emptyList(), Instant.EPOCH, PlaceSummary(1, "a", "CAFE", 37.5, 127.0, 0, null),
-                    null, java.time.LocalDate.of(2026, 12, 1), Visibility.PRIVATE)
+                    null, java.time.LocalDate.of(2026, 12, 1))
             }
             override fun countPlaces(userId: Long) = 2
         }
@@ -122,7 +121,7 @@ class PublicListServiceTest {
         val reviews = object : MyReviewPort {
             override fun findMine(userId: Long, cursor: ReviewCursor?, limit: Int) = List(5) {
                 MyReviewItem(it.toLong(), 4, emptyList(), Instant.EPOCH, PlaceSummary(it.toLong() % 3, "a", "CAFE", 37.5, 127.0, 0, null),
-                    null, java.time.LocalDate.of(2026, 12, 1), Visibility.PRIVATE)
+                    null, java.time.LocalDate.of(2026, 12, 1))
             }
             override fun countPlaces(userId: Long) = 3
         }

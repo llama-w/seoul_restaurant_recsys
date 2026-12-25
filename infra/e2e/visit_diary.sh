@@ -1,7 +1,7 @@
 #!/bin/sh
 # 맛집 일기 종단 확인 (spec/features/place-visit-diary.md).
 # 같은 가게에 일기 2편 → 가게 평균은 최근 방문 → 최근 일기를 지우면 옛 일기로 → 다 지우면 rc 에 rating NULL, 유저 벡터 없음.
-# 공개 일기 목록에는 PUBLIC 만, 내 일기 목록에는 둘 다 나온다.
+# 일기는 항상 비공개: visibility 를 보내도 무시하고, 가게 공개 일기 GET 은 405, 내 일기 목록에는 둘 다 나온다.
 # 항목별 ok/FAIL, 하나라도 실패하면 종료 코드 1. 매 실행 새 이메일로 가입하고, 끝나면(중단돼도) 이 실행이 만든 계정·일기·interaction 을 지운다.
 # 전제: docker compose --env-file .env.dev --profile app up -d --build --wait, 음식점 적재
 # 필요: curl, jq, docker. 실행: sh infra/e2e/visit_diary.sh
@@ -77,25 +77,25 @@ check "1. found a place without diaries" [ -n "$PLACE" ]
 [ -n "$(db_sql place "SELECT 1 FROM restaurant_stat WHERE restaurant_id = $PLACE")" ] && STAT_BEFORE=yes
 TODAY=$(TZ=Asia/Seoul date +%F)
 
-# 2. 옛 날짜 2점(공개), 오늘 5점(비공개)
+# 2. 옛 날짜 2점(PUBLIC 을 보내도 무시), 오늘 5점
 diary old '{"rating":2,"visitedOn":"2026-12-01","visibility":"PUBLIC","content":"처음 왔다"}'
-check "2. older public diary -> 201" status_is old 201
+check "2. older diary with visibility=PUBLIC -> 201, no visibility in response" sh -c "[ \"\$(cat '$WORK/old.status')\" = 201 ] && [ \"\$(jq -r '.result|has(\"visibility\")' '$WORK/old.body')\" = false ]"
 diary new '{"rating":5}'
-check "2. today's diary for the same place -> 201, PRIVATE, today" sh -c "[ \"\$(cat '$WORK/new.status')\" = 201 ] && [ \"\$(jq -r .result.visibility '$WORK/new.body')\" = PRIVATE ] && [ \"\$(jq -r .result.visitedOn '$WORK/new.body')\" = $TODAY ]"
+check "2. today's diary for the same place -> 201, today" sh -c "[ \"\$(cat '$WORK/new.status')\" = 201 ] && [ \"\$(jq -r .result.visitedOn '$WORK/new.body')\" = $TODAY ]"
 NEW_ID=$(jq -r '.result.id' "$WORK/new.body")
 OLD_ID=$(jq -r '.result.id' "$WORK/old.body")
 check "2. place stat is 1 person, 5.00 (latest visit)" [ "$(stat_of)" = "1|5.00" ]
 check "2. rc last REVIEW rating 5 (within ${WAIT_SECONDS}s)" wait_rc_rating 5
 
-# 3. 목록: 공개 일기에는 옛 일기 1편, 내 일기에는 2편 (최근 먼저)
-req pub "$GW/api/v1/places/$PLACE/reviews"
-check "3. public diaries without login -> only the PUBLIC one" sh -c "[ \"\$(cat '$WORK/pub.status')\" = 200 ] && [ \"\$(jq -r '[.result.items[].id]|join(\",\")' '$WORK/pub.body')\" = $OLD_ID ]"
+# 3. 목록: 가게 공개 일기는 없고(405), 내 일기에는 2편 (최근 먼저)
+req pub "$GW/api/v1/places/$PLACE/reviews" -H "$(auth)"
+check "3. public diaries are gone -> 405" status_is pub 405
 req mine "$GW/api/v1/places/reviews/mine" -H "$(auth)"
 check "3. my diaries -> newest first, both" [ "$(jq -r '[.result.items[] | select(.place.id == '"$PLACE"') | .id] | join(",")' "$WORK/mine.body")" = "$NEW_ID,$OLD_ID" ]
 
-# 4. 공개 여부만 바꾸면 반영 별점은 그대로 (rc 마지막 값 5 유지)
-req vis -X PATCH "$GW/api/v1/places/reviews/$NEW_ID" -H "$(auth)" -H 'Content-Type: application/json' -d '{"visibility":"PUBLIC"}'
-check "4. change visibility only -> 200" status_is vis 200
+# 4. 한 줄 평가만 바꾸고 visibility 를 보내면 무시하고, 반영 별점은 그대로 (rc 마지막 값 5 유지)
+req vis -X PATCH "$GW/api/v1/places/reviews/$NEW_ID" -H "$(auth)" -H 'Content-Type: application/json' -d '{"content":"다시 왔다","visibility":"PUBLIC"}'
+check "4. change content, visibility ignored -> 200" sh -c "[ \"\$(cat '$WORK/vis.status')\" = 200 ] && [ \"\$(jq -r '.result|has(\"visibility\")' '$WORK/vis.body')\" = false ]"
 ROWS_BEFORE=$(db_sql rc "SELECT count(*) FROM interaction WHERE user_id = $USER_ID")
 
 # 5. 오늘 일기를 지우면 반영 별점은 옛 일기의 2
@@ -103,7 +103,7 @@ req del1 -X DELETE "$GW/api/v1/places/reviews/$NEW_ID" -H "$(auth)"
 check "5. delete today's diary -> 200 deleted" jq_is del1 .result.deleted true
 check "5. place stat back to 2.00" [ "$(stat_of)" = "1|2.00" ]
 check "5. rc last REVIEW rating 2 (within ${WAIT_SECONDS}s)" wait_rc_rating 2
-check "4. visibility change added no interaction row" [ "$(db_sql rc "SELECT count(*) FROM interaction WHERE user_id = $USER_ID")" = $((ROWS_BEFORE + 1)) ]
+check "4. content change added no interaction row" [ "$(db_sql rc "SELECT count(*) FROM interaction WHERE user_id = $USER_ID")" = $((ROWS_BEFORE + 1)) ]
 req del1again -X DELETE "$GW/api/v1/places/reviews/$NEW_ID" -H "$(auth)"
 check "5. delete again -> 404 PLACE_REVIEW_NOT_FOUND" jq_is del1again .result.errorCode PLACE_REVIEW_NOT_FOUND
 

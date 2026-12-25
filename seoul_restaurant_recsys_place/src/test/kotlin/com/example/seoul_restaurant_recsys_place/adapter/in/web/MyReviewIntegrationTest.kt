@@ -56,11 +56,11 @@ class MyReviewIntegrationTest {
         }
     }
 
-    private fun diary(user: Long, restaurant: Long, rating: Int, day: String, content: String? = null, visibility: String = "PRIVATE", vararg tags: String): Long {
+    private fun diary(user: Long, restaurant: Long, rating: Int, day: String, content: String? = null, vararg tags: String): Long {
         val id = jdbc.sql(
-            "INSERT INTO review (restaurant_id, user_id, rating, content, visited_on, visibility) " +
-                "VALUES (:r, :u, :rating, :c, CAST(:d AS date), :v) RETURNING id",
-        ).param("r", restaurant).param("u", user).param("rating", rating).param("c", content).param("d", day).param("v", visibility)
+            "INSERT INTO review (restaurant_id, user_id, rating, content, visited_on) " +
+                "VALUES (:r, :u, :rating, :c, CAST(:d AS date)) RETURNING id",
+        ).param("r", restaurant).param("u", user).param("rating", rating).param("c", content).param("d", day)
             .query(Long::class.java).single()
         tags.forEach { jdbc.sql("INSERT INTO review_tag (review_id, tag) VALUES (:i, :t)").param("i", id).param("t", it).update() }
         return id
@@ -77,7 +77,7 @@ class MyReviewIntegrationTest {
     @Test
     fun `항목은 간 날짜 최근순이고 일기 필드와 가게 요약이 있다`() {
         diary(7, ids[0], 3, "2026-12-01")
-        val latest = diary(7, ids[0], 5, "2026-12-20", "또 왔다", "PUBLIC", "SOLO")
+        val latest = diary(7, ids[0], 5, "2026-12-20", "또 왔다", "SOLO")
         diary(8, ids[0], 1, "2026-12-24")
 
         val body = json(mine("7"))
@@ -86,13 +86,19 @@ class MyReviewIntegrationTest {
         assertEquals(2, items.size())
         val first = items[0]
         assertEquals(latest, first["id"].asLong())
-        assertEquals(setOf("id", "rating", "content", "tags", "visitedOn", "visibility", "createdAt", "place"), first.propertyNames().asSequence().toSet())
+        assertEquals(setOf("id", "rating", "content", "tags", "visitedOn", "createdAt", "place"), first.propertyNames().asSequence().toSet())
         assertEquals("또 왔다", first["content"].asString())
         assertEquals("2026-12-20", first["visitedOn"].asString())
-        assertEquals("PUBLIC", first["visibility"].asString())
         assertEquals("SOLO", first["tags"][0].asString())
         assertEquals(ids[0], first["place"]["id"].asLong())
         assertTrue(body["result"]["nextCursor"].isNull)
+    }
+
+    @Test
+    fun `내 일기 응답에 visibility가 없다`() {
+        diary(7, ids[0], 3, "2026-12-01")
+
+        assertTrue(!json(mine("7"))["result"]["items"][0].has("visibility"))
     }
 
     @Test

@@ -9,7 +9,7 @@
 ## 외부에 보이는 변경 목록
 | 종류 | 대상 | 변경 |
 |---|---|---|
-| 엔드포인트 (없앤다) | `GET /api/v1/places/{id}/reviews` | 가게 공개 일기. 경로가 없어져 404 |
+| 엔드포인트 (없앤다) | `GET /api/v1/places/{id}/reviews` | 가게 공개 일기. 없어진다. 같은 경로에 `POST`가 남아 405 |
 | 필드 (없앤다) | `visibility` | 쓰기·고치기 요청과 일기 응답에서 뺀다. 요청에 보내도 무시한다 (Spring 기본: 모르는 필드는 무시) |
 | 엔드포인트 (새로) | `GET /api/v1/places/reviews/mine/places` | 내가 다녀온 가게 전부와 가게마다 가장 최근 일기 1편, 방문 수 |
 | 쿼리 (추가) | `GET /api/v1/places/reviews/mine?placeId=` | 한 가게의 내 일기만 거른다. 없으면 지금과 같다 |
@@ -134,7 +134,7 @@
 - [ ] `placeId=abc`, `placeId=0`이면 400 `PLACE_INVALID_RESTAURANT_ID`
 - [ ] `placeId`와 `cursor`를 같이 주면 그 가게 안에서 다음 쪽을 준다
 - [ ] V13 뒤 `review`에 `visibility` 열이 없고, 기존 일기는 그대로 남는다
-- [ ] `GET /api/v1/places/{id}/reviews`는 404
+- [ ] `GET /api/v1/places/{id}/reviews`는 405 (같은 경로에 일기 쓰기 `POST`가 남아 Spring이 405를 준다)
 - [ ] 쓰기 요청에 `"visibility":"PUBLIC"`을 보내도 201이고, 응답과 `/reviews/mine`에 `visibility`가 없다
 ### front (Core 단위 테스트)
 - [ ] 먹 등급: 가게 2곳에 일기 5편이면 Lv.2 (가게 수 2 기준)

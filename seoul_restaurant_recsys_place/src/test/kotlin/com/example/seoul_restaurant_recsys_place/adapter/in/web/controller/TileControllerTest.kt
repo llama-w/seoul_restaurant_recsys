@@ -65,18 +65,12 @@ class TileControllerTest {
         }
 
         @Bean
-        fun fakePublicReviews() = object : com.example.seoul_restaurant_recsys_place.application.port.`in`.PublicReviewsUseCase {
-            override fun list(restaurantId: Long, viewerId: Long?, cursor: com.example.seoul_restaurant_recsys_place.domain.ReviewCursor?) =
-                com.example.seoul_restaurant_recsys_place.domain.PublicReviewPage(emptyList(), null)
-        }
-
-        @Bean
         fun clock(): java.time.Clock = java.time.Clock.systemUTC()
 
         @Bean
         fun fakeCreateReview() = object : CreateReviewUseCase {
             override fun create(command: CreateReviewCommand) =
-                Review(17, command.restaurantId, command.userId, command.review.rating, null, Instant.parse("2026-11-16T03:12:45Z"), 127.0, 37.5, command.review.visitedOn, command.review.visibility, emptyList())
+                Review(17, command.restaurantId, command.userId, command.review.rating, null, Instant.parse("2026-11-16T03:12:45Z"), 127.0, 37.5, command.review.visitedOn, emptyList())
         }
     }
 

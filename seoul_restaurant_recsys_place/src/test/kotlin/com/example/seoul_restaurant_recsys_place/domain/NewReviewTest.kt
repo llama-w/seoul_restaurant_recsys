@@ -51,24 +51,21 @@ class VisitDiaryNewReviewTest {
     private val today = java.time.LocalDate.of(2026, 12, 25)
 
     @Test
-    fun `간 날짜와 공개 여부를 생략하면 오늘과 PRIVATE`() {
+    fun `간 날짜를 생략하면 오늘`() {
         val review = NewReview.of(4, null, today = today)
         assertEquals(today, review.visitedOn)
-        assertEquals(Visibility.PRIVATE, review.visibility)
     }
 
     @Test
-    fun `내일, 1999-12-31, 13월, 모르는 공개 값은 검증 오류`() {
+    fun `내일, 1999-12-31, 13월은 검증 오류`() {
         listOf("2026-12-26", "1999-12-31", "2026-13-01", "26-12-01", "").forEach { d ->
             assertFailsWith<InvalidReviewException>("visitedOn=$d") { NewReview.of(4, null, visitedOn = d, today = today) }
         }
-        assertFailsWith<InvalidReviewException> { NewReview.of(4, null, visibility = "FRIENDS", today = today) }
     }
 
     @Test
-    fun `2000-01-01과 오늘은 통과하고 PUBLIC을 받는다`() {
+    fun `2000-01-01과 오늘은 통과한다`() {
         assertEquals(java.time.LocalDate.of(2000, 1, 1), NewReview.of(4, null, visitedOn = "2000-01-01", today = today).visitedOn)
         assertEquals(today, NewReview.of(4, null, visitedOn = "2026-12-25", today = today).visitedOn)
-        assertEquals(Visibility.PUBLIC, NewReview.of(4, null, visibility = "PUBLIC", today = today).visibility)
     }
 }

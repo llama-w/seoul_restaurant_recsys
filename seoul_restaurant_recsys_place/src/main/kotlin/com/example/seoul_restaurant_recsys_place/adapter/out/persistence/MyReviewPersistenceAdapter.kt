@@ -5,7 +5,6 @@ import com.example.seoul_restaurant_recsys_place.domain.MyReviewItem
 import com.example.seoul_restaurant_recsys_place.domain.PlaceSummary
 import com.example.seoul_restaurant_recsys_place.domain.ReviewCursor
 import com.example.seoul_restaurant_recsys_place.domain.ReviewTag
-import com.example.seoul_restaurant_recsys_place.domain.Visibility
 import java.time.LocalDate
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
@@ -24,7 +23,6 @@ class MyReviewPersistenceAdapter(
                    rv.rating,
                    rv.content,
                    rv.visited_on,
-                   rv.visibility,
                    rv.created_at,
                    COALESCE((SELECT string_agg(t.tag, ',') FROM review_tag t WHERE t.review_id = rv.id), '') AS tags,
                    r.id,
@@ -57,7 +55,6 @@ class MyReviewPersistenceAdapter(
                     createdAt = rs.getObject("created_at", java.time.OffsetDateTime::class.java).toInstant(),
                     content = rs.getString("content"),
                     visitedOn = rs.getObject("visited_on", LocalDate::class.java),
-                    visibility = Visibility.valueOf(rs.getString("visibility")),
                     place = PlaceSummary(
                         id = rs.getLong("id"),
                         name = rs.getString("name"),

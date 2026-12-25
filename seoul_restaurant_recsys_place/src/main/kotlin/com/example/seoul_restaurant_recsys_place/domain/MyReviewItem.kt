@@ -12,7 +12,6 @@ data class MyReviewItem(
     val place: PlaceSummary,
     val content: String?,
     val visitedOn: LocalDate,
-    val visibility: Visibility,
 ) {
     companion object {
         /** 공개 프로필의 칭호 계산에 쓰는 최근 일기 수. */

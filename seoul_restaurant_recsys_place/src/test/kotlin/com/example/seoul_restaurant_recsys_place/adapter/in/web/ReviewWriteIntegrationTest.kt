@@ -53,19 +53,26 @@ class ReviewWriteIntegrationTest {
     private fun idOf(body: String) = mapper.readTree(body).get("result").get("id").longValue()
 
     @Test
-    fun `생략하면 오늘과 PRIVATE이고 같은 가게에 두 번째도 201이다`() {
+    fun `생략하면 오늘이고 같은 가게에 두 번째도 201이다`() {
         write("""{"rating":4}""").andExpect {
             status { isCreated() }
             jsonPath("$.result.visitedOn") { value(LocalDate.now(VisitDates.ZONE).toString()) }
-            jsonPath("$.result.visibility") { value("PRIVATE") }
         }
-        write("""{"rating":5,"visitedOn":"2026-12-01","visibility":"PUBLIC"}""").andExpect { status { isCreated() } }
+        write("""{"rating":5,"visitedOn":"2026-12-01"}""").andExpect { status { isCreated() } }
         assertEquals(2, rows())
     }
 
     @Test
-    fun `잘못된 날짜와 공개 값은 400이고 행이 생기지 않는다`() {
-        listOf("""{"rating":4,"visitedOn":"1999-12-31"}""", """{"rating":4,"visitedOn":"2026-13-01"}""", """{"rating":4,"visibility":"FRIENDS"}""")
+    fun `visibility PUBLIC을 보내도 201이고 응답에 visibility가 없다`() {
+        write("""{"rating":4,"visibility":"PUBLIC"}""").andExpect {
+            status { isCreated() }
+            jsonPath("$.result.visibility") { doesNotExist() }
+        }
+    }
+
+    @Test
+    fun `잘못된 날짜는 400이고 행이 생기지 않는다`() {
+        listOf("""{"rating":4,"visitedOn":"1999-12-31"}""", """{"rating":4,"visitedOn":"2026-13-01"}""")
             .forEach { body -> write(body).andExpect { status { isBadRequest() }; jsonPath("$.result.errorCode") { value("PLACE_INVALID_REVIEW") } } }
         assertEquals(0, rows())
     }

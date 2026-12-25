@@ -73,8 +73,8 @@ class ReviewPersistenceAdapterTest {
         visitedOn: String? = null,
     ) = adapter.create(userId, restaurantId, NewReview.of(rating, content, tags.map { it.name }, visitedOn, today = today)).review
 
-    private fun patch(rating: Int? = null, contentGiven: Boolean = false, content: String? = null, tags: List<String>? = null, visitedOn: String? = null, visibility: String? = null) =
-        ReviewPatch.of(rating, contentGiven, content, tags, visitedOn, visibility, today)
+    private fun patch(rating: Int? = null, contentGiven: Boolean = false, content: String? = null, tags: List<String>? = null, visitedOn: String? = null) =
+        ReviewPatch.of(rating, contentGiven, content, tags, visitedOn, today)
 
     private fun reviewCount(): Long = jdbc.sql("SELECT count(*) FROM review").query(Long::class.java).single()
 
@@ -267,15 +267,14 @@ class ReviewPersistenceAdapterTest {
     }
 
     @Test
-    fun `content null과 빈 tags는 지운다, 공개 여부도 바꾼다`() {
+    fun `content null과 빈 tags는 지운다`() {
         val restaurantId = insertRestaurant("a")
         val diary = write(42, restaurantId, 4, content = "좋아요", tags = setOf(ReviewTag.SOLO))
 
-        val changed = adapter.update(42, diary.id, patch(contentGiven = true, content = null, tags = emptyList(), visibility = "PUBLIC"))
+        val changed = adapter.update(42, diary.id, patch(contentGiven = true, content = null, tags = emptyList()))
 
         assertNull(changed.review.content)
         assertEquals(emptyList(), changed.review.tags)
-        assertEquals("PUBLIC", changed.review.visibility.name)
         assertEquals(4 to 4, changed.ratingBefore to changed.ratingAfter)
         assertEquals(emptyList(), tagRows())
     }

@@ -5,7 +5,6 @@ import com.example.seoul_restaurant_recsys_place.application.service.MyReviewSer
 import com.example.seoul_restaurant_recsys_place.domain.MyReviewItem
 import com.example.seoul_restaurant_recsys_place.domain.PlaceSummary
 import com.example.seoul_restaurant_recsys_place.domain.ReviewCursor
-import com.example.seoul_restaurant_recsys_place.domain.Visibility
 import java.time.Instant
 import java.time.LocalDate
 import kotlin.test.Test
@@ -17,7 +16,7 @@ class MyReviewServiceTest {
     private fun item(id: Long, day: Int) = MyReviewItem(
         reviewId = id, rating = 4, tags = emptyList(), createdAt = Instant.EPOCH,
         place = PlaceSummary(1, "가게", "KOREAN", 37.5, 127.0, 3, 4.0),
-        content = null, visitedOn = LocalDate.of(2026, 12, day), visibility = Visibility.PRIVATE,
+        content = null, visitedOn = LocalDate.of(2026, 12, day),
     )
 
     private class FakePort(private val all: List<MyReviewItem>) : MyReviewPort {
