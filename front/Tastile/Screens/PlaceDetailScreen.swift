@@ -1,7 +1,7 @@
 import SwiftUI
 import TastileCore
 
-/// 식당 상세: 목록에서 넘긴 값 + 리뷰 선택 버튼 개수(place-review-tags.md). 메뉴·사진·항목별 평점은 데이터가 없어 그리지 않는다.
+/// 식당 상세: 목록에서 넘긴 값 + 메뉴(place-menus.md) + 리뷰 선택 버튼 개수(place-review-tags.md). 사진·항목별 평점은 데이터가 없어 그리지 않는다.
 struct PlaceDetailScreen: View {
     let place: PlaceSummary
     let api: any TastileAPI
@@ -12,17 +12,25 @@ struct PlaceDetailScreen: View {
     let onWriteReview: () -> Void
     /// 많은 순, 0명 제외. 비었으면 영역을 그리지 않는다
     @State private var tagCounts: [ReviewTagCount] = []
+    /// 비었으면 카드를 그리지 않는다
+    @State private var menus = PlaceMenus.none
+    @State private var showsAllMenus = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: DesignTokens.Space.md) {
                 summaryCard
+                if !menus.isEmpty { menuCard }
                 if !tagCounts.isEmpty { tags }
                 if showsMap { preview }
             }
             .padding(DesignTokens.Space.md)
         }
         .task(id: place.id) { tagCounts = await ReviewTagCount.loadCounts(api: api, placeId: place.id) }
+        .task(id: place.id) {
+            showsAllMenus = false
+            menus = await PlaceMenus.load(api: api, placeId: place.id)
+        }
         .background(DesignTokens.background.ignoresSafeArea())
         .navigationTitle("식당 상세")
         .navigationBarTitleDisplayMode(.inline)
@@ -79,6 +87,32 @@ struct PlaceDetailScreen: View {
         }
         .font(.subheadline).foregroundStyle(DesignTokens.onSurfaceVariant)
         .accessibilityElement(children: .combine)
+    }
+
+    /// 메뉴 이름만. 가격은 오래된 자료라 보여 주지 않는다
+    private var menuCard: some View {
+        VStack(alignment: .leading, spacing: DesignTokens.Space.sm) {
+            Text("메뉴").font(.rounded(.headline)).foregroundStyle(DesignTokens.onSurface)
+            VStack(alignment: .leading, spacing: DesignTokens.Space.sm) {
+                // 같은 가게 안에서 이름은 겹치지 않는다
+                ForEach(menus.visible(expanded: showsAllMenus), id: \.self) { name in
+                    Text(name).font(.subheadline).foregroundStyle(DesignTokens.onSurface)
+                        .accessibilityIdentifier("detail.menu.item")
+                }
+            }
+            if let more = menus.moreLabel(expanded: showsAllMenus) {
+                Button(more) { showsAllMenus = true }
+                    .font(.rounded(.footnote, weight: .semibold)).foregroundStyle(DesignTokens.warmOrange)
+                    .buttonStyle(.pressable)
+                    .accessibilityIdentifier("detail.menu.more")
+            }
+            Text(menus.footnote)
+                .font(.caption).foregroundStyle(DesignTokens.onSurfaceVariant)
+                .accessibilityIdentifier("detail.menu.footnote")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(DesignTokens.Space.md)
+        .whiteCard(radius: DesignTokens.Radius.panel)
     }
 
     private var tags: some View {

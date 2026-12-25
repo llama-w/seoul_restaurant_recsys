@@ -252,6 +252,33 @@ class TasteScoreTest {
     }
 
     @Test
+    fun `동점이면 메뉴 있는 가게가 먼저고 그 안에서 칸마다 퍼진다`() {
+        val (westLng, southLat) = cellCenter(0, 0)
+        val (eastLng, northLat) = cellCenter(3, 4)
+        val places = listOf(
+            at(westLng, southLat, id = 1),
+            at(westLng, southLat, id = 2).copy(hasMenu = true),
+            at(westLng, southLat, id = 3).copy(hasMenu = true),
+            at(eastLng, northLat, id = 4).copy(hasMenu = true),
+            at(eastLng, northLat, id = 5),
+        )
+
+        val (_, ordered) = rankByTaste(places, bbox, TasteProfile.NONE)
+
+        assertEquals(listOf(2L, 4L, 3L, 1L, 5L), ordered.map { it.id })
+    }
+
+    @Test
+    fun `메뉴가 있어도 점수가 높은 가게를 앞서지 않는다`() {
+        val menu = at(127.0, 37.5, id = 1, raw = korean).copy(hasMenu = true)
+        val reviewed = at(127.0, 37.5, 1, 5.0, id = 2, raw = korean)
+        val liked = at(127.0, 37.5, id = 3, raw = sushi)
+
+        assertEquals(listOf(2L, 1L), rankByTaste(listOf(menu, reviewed), bbox, TasteProfile.NONE).second.map { it.id })
+        assertEquals(listOf(3L, 1L), rankByTaste(listOf(menu, liked), bbox, TasteProfile.of(likes("SUSHI"), emptyList())).second.map { it.id })
+    }
+
+    @Test
     fun `가게가 한 칸에만 있으면 그 칸에서 계속 뽑고, 적으면 전부 나온다`() {
         val oneCell = line(1L..30L, korean)
 

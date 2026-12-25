@@ -170,6 +170,16 @@ final class FakeAPI: TastileAPI, @unchecked Sendable {
         return try reviewTagsResult.get()
     }
 
+    // MARK: 메뉴 (place-menus.md)
+
+    var menusResult: Result<PlaceMenus, APIError> = .success(.none)
+    private(set) var menusCalls: [Int] = []
+
+    func menus(placeId: Int) async throws -> PlaceMenus {
+        lock.withLock { menusCalls.append(placeId) }
+        return try menusResult.get()
+    }
+
     // MARK: 즐겨찾기 폴더 (place-bookmark-folders.md)
 
     var foldersResult: Result<[BookmarkFolder], APIError> = .success([])

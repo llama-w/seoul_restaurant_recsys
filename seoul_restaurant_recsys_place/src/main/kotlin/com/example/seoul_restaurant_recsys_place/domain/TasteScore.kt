@@ -127,6 +127,7 @@ fun reputation(place: PlaceSummary): Double {
 
 /**
  * 취향 추천 순서 (spec/features/front-map-dots.md). 점수가 높은 가게가 화면 어디에 있든 먼저고, 동점끼리만 화면에 퍼뜨린다.
+ * 동점이면 메뉴 있는 가게를 먼저 퍼뜨리고 나머지를 잇는다 (spec/features/place-menus.md).
  * - 취향 없음: 평판 순, POPULARITY
  * - 취향 있음: 1점 가게를 빼고 `0.6 취향 + 0.15 평판` 순으로 놓은 뒤,
  *   취향이 양수인 가게와 나머지를 2:1로 번갈아 놓는다. PREFERENCE
@@ -140,4 +141,7 @@ fun rankByTaste(candidates: List<PlaceSummary>, bbox: BoundingBox, taste: TasteP
 
 // + 0.0 은 -0.0 을 0.0 으로 바꾼다: 박싱한 Double 은 둘을 다른 키로 본다
 private fun orderByScore(places: List<PlaceSummary>, bbox: BoundingBox, score: (PlaceSummary) -> Double): List<PlaceSummary> =
-    places.groupBy { score(it) + 0.0 }.toSortedMap(reverseOrder()).values.flatMap { SpreadGrid.spread(it, bbox) }
+    places.groupBy { score(it) + 0.0 }.toSortedMap(reverseOrder()).values.flatMap { tied ->
+        val (withMenu, withoutMenu) = tied.partition { it.hasMenu }
+        SpreadGrid.spread(withMenu, bbox) + SpreadGrid.spread(withoutMenu, bbox)
+    }
