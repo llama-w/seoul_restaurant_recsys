@@ -19,11 +19,11 @@ from typing import Any, Protocol
 
 from app.adapter.inbound.messaging.messages import (
     InvalidMessageError,
-    parse_review_created,
+    parse_visit_rating_changed,
 )
 from app.application.port_in.apply_review_event import ApplyReviewEventUseCase
 from app.core.logging import REQUEST_ID
-from app.domain.review_event import ReviewCreated
+from app.domain.review_event import VisitRatingChanged
 
 log = logging.getLogger(__name__)
 
@@ -84,7 +84,7 @@ class ReviewEventConsumer:
             await self._source.ack(message)
             return
         try:
-            event = parse_review_created(message.value)
+            event = parse_visit_rating_changed(message.value)
         except InvalidMessageError as e:
             log.warning(
                 "review event skipped",
@@ -105,7 +105,7 @@ class ReviewEventConsumer:
         finally:
             REQUEST_ID.reset(token)
 
-    async def _handle_event(self, message: Message, event: ReviewCreated) -> None:
+    async def _handle_event(self, message: Message, event: VisitRatingChanged) -> None:
         ids = {
             "eventId": str(event.event_id),
             "streamId": message.stream_id,

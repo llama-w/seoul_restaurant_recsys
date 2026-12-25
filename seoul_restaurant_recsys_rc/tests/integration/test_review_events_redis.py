@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import numpy as np
@@ -14,7 +14,7 @@ from app.adapter.outbound.persistence.postgres import (
 )
 from app.application.service.apply_review_event import ApplyReviewEventService
 from app.application.service.rank_candidates import RankCandidatesService
-from app.domain.review_event import ReviewCreated
+from app.domain.review_event import VisitRatingChanged
 from app.domain.vectors import decode_vector
 
 T = datetime(2026, 11, 16, 3, 12, 45, tzinfo=UTC)
@@ -53,6 +53,7 @@ def _service(rc_tables, store):
         params=PgModelParamsReader(rc_tables),
         vectors=store,
         deleted=PgDeletedUsers(rc_tables),
+        deleter=store,
     )
 
 
@@ -80,7 +81,7 @@ def test_new_user_review_creates_vector_and_rank_turns_als(rc_tables, raw_redis)
     assert rank.rank(new_user, items).strategy == "popularity"
 
     result = _service(rc_tables, store).apply(
-        ReviewCreated(uuid4(), T, 1, new_user, 12, 5, "it-1")
+        VisitRatingChanged(uuid4(), T, new_user, 12, 5, "it-1")
     )
 
     assert result.runs == [RUN]
@@ -90,3 +91,21 @@ def test_new_user_review_creates_vector_and_rank_turns_als(rc_tables, raw_redis)
     assert ranked.strategy == "als"
     assert ranked.model_run_id == RUN
     assert sorted(ranked.ranked_ids) == items
+
+
+def test_null_rating_of_only_review_deletes_vector_and_rank_turns_popularity(
+    rc_tables, raw_redis
+):
+    store, items = _setup_run_3(rc_tables, raw_redis)
+    rank = RankCandidatesService(store)
+    service = _service(rc_tables, store)
+    service.apply(VisitRatingChanged(uuid4(), T, 555, 12, 5))
+    assert rank.rank(555, items).strategy == "als"
+
+    result = service.apply(
+        VisitRatingChanged(uuid4(), T + timedelta(minutes=1), 555, 12, None)
+    )
+
+    assert result.vector_deleted is True
+    assert raw_redis.hget(f"rc:model:{RUN}:users", "555") is None
+    assert rank.rank(555, items).strategy == "popularity"

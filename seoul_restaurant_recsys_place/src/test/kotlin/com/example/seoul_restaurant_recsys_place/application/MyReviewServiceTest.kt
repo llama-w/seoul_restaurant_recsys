@@ -4,40 +4,51 @@ import com.example.seoul_restaurant_recsys_place.application.port.out.MyReviewPo
 import com.example.seoul_restaurant_recsys_place.application.service.MyReviewService
 import com.example.seoul_restaurant_recsys_place.domain.MyReviewItem
 import com.example.seoul_restaurant_recsys_place.domain.PlaceSummary
-import com.example.seoul_restaurant_recsys_place.domain.ReviewTag
+import com.example.seoul_restaurant_recsys_place.domain.ReviewCursor
+import com.example.seoul_restaurant_recsys_place.domain.Visibility
 import java.time.Instant
+import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class MyReviewServiceTest {
 
-    private val review = MyReviewItem(
-        reviewId = 12,
-        rating = 4,
-        tags = listOf(ReviewTag.SOLO),
-        createdAt = Instant.parse("2026-12-18T10:20:30Z"),
+    private fun item(id: Long, day: Int) = MyReviewItem(
+        reviewId = id, rating = 4, tags = emptyList(), createdAt = Instant.EPOCH,
         place = PlaceSummary(1, "가게", "KOREAN", 37.5, 127.0, 3, 4.0),
+        content = null, visitedOn = LocalDate.of(2026, 12, day), visibility = Visibility.PRIVATE,
     )
 
-    private class FakePort(private val reviews: List<MyReviewItem>) : MyReviewPort {
-        var askedUser: Long? = null
-        var askedLimit: Int? = null
-
-        override fun findMine(userId: Long, limit: Int): List<MyReviewItem> {
-            askedUser = userId
-            askedLimit = limit
-            return reviews
+    private class FakePort(private val all: List<MyReviewItem>) : MyReviewPort {
+        var asked: Triple<Long, ReviewCursor?, Int>? = null
+        override fun findMine(userId: Long, cursor: ReviewCursor?, limit: Int): List<MyReviewItem> {
+            asked = Triple(userId, cursor, limit)
+            return all.take(limit)
         }
+        override fun countPlaces(userId: Long) = 0
     }
 
     @Test
-    fun `내 리뷰를 최대 100개까지 port에서 받아 그대로 돌려준다`() {
-        val port = FakePort(listOf(review))
+    fun `21편이면 20편과 마지막 항목의 커서를 주고 21번째는 다음 쪽이다`() {
+        val port = FakePort((1..21).map { item(100L - it, 28 - it) })
 
-        val result = MyReviewService(port).list(7)
+        val page = MyReviewService(port).list(7, null)
 
-        assertEquals(listOf(review), result)
-        assertEquals(7L, port.askedUser)
-        assertEquals(100, port.askedLimit)
+        assertEquals(20, page.items.size)
+        assertEquals(ReviewCursor(page.items.last().visitedOn, page.items.last().reviewId), page.nextCursor)
+        assertEquals(Triple(7L, null, 21), port.asked)
+    }
+
+    @Test
+    fun `20편 이하면 다음 커서가 없고 받은 커서를 port에 넘긴다`() {
+        val port = FakePort((1..20).map { item(it.toLong(), 1) })
+        val cursor = ReviewCursor(LocalDate.of(2026, 12, 1), 50)
+
+        val page = MyReviewService(port).list(7, cursor)
+
+        assertEquals(20, page.items.size)
+        assertNull(page.nextCursor)
+        assertEquals(cursor, port.asked!!.second)
     }
 }

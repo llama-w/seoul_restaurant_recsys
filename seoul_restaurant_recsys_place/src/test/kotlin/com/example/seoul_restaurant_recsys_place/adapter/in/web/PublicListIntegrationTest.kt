@@ -361,7 +361,7 @@ class PublicListIntegrationTest {
     // ---- 프로필
 
     private fun review(user: Long, restaurantId: Long, vararg tags: String) {
-        val id = jdbc.sql("INSERT INTO review (restaurant_id, user_id, rating) VALUES (:r, :u, 4) RETURNING id")
+        val id = jdbc.sql("INSERT INTO review (restaurant_id, user_id, rating, visited_on) VALUES (:r, :u, 4, CURRENT_DATE) RETURNING id")
             .param("r", restaurantId).param("u", user).query(Long::class.java).single()
         tags.forEach { jdbc.sql("INSERT INTO review_tag (review_id, tag) VALUES (:id, :t)").param("id", id).param("t", it).update() }
     }

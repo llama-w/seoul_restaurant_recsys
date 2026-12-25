@@ -9,7 +9,7 @@ SCHEMA_PATH = (
     Path(__file__).resolve().parents[3]
     / "contracts"
     / "events"
-    / "place.review-created.json"
+    / "place.visit-rating-changed.json"
 )
 
 
@@ -37,10 +37,12 @@ def test_example_passes(validator, example):
     assert list(validator.iter_errors(example)) == []
 
 
-def test_spec_example_without_request_id_passes(validator, example):
-    del example["requestId"]
+def test_null_rating_example_without_request_id_passes(validator, schema):
+    deleted = schema["examples"][1]
 
-    assert list(validator.iter_errors(example)) == []
+    assert deleted["rating"] is None
+    assert "requestId" not in deleted
+    assert list(validator.iter_errors(deleted)) == []
 
 
 def test_unknown_fields_are_allowed(validator, example):
@@ -55,7 +57,6 @@ def test_unknown_fields_are_allowed(validator, example):
         ("rating", 6),
         ("rating", 0),
         ("userId", 0),
-        ("reviewId", 0),
         ("restaurantId", 0),
         ("userId", "42"),
     ],
@@ -68,7 +69,7 @@ def test_out_of_range_or_wrong_type_fails(validator, example, field, value):
 
 @pytest.mark.parametrize(
     "field",
-    ["eventId", "occurredAt", "reviewId", "userId", "restaurantId", "rating"],
+    ["eventId", "occurredAt", "userId", "restaurantId", "rating"],
 )
 def test_missing_required_field_fails(validator, example, field):
     del example[field]
@@ -92,5 +93,5 @@ def test_bad_formats_fail(validator, example, field, value):
 
 def test_description_names_redis_stream_not_kafka(schema):
     assert "Kafka" not in schema["description"]
-    assert "Redis 스트림 place.review-created" in schema["description"]
+    assert "Redis 스트림 place.visit-rating-changed" in schema["description"]
     assert "payload" in schema["description"]

@@ -17,8 +17,9 @@ import tools.jackson.databind.json.JsonMapper
 import java.net.ServerSocket
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
-/** 내 리뷰 목록 API (spec/features/place-my-reviews.md). */
+/** 내 일기 목록 `GET /api/v1/places/reviews/mine?cursor=` (spec/features/place-visit-diary.md). */
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestcontainersConfig::class)
@@ -47,107 +48,79 @@ class MyReviewIntegrationTest {
     fun fixture() {
         jdbc.sql("TRUNCATE review, restaurant_stat, restaurant RESTART IDENTITY CASCADE").update()
         ids.clear()
-        (1..4).forEach { n ->
+        (1..2).forEach { n ->
             ids += jdbc.sql(
                 "INSERT INTO restaurant (source, source_id, name, category_code, raw_category, geom, is_active) " +
-                    "VALUES ('test', :n, :n, 'KOREAN', 'I20105', ST_SetSRID(ST_MakePoint(127.0, 37.55), 4326), true) RETURNING id",
-            ).param("n", "r$n").query(Long::class.java).single()
+                    "VALUES ('test', :n, :n, 'KOREAN', 'I20105', ST_SetSRID(ST_MakePoint(127.0, 37.55), 4326), :active) RETURNING id",
+            ).param("n", "r$n").param("active", n == 1).query(Long::class.java).single()
         }
     }
 
-    private fun review(user: Long, restaurant: Long, rating: Int, at: String, vararg tags: String): Long {
+    private fun diary(user: Long, restaurant: Long, rating: Int, day: String, content: String? = null, visibility: String = "PRIVATE", vararg tags: String): Long {
         val id = jdbc.sql(
-            "INSERT INTO review (restaurant_id, user_id, rating, created_at) VALUES (:r, :u, :rating, CAST(:at AS timestamptz)) RETURNING id",
-        ).param("r", restaurant).param("u", user).param("rating", rating).param("at", at).query(Long::class.java).single()
+            "INSERT INTO review (restaurant_id, user_id, rating, content, visited_on, visibility) " +
+                "VALUES (:r, :u, :rating, :c, CAST(:d AS date), :v) RETURNING id",
+        ).param("r", restaurant).param("u", user).param("rating", rating).param("c", content).param("d", day).param("v", visibility)
+            .query(Long::class.java).single()
         tags.forEach { jdbc.sql("INSERT INTO review_tag (review_id, tag) VALUES (:i, :t)").param("i", id).param("t", it).update() }
         return id
     }
 
-    private fun mine(user: String?): MockHttpServletResponse =
-        mockMvc.get("/api/v1/places/reviews/mine") { user?.let { header("X-User-Id", it) } }.andReturn().response
+    private fun mine(user: String?, cursor: String? = null): MockHttpServletResponse =
+        mockMvc.get("/api/v1/places/reviews/mine") {
+            user?.let { header("X-User-Id", it) }
+            cursor?.let { param("cursor", it) }
+        }.andReturn().response
 
     private fun json(response: MockHttpServletResponse): JsonNode = mapper.readTree(response.contentAsString)
 
-    private fun items(response: MockHttpServletResponse): JsonNode = json(response)["result"]["items"]
-
     @Test
-    fun `리뷰 3개는 최근 순이고 별점 선택 버튼 쓴 시각 가게 정보가 있다`() {
-        review(7, ids[0], 3, "2026-12-16T10:00:00Z")
-        val newest = review(7, ids[2], 4, "2026-12-18T10:20:30Z", "VALUE", "SOLO")
-        review(7, ids[1], 5, "2026-12-17T10:00:00Z", "CLEAN")
+    fun `항목은 간 날짜 최근순이고 일기 필드와 가게 요약이 있다`() {
+        diary(7, ids[0], 3, "2026-12-01")
+        val latest = diary(7, ids[0], 5, "2026-12-20", "또 왔다", "PUBLIC", "SOLO")
+        diary(8, ids[0], 1, "2026-12-24")
 
-        val response = mine("7")
+        val body = json(mine("7"))
+        val items = body["result"]["items"]
 
-        assertEquals(200, response.status)
-        val list = items(response)
-        assertEquals(3, list.size())
-        assertEquals(listOf("r3", "r2", "r1"), (0 until 3).map { list[it]["place"]["name"].asString() })
-        val first = list[0]
-        assertEquals(newest, first["reviewId"].asLong())
-        assertEquals(4, first["rating"].asInt())
-        assertEquals(listOf("SOLO", "VALUE"), (0 until first["tags"].size()).map { first["tags"][it].asString() })
-        assertEquals("2026-12-18T10:20:30Z", first["createdAt"].asString())
-        assertEquals(
-            setOf("id", "name", "category", "lat", "lng", "reviewCount", "ratingAvg", "roadAddress"),
-            first["place"].propertyNames().toSet(),
-        )
+        assertEquals(2, items.size())
+        val first = items[0]
+        assertEquals(latest, first["id"].asLong())
+        assertEquals(setOf("id", "rating", "content", "tags", "visitedOn", "visibility", "createdAt", "place"), first.propertyNames().asSequence().toSet())
+        assertEquals("또 왔다", first["content"].asString())
+        assertEquals("2026-12-20", first["visitedOn"].asString())
+        assertEquals("PUBLIC", first["visibility"].asString())
+        assertEquals("SOLO", first["tags"][0].asString())
+        assertEquals(ids[0], first["place"]["id"].asLong())
+        assertTrue(body["result"]["nextCursor"].isNull)
     }
 
     @Test
-    fun `다른 사람의 리뷰는 나오지 않는다`() {
-        review(7, ids[0], 3, "2026-12-16T10:00:00Z")
-        review(8, ids[1], 5, "2026-12-17T10:00:00Z")
+    fun `25편은 20편과 5편으로 나뉘고 겹치거나 빠지지 않는다`() {
+        val written = (1..25).map { diary(7, ids[0], 4, "2026-12-%02d".format(it)) }
 
-        val list = items(mine("7"))
+        val first = json(mine("7"))["result"]
+        val second = json(mine("7", first["nextCursor"].asString()))["result"]
 
-        assertEquals(1, list.size())
-        assertEquals("r1", list[0]["place"]["name"].asString())
+        val seen = (first["items"].toList() + second["items"].toList()).map { it["id"].asLong() }
+        assertEquals(20, first["items"].size())
+        assertEquals(5, second["items"].size())
+        assertEquals(written.reversed(), seen)
+        assertTrue(second["nextCursor"].isNull)
     }
 
     @Test
-    fun `리뷰가 없으면 200과 빈 items`() {
-        val response = mine("7")
+    fun `폐업한 가게의 일기도 나온다`() {
+        diary(7, ids[1], 4, "2026-12-01")
 
-        assertEquals(200, response.status)
-        assertEquals(0, items(response).size())
+        assertEquals(ids[1], json(mine("7"))["result"]["items"][0]["place"]["id"].asLong())
     }
 
     @Test
-    fun `X-User-Id가 없으면 401, 숫자가 아니면 400이다 (즐겨찾기와 같다)`() {
-        val missing = mine(null)
-        val invalid = mine("abc")
-
-        assertEquals(401, missing.status)
-        assertEquals("PLACE_AUTH_REQUIRED", json(missing)["result"]["errorCode"].asString())
-        assertEquals(400, invalid.status)
-        assertEquals("PLACE_INVALID_USER_ID", json(invalid)["result"]["errorCode"].asString())
-    }
-
-    @Test
-    fun `리뷰 101개면 최근 100개만 나온다`() {
-        jdbc.sql(
-            "INSERT INTO restaurant (source, source_id, name, category_code, raw_category, geom, is_active) " +
-                "SELECT 'test', 'b' || g, 'b' || g, 'KOREAN', 'I20105', ST_SetSRID(ST_MakePoint(127.0, 37.55), 4326), true FROM generate_series(1, 101) g",
-        ).update()
-        jdbc.sql(
-            "INSERT INTO review (restaurant_id, user_id, rating, created_at) " +
-                "SELECT id, 7, 3, now() - make_interval(mins => CAST(split_part(name, 'b', 2) AS int)) FROM restaurant WHERE name LIKE 'b%'",
-        ).update()
-
-        val list = items(mine("7"))
-
-        assertEquals(100, list.size())
-        assertEquals("b1", list[0]["place"]["name"].asString())
-        assertEquals("b100", list[99]["place"]["name"].asString())
-    }
-
-    @Test
-    fun `선택 버튼 없이 쓴 리뷰는 tags가 빈 배열이다`() {
-        review(7, ids[0], 3, "2026-12-16T10:00:00Z")
-
-        val tags = items(mine("7"))[0]["tags"]
-
-        assertEquals(true, tags.isArray)
-        assertEquals(0, tags.size())
+    fun `잘못된 커서는 400 PLACE_INVALID_CURSOR, 헤더가 없으면 401`() {
+        val bad = mine("7", "%%")
+        assertEquals(400, bad.status)
+        assertEquals("PLACE_INVALID_CURSOR", json(bad)["result"]["errorCode"].asString())
+        assertEquals(401, mine(null).status)
     }
 }

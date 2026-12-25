@@ -14,7 +14,7 @@ SCHEMA = (
     Path(__file__).resolve().parents[3]
     / "contracts"
     / "events"
-    / "place.review-created.json"
+    / "place.visit-rating-changed.json"
 )
 EXAMPLE = json.loads(SCHEMA.read_text())["examples"][0]
 

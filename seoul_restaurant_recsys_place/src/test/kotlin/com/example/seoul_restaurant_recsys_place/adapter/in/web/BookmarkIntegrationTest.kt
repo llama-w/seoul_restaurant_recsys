@@ -286,7 +286,7 @@ class BookmarkIntegrationTest {
     @Test
     fun `즐겨찾기한 가게에 내 5점, 2점, 1점 리뷰가 있으면 리뷰만 있을 때와 같고 1점이면 그 가게는 나오지 않는다`() {
         fun review(user: Long, rating: Int) {
-            jdbc.sql("INSERT INTO review (restaurant_id, user_id, rating) VALUES (:r, :u, :rating)")
+            jdbc.sql("INSERT INTO review (restaurant_id, user_id, rating, visited_on) VALUES (:r, :u, :rating, CURRENT_DATE)")
                 .param("r", ids.getValue("n2")).param("u", user).param("rating", rating).update()
         }
         listOf(5 to 21L, 2 to 31L, 1 to 41L).forEach { (rating, reviewOnly) ->

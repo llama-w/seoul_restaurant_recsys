@@ -52,7 +52,7 @@ JSON 한 줄(stdout, 스택트레이스도 같은 줄). 필수 필드: `timestam
 ## 이벤트 (Redis Streams)
 - 2026-11-16 Kafka로 시작, 2026-12-09 Redis Streams로 전환 ([infra-redis-streams-events](../features/infra-redis-streams-events.md)). 발행은 port out 뒤에 두어 전달 방식을 바꿀 수 있게 한다.
 - 스트림 키 = 이벤트 이름 `<도메인>.<이벤트>`, 엔트리 필드 `payload` = JSON, 스키마는 `contracts/events/*.json`
-- 스트림 키 예: `place.review-created`
+- 스트림 키 예: `place.visit-rating-changed`
 - 스키마 변경은 하위 호환을 지킨다 (필드 추가만, 삭제/타입 변경 금지)
 
 ## DB

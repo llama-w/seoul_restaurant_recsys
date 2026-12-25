@@ -31,7 +31,7 @@ from app.core.config import resolve_db_url, resolve_redis_url
 
 log = logging.getLogger(__name__)
 
-STREAM = "place.review-created"
+STREAM = "place.visit-rating-changed"
 USER_DELETED_STREAM = "auth.user-deleted"
 GROUP = "recommend-worker"
 CONSUMER = "worker-1"
@@ -91,6 +91,7 @@ def build_services(
         params=PgModelParamsReader(settings.db_url),
         vectors=store,
         deleted=deleted,
+        deleter=store,
     )
     return apply_review, DeleteUserDataService(deleted, store)
 

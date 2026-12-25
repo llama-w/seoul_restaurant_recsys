@@ -180,3 +180,17 @@ def test_count_mismatch_rolls_back():
     assert "switch" not in f.calls
     assert f.deleted_run == 9
     assert f.cleaned_new == 9
+
+
+def test_only_deleted_reviews_left_stops_before_training():
+    fakes = Fakes(
+        [
+            InteractionEvent(10, 7, "REVIEW", 5, T, 1),
+            InteractionEvent(10, 7, "REVIEW", None, T, 2),
+        ]
+    )
+
+    with pytest.raises(NoInteractionsError):
+        make(fakes).run(AlsParams())
+
+    assert fakes.calls == ["read"]

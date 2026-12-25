@@ -1,7 +1,7 @@
 from dataclasses import dataclass, field
 from typing import Protocol
 
-from app.domain.review_event import ReviewCreated
+from app.domain.review_event import VisitRatingChanged
 
 
 @dataclass(frozen=True)
@@ -13,7 +13,10 @@ class ApplyResult:
         True  # 서빙 중인 모델(current + params)이 있었는지. False 면 저장만 했다
     )
     deleted_user: bool = False  # 탈퇴한 유저라 아무것도 하지 않았다
+    vector_deleted: bool = (
+        False  # fold-in 할 쌍이 없어 모든 run 에서 유저 벡터를 지웠다
+    )
 
 
 class ApplyReviewEventUseCase(Protocol):
-    def apply(self, event: ReviewCreated) -> ApplyResult: ...
+    def apply(self, event: VisitRatingChanged) -> ApplyResult: ...

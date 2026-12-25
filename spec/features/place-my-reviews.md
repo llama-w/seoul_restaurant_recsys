@@ -1,5 +1,7 @@
 # 내 리뷰 목록
 
+> 2026-12-25: 일기로 바뀜. 현재 기준은 spec/features/place-visit-diary.md
+
 - 서비스: place (API), front (iOS)
 - 상태: **승인** (2026-12-18 사용자, 승인 항목 3)
 

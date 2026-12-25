@@ -2,7 +2,7 @@ package com.example.seoul_restaurant_recsys_place.adapter.out.messaging
 
 import com.example.seoul_restaurant_recsys_place.TestcontainersConfig
 import com.example.seoul_restaurant_recsys_place.config.REQUEST_ID_MDC_KEY
-import com.example.seoul_restaurant_recsys_place.domain.ReviewCreated
+import com.example.seoul_restaurant_recsys_place.domain.VisitRatingChanged
 import com.example.seoul_restaurant_recsys_place.support.LogCapture
 import com.example.seoul_restaurant_recsys_place.support.kv
 import com.networknt.schema.SchemaRegistry
@@ -27,13 +27,13 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** Redis(Testcontainers) 스트림 `place.review-created`에 실제로 XADD 한 결과를 읽어 확인한다. */
+/** Redis(Testcontainers) 스트림 `place.visit-rating-changed`에 실제로 XADD 한 결과를 읽어 확인한다. */
 @SpringBootTest
 @Import(TestcontainersConfig::class)
-class ReviewStreamPublisherTest {
+class VisitRatingStreamPublisherTest {
 
     @Autowired
-    lateinit var publisher: ReviewStreamPublisher
+    lateinit var publisher: VisitRatingStreamPublisher
 
     @Autowired
     lateinit var redis: StringRedisTemplate
@@ -46,23 +46,22 @@ class ReviewStreamPublisherTest {
     lateinit var jsonMapper: JsonMapper
 
     private val schema = SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12)
-        .getSchema(Path.of("../contracts/events/place.review-created.json").readText())
+        .getSchema(Path.of("../contracts/events/place.visit-rating-changed.json").readText())
 
-    private fun event() = ReviewCreated(
+    private fun event(rating: Int? = 5) = VisitRatingChanged(
         eventId = UUID.randomUUID(),
         occurredAt = Instant.parse("2026-11-16T03:12:45.123456Z"),
-        reviewId = 17,
         userId = 42,
         restaurantId = 913,
-        rating = 5,
+        rating = rating,
     )
 
     private fun entries() = redis.opsForStream<String, String>()
-        .read(StreamOffset.fromStart(ReviewStreamPublisher.STREAM)).orEmpty()
+        .read(StreamOffset.fromStart(VisitRatingStreamPublisher.STREAM)).orEmpty()
 
     @BeforeEach
     fun clean() {
-        redis.delete(ReviewStreamPublisher.STREAM)
+        redis.delete(VisitRatingStreamPublisher.STREAM)
     }
 
     @Test
@@ -81,7 +80,7 @@ class ReviewStreamPublisherTest {
         assertEquals(emptyList(), schema.validate(value).map { it.toString() })
         assertEquals("gw-1", value.get("requestId").stringValue())
         assertEquals(event.eventId.toString(), value.get("eventId").stringValue())
-        assertEquals(17, value.get("reviewId").intValue())
+        assertFalse(value.has("reviewId"))
         assertEquals(42, value.get("userId").intValue())
         assertEquals(913, value.get("restaurantId").intValue())
         assertEquals(5, value.get("rating").intValue())
@@ -93,9 +92,26 @@ class ReviewStreamPublisherTest {
 
     @Test
     fun `스키마 검증기는 계약 위반을 잡는다 (검증 자체의 확인)`() {
-        val invalid = jsonMapper.readTree("""{"eventId":"x","occurredAt":"2026-11-16T03:12:45Z","reviewId":17,"userId":0,"restaurantId":913,"rating":6}""")
+        val invalid = jsonMapper.readTree("""{"eventId":"x","occurredAt":"2026-11-16T03:12:45Z","userId":0,"restaurantId":913,"rating":6}""")
 
         assertFalse(schema.validate(invalid).isEmpty())
+    }
+
+    @Test
+    fun `일기가 모두 지워진 이벤트는 rating이 JSON null이고 계약을 통과한다`() {
+        publisher.publish(event(rating = null))
+
+        val value = jsonMapper.readTree(entries().single().value["payload"])
+        assertTrue(value.has("rating") && value.get("rating").isNull)
+        assertEquals(emptyList(), schema.validate(value).map { it.toString() })
+    }
+
+    @Test
+    fun `계약의 예시 두 개는 스키마를 통과한다`() {
+        val contract = jsonMapper.readTree(Path.of("../contracts/events/place.visit-rating-changed.json").readText())
+        val examples = contract.get("examples")
+        assertEquals(2, examples.size())
+        (0 until examples.size()).forEach { i -> assertEquals(emptyList(), schema.validate(examples.get(i)).map { it.toString() }) }
     }
 
     @Test
@@ -109,33 +125,34 @@ class ReviewStreamPublisherTest {
 
     @Test
     fun `stream-max-len=100이면 1000건 발행 뒤 XLEN이 100 이상 300 이하다`() {
-        val capped = ReviewStreamPublisher(redis, jsonMapper, streamMaxLen = 100)
+        val capped = VisitRatingStreamPublisher(redis, jsonMapper, streamMaxLen = 100)
 
         repeat(1000) { capped.publish(event()) }
 
-        val length = redis.opsForStream<String, String>().size(ReviewStreamPublisher.STREAM)!!
+        val length = redis.opsForStream<String, String>().size(VisitRatingStreamPublisher.STREAM)!!
         println("XLEN after 1000 publishes with MAXLEN ~ 100: $length")
         assertTrue(length in 100..300, "XLEN=$length")
     }
 
     @Test
-    fun `Redis가 멈추면 예외 없이 0점5초 안에 반환하고 WARN에 eventId, reviewId, reason을 남긴다`() {
+    fun `Redis가 멈추면 예외 없이 0점5초 안에 반환하고 WARN에 eventId, userId, restaurantId, reason을 남긴다`() {
         publisher.publish(event()) // 연결을 먼저 맺어 둔다
         val docker = redisContainer.dockerClient
         val event = event()
         docker.pauseContainerCmd(redisContainer.containerId).exec()
         try {
-            LogCapture(ReviewStreamPublisher::class.java).use { logs ->
+            LogCapture(VisitRatingStreamPublisher::class.java).use { logs ->
                 val started = System.nanoTime()
                 publisher.publish(event)
                 val elapsed = Duration.ofNanos(System.nanoTime() - started)
 
                 println("publish (paused redis) took ${elapsed.toMillis()} ms")
                 assertTrue(elapsed < Duration.ofMillis(500), "took $elapsed")
-                val warn = logs.withMessage("review event publish failed").single()
+                val warn = logs.withMessage("visit rating event publish failed").single()
                 assertEquals("WARN", warn.level.toString())
                 assertEquals(event.eventId.toString(), warn.kv("eventId").toString())
-                assertEquals(event.reviewId, warn.kv("reviewId"))
+                assertEquals(event.userId, warn.kv("userId"))
+                assertEquals(event.restaurantId, warn.kv("restaurantId"))
                 assertTrue((warn.kv("reason") as String).isNotBlank())
             }
         } finally {
