@@ -230,6 +230,18 @@ class PlacePersistenceAdapterTest {
         assertEquals(listOf("인기", southWest[0], "동북"), firstThree)
     }
 
+    /** QA 1회차 Important: id 가 커도 SQL 이 넘치지 않고 Kotlin 과 같은 값을 낸다 */
+    @Test
+    fun `SQL scatterKey는 큰 id에서도 넘치지 않고 Kotlin scatterKey와 같다`() {
+        val ids = listOf(1L, 627_342L, 3_474_701_544L, 4_294_967_296L + 7, Long.MAX_VALUE)
+
+        val fromSql = ids.map { id ->
+            jdbc.sql("SELECT ${PlacePersistenceAdapter.SCATTER_KEY_SQL} FROM (SELECT :id::bigint AS id) t").param("id", id).query(Long::class.java).single()
+        }
+
+        assertEquals(ids.map { SpreadGrid.scatterKey(it) }, fromSql)
+    }
+
     @Test
     fun `spreadOverGrid는 bbox 경계 위의 가게도 가장 가까운 칸에 넣는다`() {
         insertRestaurant("동북-모서리", 127.1, 37.6)

@@ -88,10 +88,11 @@ object SpreadGrid {
     /**
      * 칸 안에서 뽑는 순서. 가게 id 를 섞은 값(곱셈 해시, 0 ~ 2^32-1)이라 같은 화면이면 늘 같은 가게가 나오고,
      * 칸 가운데에 몰려 바둑판처럼 보이지 않는다 (front-map-dots.md 2026-12-26 변경). 후보 조회 SQL 도 같은 식을 쓴다.
+     * id 를 먼저 2^32 로 나눈 나머지로 줄이고 곱하는 수를 2^31 보다 작게 둬서, SQL bigint 곱셈이 넘치지 않는다.
      */
-    fun scatterKey(id: Long): Long = Math.floorMod(id * SCATTER_MULTIPLIER, SCATTER_MODULUS)
+    fun scatterKey(id: Long): Long = Math.floorMod(Math.floorMod(id, SCATTER_MODULUS) * SCATTER_MULTIPLIER, SCATTER_MODULUS)
 
-    const val SCATTER_MULTIPLIER = 2654435761L
+    const val SCATTER_MULTIPLIER = 1597334677L
     const val SCATTER_MODULUS = 4294967296L
 
     fun cellWidth(bbox: BoundingBox) = (bbox.maxLng - bbox.minLng) / COLS

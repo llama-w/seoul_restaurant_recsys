@@ -301,7 +301,9 @@ class TasteScoreTest {
 
         val (_, ordered) = rankByTaste(places, bbox, TasteProfile.NONE)
 
-        assertEquals(listOf(2L, 4L, 3L, 1L, 5L), ordered.map { it.id })
+        // 메뉴 있는 서남쪽 두 곳(2, 3)은 칸 안 순서(scatterKey)대로, 그 사이에 동북쪽 메뉴 가게 4
+        val (firstWest, secondWest) = listOf(2L, 3L).sortedBy { SpreadGrid.scatterKey(it) }
+        assertEquals(listOf(firstWest, 4L, secondWest, 1L, 5L), ordered.map { it.id })
     }
 
     @Test
