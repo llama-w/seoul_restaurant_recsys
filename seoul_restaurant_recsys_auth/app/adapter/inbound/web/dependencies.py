@@ -213,9 +213,13 @@ def get_update_nickname_use_case(session: SessionDep) -> UpdateNicknameUseCase:
     return UpdateNicknameService(SqlUserRepository(session))
 
 
-def get_delete_account_use_case(session: SessionDep) -> DeleteAccountUseCase:
+def get_delete_account_use_case(
+    request: Request, session: SessionDep
+) -> DeleteAccountUseCase:
     return DeleteAccountService(
         SqlUserRepository(session),
+        SqlUserIdentityRepository(session),
+        request.app.state.apple_client,
         SqlUserDeletionOutboxRepository(session),
         SystemClock(),
     )

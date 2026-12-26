@@ -53,6 +53,13 @@ class SqlUserIdentityRepository:
         await self._session.execute(delete(UserModel).where(UserModel.id == user_id))
         return await self._find(provider, provider_user_id)
 
+    async def has_provider(self, user_id: int, provider: str) -> bool:
+        linked = select(UserIdentityModel.user_id).where(
+            UserIdentityModel.user_id == user_id,
+            UserIdentityModel.provider == provider,
+        )
+        return (await self._session.execute(linked.limit(1))).first() is not None
+
     async def _find(self, provider: str, provider_user_id: str) -> int | None:
         return (
             await self._session.execute(

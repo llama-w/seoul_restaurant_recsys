@@ -6,6 +6,7 @@ from app.application.port_out.token_issuer import AccessToken
 from app.domain.oauth import OAuthAttempt
 from app.domain.token import RefreshToken
 from app.domain.user import User
+from app.domain.user_deletion import UserDeleted
 
 NOW = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
 
@@ -82,6 +83,11 @@ class FakeUserRepository:
         for key, user in self.users.items():
             if user.id == user_id:
                 self.users[key] = replace(user, nickname=nickname)
+
+    async def delete(self, user_id: int) -> bool:
+        before = len(self.users)
+        self.users = {k: u for k, u in self.users.items() if u.id != user_id}
+        return len(self.users) < before
 
     def add_synthetic(self, email: str) -> User:
         user = User(id=self._next_id, email=email, password_hash=None)
@@ -211,6 +217,20 @@ class FakeUserIdentityRepository:
             self.nicknames[self._next_id] = nickname
             self._next_id += 1
         return self.identities[key]
+
+    async def has_provider(self, user_id: int, provider: str) -> bool:
+        return any(
+            owner == user_id and key[0] == provider
+            for key, owner in self.identities.items()
+        )
+
+
+class FakeUserDeletionOutbox:
+    def __init__(self):
+        self.events: list[UserDeleted] = []
+
+    async def add(self, event: UserDeleted) -> None:
+        self.events.append(event)
 
 
 class SequenceNicknames:

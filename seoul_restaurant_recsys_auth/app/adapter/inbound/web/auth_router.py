@@ -22,6 +22,7 @@ from app.adapter.inbound.web.schemas import (
     AccountDeletedResponse,
     ApiResponse,
     AppleTokenRequest,
+    DeleteMeRequest,
     KakaoTokenRequest,
     LoggedOutResponse,
     LoginRequest,
@@ -157,7 +158,11 @@ async def update_me(
 
 @router.delete("/me")
 async def delete_me(
-    request: Request, user_id: UserIdDep, use_case: DeleteAccountDep
+    request: Request,
+    user_id: UserIdDep,
+    use_case: DeleteAccountDep,
+    body: DeleteMeRequest | None = None,
 ) -> ApiResponse[AccountDeletedResponse]:
-    await use_case.execute(user_id, request_id_of(request))
+    apple_code = body.appleAuthorizationCode if body else None
+    await use_case.execute(user_id, request_id_of(request), apple_code)
     return ApiResponse(code=OK, result=AccountDeletedResponse(id=user_id))

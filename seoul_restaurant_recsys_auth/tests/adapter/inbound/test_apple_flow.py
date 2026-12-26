@@ -15,12 +15,16 @@ from app.core.logging import JsonFormatter
 from app.main import create_app
 from tests.fake_apple import (
     NONCE,
+    PRIVATE_KEY,
+    REFRESH_TOKEN,
     FakeApple,
     apple_settings,
     identity_token,
 )
 
 TOKEN = "/api/v1/auth/apple/token"
+ME = "/api/v1/auth/me"
+CODE = "apple-authorization-code-raw"
 
 
 @pytest.fixture
@@ -217,3 +221,97 @@ async def test_identity_token_is_in_no_log_or_error_response(client, logs):
     for secret in (good, bad, NONCE):
         assert secret not in text_
         assert secret not in rejected.text
+
+
+async def apple_user(client, engine) -> str:
+    assert (await apple_login(client)).status_code == 200
+    [(user_id,)] = await rows(engine, "SELECT id FROM users")
+    return str(user_id)
+
+
+async def withdraw(client, user_id: str, body: dict | None = None) -> httpx.Response:
+    headers = {"X-User-Id": user_id}
+    if body is None:
+        return await client.delete(ME, headers=headers)
+    return await client.request("DELETE", ME, headers=headers, json=body)
+
+
+async def counts(engine) -> tuple[int, int]:
+    [row] = await rows(
+        engine,
+        "SELECT (SELECT count(*) FROM users), "
+        "(SELECT count(*) FROM user_deletion_outbox)",
+    )
+    return row
+
+
+@pytest.mark.parametrize("body", [None, {}, {"appleAuthorizationCode": None}])
+async def test_apple_user_without_code_is_400_and_kept(client, engine, fake, body):
+    user_id = await apple_user(client, engine)
+
+    response = await withdraw(client, user_id, body)
+
+    assert error_of(response) == (400, 400, "AUTH_APPLE_REAUTH_REQUIRED")
+    assert await counts(engine) == (1, 0)
+    assert fake.calls == []
+
+
+async def test_apple_user_with_code_is_revoked_and_deleted(client, engine, fake):
+    user_id = await apple_user(client, engine)
+
+    response = await withdraw(client, user_id, {"appleAuthorizationCode": CODE})
+
+    assert response.json() == {
+        "code": 200,
+        "result": {"id": int(user_id), "deleted": True},
+    }
+    assert fake.calls == ["exchange", "revoke"]
+    assert fake.token_requests[0]["code"] == CODE
+    assert fake.revoke_requests[0]["token"] == REFRESH_TOKEN
+    assert await counts(engine) == (0, 1)
+
+
+async def test_invalid_grant_is_400_and_keeps_user(client, engine, fake):
+    user_id = await apple_user(client, engine)
+    fake.token_response = (400, {"error": "invalid_grant"})
+
+    response = await withdraw(client, user_id, {"appleAuthorizationCode": CODE})
+
+    assert error_of(response) == (400, 400, "AUTH_APPLE_INVALID_CODE")
+    assert await counts(engine) == (1, 0)
+
+
+async def test_apple_5xx_still_deletes(client, engine, fake, logs):
+    user_id = await apple_user(client, engine)
+    fake.revoke_response = (500, {"error": "boom"})
+
+    response = await withdraw(client, user_id, {"appleAuthorizationCode": CODE})
+
+    assert response.status_code == 200
+    assert await counts(engine) == (0, 1)
+    assert "apple revoke skipped" in logs()
+
+
+async def test_apple_user_is_deleted_without_keys(make_client, engine, fake):
+    async with await make_client() as client:
+        user_id = await apple_user(client, engine)
+    async with await make_client(apple_private_key="") as client:
+        response = await withdraw(client, user_id, {"appleAuthorizationCode": CODE})
+
+    assert response.status_code == 200
+    assert fake.calls == []
+    assert await counts(engine) == (0, 1)
+
+
+async def test_withdraw_leaks_no_secret(client, engine, fake, logs):
+    user_id = await apple_user(client, engine)
+    body = {"appleAuthorizationCode": CODE}
+    fake.token_response = (400, {"error": "invalid_grant"})
+    rejected = await withdraw(client, user_id, body)
+    fake.token_response = (200, {"refresh_token": REFRESH_TOKEN})
+    deleted = await withdraw(client, user_id, body)
+
+    everything = logs() + rejected.text + deleted.text
+    client_secret = fake.token_requests[0]["client_secret"]
+    for secret in (CODE, REFRESH_TOKEN, client_secret, PRIVATE_KEY.splitlines()[1]):
+        assert secret not in everything
