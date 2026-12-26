@@ -24,19 +24,10 @@ public enum SeoulBoundaries {
 
     /// 등장방형 투영으로 틀 안에 비율을 지켜 가운데 맞춘다. 북쪽이 위다. 구 이름 → 외곽선마다 점들
     public static func project(_ shapes: [DistrictShape], width: Double, height: Double) -> [String: [[(x: Double, y: Double)]]] {
-        let all = shapes.flatMap { $0.rings.flatMap { $0 } }
-        guard let minLng = all.map(\.lng).min(), let maxLng = all.map(\.lng).max(),
-              let minLat = all.map(\.lat).min(), let maxLat = all.map(\.lat).max() else { return [:] }
-        let k = cos((minLat + maxLat) / 2 * .pi / 180)
-        let spanX = (maxLng - minLng) * k, spanY = maxLat - minLat
-        guard spanX > 0, spanY > 0 else { return [:] }
-        let scale = min(width / spanX, height / spanY)
-        let offsetX = (width - spanX * scale) / 2, offsetY = (height - spanY * scale) / 2
+        guard let frame = GeoFrame(rings: shapes.flatMap(\.rings), width: width, height: height) else { return [:] }
         var out: [String: [[(x: Double, y: Double)]]] = [:]
         for shape in shapes {
-            out[shape.name] = shape.rings.map { ring in
-                ring.map { c in (x: offsetX + (c.lng - minLng) * k * scale, y: offsetY + (maxLat - c.lat) * scale) }
-            }
+            out[shape.name] = shape.rings.map { $0.map(frame.point) }
         }
         return out
     }
