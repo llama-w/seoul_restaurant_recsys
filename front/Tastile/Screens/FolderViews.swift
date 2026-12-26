@@ -96,7 +96,7 @@ struct FolderScreen: View {
                     }
                     ForEach(places) { place in card(place) }
                 } else if model.failedPlaces.contains(folderId) {
-                    EmptyState(emoji: "📁", text: "폴더를 불러오지 못했어요", id: "folder.failed") {
+                    EmptyState(emoji: "📁", text: "리스트를 불러오지 못했어요", id: "folder.failed") {
                         Button("다시 시도") { Task { await model.loadPlaces(folderId: folderId) } }
                             .buttonStyle(.secondaryAction)
                     }
@@ -110,10 +110,21 @@ struct FolderScreen: View {
         .task { await model.loadPlaces(folderId: folderId) }
         .onDisappear { model.dismissMessage() }
         .background(DesignTokens.background.ignoresSafeArea())
-        .navigationTitle("폴더")
+        .navigationTitle(folder.map { "\($0.emoji) \($0.name)" } ?? "리스트")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .toolbar {
+            // 제목은 리스트 이름이다. 누르면 이름 바꾸기 (front-visit-diary.md 2-3)
+            if let folder {
+                ToolbarItem(placement: .principal) {
+                    Button { editing = true } label: {
+                        Text("\(folder.emoji) \(folder.name)")
+                            .font(.rounded(.headline)).foregroundStyle(DesignTokens.onSurface).lineLimit(1)
+                    }
+                    .accessibilityHint("이름 바꾸기")
+                    .accessibilityIdentifier("folder.title")
+                }
+            }
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if let folder, let places {
                     ShareLink(item: ShareText.folder(folder, places: places)) { Image(systemName: "square.and.arrow.up") }
@@ -138,8 +149,8 @@ struct FolderScreen: View {
                     }
             }
         }
-        .confirmationDialog("폴더를 지울까요? 저장한 가게는 남아요", isPresented: $confirmsDelete, titleVisibility: .visible) {
-            Button("폴더 지우기", role: .destructive) {
+        .confirmationDialog("리스트를 지울까요? 저장한 가게는 남아요", isPresented: $confirmsDelete, titleVisibility: .visible) {
+            Button("리스트 지우기", role: .destructive) {
                 Task { if await model.delete(id: folderId) { onDeleted() } }
             }
         }

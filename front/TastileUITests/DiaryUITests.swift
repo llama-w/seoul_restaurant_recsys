@@ -60,7 +60,7 @@ final class DiaryUITests: XCTestCase {
     func testTabIsDiaryBookWithThreeSegments() {
         logIn()
         XCTAssertTrue(app.buttons["tab.records"].label.contains("일기장"))
-        for name in ["일기", "지도", "저장"] {
+        for name in ["일기", "지도", "즐겨찾기"] {
             XCTAssertTrue(app.segmentedControls.buttons[name].waitForExistence(timeout: 10), name)
         }
     }

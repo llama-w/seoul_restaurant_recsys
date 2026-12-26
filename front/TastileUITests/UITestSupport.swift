@@ -31,9 +31,9 @@ extension XCUIApplication {
 }
 
 extension XCUIApplication {
-    /// 일기장의 `저장` 칸 (폴더와 즐겨찾기)
+    /// 일기장의 `즐겨찾기` 칸 (폴더와 즐겨찾기)
     func openSaved() {
-        let saved = segmentedControls.buttons["저장"]
+        let saved = segmentedControls.buttons["즐겨찾기"]
         if saved.waitForExistence(timeout: 10) { saved.tap() }
     }
 

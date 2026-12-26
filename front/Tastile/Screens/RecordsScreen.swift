@@ -11,7 +11,7 @@ enum RecordsSegment: String, CaseIterable, Hashable {
         switch self {
         case .diary: "일기"
         case .map: "지도"
-        case .saved: "저장"
+        case .saved: "즐겨찾기"
         }
     }
 }
@@ -219,11 +219,11 @@ struct RecordsScreen: View {
 
     private var saved: some View {
         VStack(spacing: DesignTokens.Space.md) {
-            Text("📁 내 폴더")
+            Text("📁 내 맛집 리스트")
                 .font(.rounded(.headline)).foregroundStyle(DesignTokens.onSurface)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityAddTraits(.isHeader)
-            if folders.loadFailed { ErrorText(message: "폴더를 불러오지 못했어요") }
+            if folders.loadFailed { ErrorText(message: "리스트를 불러오지 못했어요") }
             FolderRow(folders: folders.folders, savedCount: bookmarks.items.count,
                       onAll: { path.append(.allSaved) }, onOpen: { path.append(.folder($0.id)) })
         }

@@ -25,7 +25,7 @@ struct FolderForm: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: DesignTokens.Space.md) {
-                TextField("폴더 이름 (\(FolderModel.maxNameLength)자까지)", text: $name)
+                TextField("리스트 이름 (\(FolderModel.maxNameLength)자까지)", text: $name)
                     .font(.rounded(.body))
                     .padding(DesignTokens.Space.md)
                     .whiteCard()
@@ -49,7 +49,7 @@ struct FolderForm: View {
             .padding(DesignTokens.Space.md)
         }
         .background(DesignTokens.background.ignoresSafeArea())
-        .navigationTitle(folder == nil ? "새 폴더" : "폴더 고치기")
+        .navigationTitle(folder == nil ? "새 리스트" : "리스트 고치기")
         .navigationBarTitleDisplayMode(.inline)
         // 저장 없이 나가면 폼의 오류를 지운다. 저장한 뒤의 문구(가게 넣기 실패)는 고르기 창이 보인다
         .onDisappear { if !saved { model.dismissMessage() } }

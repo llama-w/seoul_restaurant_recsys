@@ -6,7 +6,7 @@ import Observation
 @MainActor @Observable
 public final class FolderModel {
     public static let failureMessage = "저장하지 못했어요"
-    public static let checkFailureMessage = "들어 있는 폴더를 확인하지 못했어요"
+    public static let checkFailureMessage = "들어 있는 리스트를 확인하지 못했어요"
     public static let maxNameLength = 20
     public static let defaultEmoji = "📁"
     /// 고를 수 있는 폴더 그림
@@ -220,12 +220,12 @@ public final class FolderModel {
 
     private static func message(for errorCode: String?) -> String {
         switch errorCode {
-        case "PLACE_FOLDER_NAME_DUPLICATE": "같은 이름의 폴더가 있어요"
-        case "PLACE_FOLDER_LIMIT": "폴더는 50개까지 만들 수 있어요"
-        case "PLACE_FOLDER_PLACE_LIMIT": "한 폴더에는 500곳까지 넣을 수 있어요"
+        case "PLACE_FOLDER_NAME_DUPLICATE": "같은 이름의 리스트가 있어요"
+        case "PLACE_FOLDER_LIMIT": "리스트는 50개까지 만들 수 있어요"
+        case "PLACE_FOLDER_PLACE_LIMIT": "한 리스트에는 500곳까지 넣을 수 있어요"
         case "PLACE_BOOKMARK_LIMIT": "저장은 500곳까지 할 수 있어요"
-        case "PLACE_INVALID_FOLDER": "폴더 이름이나 그림을 확인해 주세요"
-        case "PLACE_FOLDER_NOT_FOUND": "폴더를 찾을 수 없어요"
+        case "PLACE_INVALID_FOLDER": "리스트 이름이나 그림을 확인해 주세요"
+        case "PLACE_FOLDER_NOT_FOUND": "리스트를 찾을 수 없어요"
         default: failureMessage
         }
     }
