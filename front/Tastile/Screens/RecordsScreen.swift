@@ -225,6 +225,9 @@ struct RecordsScreen: View {
     private var records: some View {
         VStack(spacing: DesignTokens.Space.md) {
             if let count = myReviews.placeCount { LevelCard(placeCount: count) }
+            if !myReviews.visited.isEmpty {
+                ConquestBoardView(model: myReviews) { path.append(.placeDiaries($0)) }
+            }
             Picker("보기", selection: $segment) {
                 ForEach(RecordsSegment.allCases, id: \.self) { item in
                     Text(item.title).tag(item).accessibilityIdentifier("records.segment.\(item.rawValue)")

@@ -27,6 +27,9 @@ struct ProfileScreen: View {
                 VStack(spacing: DesignTokens.Space.sm) {
                     profileCard
                     if session.isLoggedIn { tasteRow; logoutRow }
+                    NavigationLink { LicensesScreen() } label: { row("오픈소스 고지") }
+                        .buttonStyle(.pressable)
+                        .accessibilityIdentifier("profile.licenses")
                     #if DEBUG
                     if developer.isUnlocked { DeveloperSection(session: session, api: api) }
                     versionLine

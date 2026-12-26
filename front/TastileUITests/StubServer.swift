@@ -42,6 +42,16 @@ final class StubServer {
         }
     }
 
+    /// 일기가 있을 때 다녀온 가게 목록에 더하는 가게 (서울 정복판 확인용, 일기는 없다)
+    var extraVisited: [[String: Any]] = []
+
+    static func visitedPlace(id: Int, name: String, address: String, count: Int, on day: String) -> [String: Any] {
+        ["place": ["id": id, "name": name, "category": "JAPANESE", "lat": 37.55, "lng": 126.92,
+                   "reviewCount": count, "ratingAvg": 4.0, "roadAddress": address],
+         "visitCount": count,
+         "latest": ["id": 900 + id, "visitedOn": day, "rating": 4, "content": NSNull(), "tags": [String]()]]
+    }
+
     var baseURL: String { "http://127.0.0.1:\(listener.port?.rawValue ?? 0)" }
 
     init() throws {
@@ -132,7 +142,7 @@ final class StubServer {
         case ("GET", 4):
             guard let latest = sorted.first else { return ["items": [Any]()] }
             return ["items": [["place": Self.place, "visitCount": diaries.count,
-                               "latest": latest.filter { ["id", "visitedOn", "rating", "content", "tags"].contains($0.key) }]]]
+                               "latest": latest.filter { ["id", "visitedOn", "rating", "content", "tags"].contains($0.key) }]] + extraVisited]
         case ("POST", 3):
             return addDiary(body)
         case ("PATCH", 3):

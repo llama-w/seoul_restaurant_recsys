@@ -7,7 +7,7 @@ struct PlaceRow: View {
 
     var body: some View {
         HStack(spacing: DesignTokens.Space.md) {
-            EmojiBadge(emoji: CategoryLabel.emoji(for: item.category))
+            CategoryTileView(category: item.category)
             VStack(alignment: .leading, spacing: DesignTokens.Space.xs) {
                 Text(item.name).font(.rounded(.body)).foregroundStyle(DesignTokens.onSurface).lineLimit(1)
                 HStack(spacing: 6) {

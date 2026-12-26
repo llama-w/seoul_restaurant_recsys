@@ -38,12 +38,16 @@ final class ListsHomeUITests: XCTestCase {
         return element
     }
 
-    func testTwoTabsAndStartsOnLists() {
+    /// 탭 3개: 맛집 리스트(처음) · 지도 · 일기장 (front-trip-look.md 인수 조건 9)
+    func testThreeTabsAndStartsOnLists() {
         let lists = app.buttons["tab.lists"]
         XCTAssertTrue(lists.waitForExistence(timeout: 10))
         XCTAssertTrue(lists.isSelected)
-        XCTAssertTrue(app.buttons["tab.records"].exists)
-        XCTAssertFalse(app.buttons["tab.map"].exists)
+        let map = app.buttons["tab.map"], records = app.buttons["tab.records"]
+        XCTAssertTrue(map.exists)
+        XCTAssertTrue(records.exists)
+        XCTAssertLessThan(lists.frame.minX, map.frame.minX)
+        XCTAssertLessThan(map.frame.minX, records.frame.minX)
     }
 
     func testListsHomeOrder() {
@@ -92,5 +96,13 @@ final class ListsHomeUITests: XCTestCase {
         let area = wait("lists.area")
         expectation(for: NSPredicate(format: "label CONTAINS '📍 을지로역 근처'"), evaluatedWith: area)
         waitForExpectations(timeout: 10)
+    }
+
+    /// 추천 카드마다 업종 색 타일 (front-trip-look.md 인수 조건 14)
+    func testRecommendCardsHaveTiles() {
+        let card = app.element("lists.recommend.1")
+        XCTAssertTrue(card.waitForExistence(timeout: 15))
+        // 카드는 읽기 프로그램에 한 요소로 묶이므로 타일의 업종 이름이 카드 이름에 들어간다
+        XCTAssertTrue(card.label.contains("한식"), card.label)
     }
 }

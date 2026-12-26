@@ -8,6 +8,9 @@ final class AppEnvironment {
     let api: APIClient
     let session: SessionModel
     let recommend: RecommendModel
+    let map: MapModel
+    let location: LocationModel
+    let naver = NaverAuth()
     let onboarding: OnboardingModel
     let profile: ProfileModel
     let bookmarks: BookmarkModel
@@ -26,11 +29,14 @@ final class AppEnvironment {
         session = SessionModel(api: api, tokens: tokens, webAuth: WebAuthSession())
         let recommend = RecommendModel(api: api, session: session, store: UserDefaultsAreaStore())
         self.recommend = recommend
-        // 온보딩을 마치거나 취향을 바꾸면 추천을 다시 불러 바로 반영한다
-        onboarding = OnboardingModel(api: api, session: session, onFinished: { recommend.load() })
-        profile = ProfileModel(api: api, session: session, onTasteSaved: { recommend.load() })
-        // 즐겨찾기를 바꾸면 맛집 리스트로 돌아올 때 추천을 다시 부른다 (place-bookmarks.md)
-        let bookmarks = BookmarkModel(api: api, session: session, onChanged: { recommend.markStale() })
+        let map = MapModel(api: api, session: session)
+        self.map = map
+        location = LocationModel(map: map, provider: CoreLocationProvider())
+        // 온보딩을 마치거나 취향을 바꾸면 추천과 지도를 다시 불러 바로 반영한다
+        onboarding = OnboardingModel(api: api, session: session, onFinished: { recommend.load(); map.reload() })
+        profile = ProfileModel(api: api, session: session, onTasteSaved: { recommend.load(); map.reload() })
+        // 즐겨찾기를 바꾸면 맛집 리스트나 지도로 돌아올 때 다시 부른다 (place-bookmarks.md)
+        let bookmarks = BookmarkModel(api: api, session: session, onChanged: { recommend.markStale(); map.markStale() })
         self.bookmarks = bookmarks
         let publicLists = PublicListsModel(api: api)
         self.publicLists = publicLists
@@ -39,6 +45,7 @@ final class AppEnvironment {
         // 폴더에 넣으면 저장도 된다: 저장 목록을 다시 받는다
         let folders = FolderModel(api: api, session: session, onPlaceSaved: {
             recommend.markStale()
+            map.markStale()
             Task { await bookmarks.load() }
         }, onChanged: { publicLists.markStale() })
         self.folders = folders
@@ -46,6 +53,7 @@ final class AppEnvironment {
         bookmarks.onSaved = { folders.pick($0) }
         bookmarks.onChanged = {
             recommend.markStale()
+            map.markStale()
             publicLists.markStale() // 저장을 풀면 공개 폴더에서도 빠진다
             Task { await folders.load() }
         }

@@ -203,7 +203,7 @@ struct PublicListCardRow: View {
     var body: some View {
         Button(action: onOpen) {
             HStack(alignment: .top, spacing: DesignTokens.Space.md) {
-                ListArt(emoji: card.emoji)
+                CategoryGridArt(categories: card.categories)
                 VStack(alignment: .leading, spacing: DesignTokens.Space.xs) {
                     Text(card.name).font(.rounded(.headline)).foregroundStyle(DesignTokens.onSurface)
                     Text(card.owner.nickname).font(.footnote).foregroundStyle(DesignTokens.onSurfaceVariant)
