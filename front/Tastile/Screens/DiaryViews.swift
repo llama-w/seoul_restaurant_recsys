@@ -230,20 +230,25 @@ struct DiaryMapPanel: View {
     @State private var selectedId: Int?
 
     var body: some View {
-        VStack(spacing: DesignTokens.Space.sm) {
+        // 고른 가게 카드는 지도 아래쪽에 겹쳐 보인다 (지도 밑에 두면 탭 막대에 가려진다)
+        ZStack(alignment: .bottom) {
             DiaryMapView(places: model.visited, selectedId: selectedId) { selectedId = $0 }
-                .frame(height: DesignTokens.Size.diaryMap)
-                .clipShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.panel))
                 .accessibilityIdentifier("diary.map")
             if let visited = model.visited.first(where: { $0.id == selectedId }) {
                 Button { onOpenPlace(visited.place) } label: { card(visited) }
                     .buttonStyle(.pressable)
                     .accessibilityIdentifier("diary.map.card.\(visited.id)")
+                    .padding(DesignTokens.Space.sm)
             } else {
                 Text(model.visited.isEmpty ? MyReviewsModel.emptyText : "점을 누르면 그날의 일기가 보여요")
                     .font(.footnote).foregroundStyle(DesignTokens.onSurfaceVariant)
+                    .padding(.horizontal, DesignTokens.Space.md).padding(.vertical, DesignTokens.Space.xs)
+                    .background(DesignTokens.surfaceLowest.opacity(0.9), in: Capsule())
+                    .padding(DesignTokens.Space.sm)
             }
         }
+        .frame(height: DesignTokens.Size.diaryMap)
+        .clipShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.panel))
     }
 
     private func card(_ visited: VisitedPlace) -> some View {
