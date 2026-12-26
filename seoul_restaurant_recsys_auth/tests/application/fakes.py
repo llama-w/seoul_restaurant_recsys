@@ -223,3 +223,41 @@ class SequenceNicknames:
     def __call__(self) -> str:
         self.calls += 1
         return self._nicknames.pop(0)
+
+
+class FakeAppleClient:
+    """Apple 대역. 서명 검증 대신 정해 둔 클레임을 돌려준다. *_error 를 주면 그 호출이 던진다."""
+
+    def __init__(
+        self,
+        claims: dict | None = None,
+        *,
+        verify_error: Exception | None = None,
+        exchange_error: Exception | None = None,
+        revoke_error: Exception | None = None,
+    ):
+        self.configured = True
+        self.claims = claims or {}
+        self.verify_error = verify_error
+        self.exchange_error = exchange_error
+        self.revoke_error = revoke_error
+        self.calls: list[str] = []
+        self.revoked: list[str] = []
+
+    async def verify_identity_token(self, token: str) -> dict:
+        self.calls.append("verify")
+        if self.verify_error:
+            raise self.verify_error
+        return self.claims
+
+    async def exchange_code(self, code: str) -> str:
+        self.calls.append("exchange")
+        if self.exchange_error:
+            raise self.exchange_error
+        return f"refresh-of-{code}"
+
+    async def revoke(self, refresh_token: str) -> None:
+        self.calls.append("revoke")
+        if self.revoke_error:
+            raise self.revoke_error
+        self.revoked.append(refresh_token)

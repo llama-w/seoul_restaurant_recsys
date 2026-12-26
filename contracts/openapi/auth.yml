@@ -1,0 +1,130 @@
+# auth 공개 API. 정본 스펙: spec/features/auth-apple-login.md (탈퇴는 auth-account-deletion.md)
+# auth(제공자)와 front(호출자)가 이 파일을 기준으로 맞춘다. 지금은 아래 두 경로만 적는다.
+openapi: 3.1.0
+info:
+  title: auth public API
+  version: 1.0.0
+  description: |
+    Apple 로그인과 계정 삭제. 모든 응답은 공통 래퍼 `{code, result}`이고 `code`는 HTTP 상태와 같다 (spec/convention/api.md).
+
+    오류 (`result.errorCode`):
+    - 400 `AUTH_APPLE_REAUTH_REQUIRED`: Apple 유저가 `appleAuthorizationCode` 없이 탈퇴를 불렀다
+    - 400 `AUTH_APPLE_INVALID_CODE`: Apple 이 code 를 거절했다 (`invalid_grant`). 계정은 지우지 않는다
+    - 400 `AUTH_INVALID_REQUEST`: 탈퇴 본문 형식이 잘못됐다
+    - 401 `AUTH_APPLE_INVALID_TOKEN`: identityToken 의 서명·iss·aud·exp·nonce 중 하나가 틀렸거나 본문 형식이 잘못됐다
+    - 401 `AUTH_AUTH_REQUIRED`
+    - 503 `AUTH_APPLE_UNAVAILABLE`: Apple 공개키를 5초 안에 못 받았거나 Apple 키 설정이 비어 있다
+servers:
+  - url: http://localhost:9000
+    description: gateway
+paths:
+  /api/v1/auth/apple/token:
+    post:
+      operationId: loginWithApple
+      summary: Apple identityToken 으로 로그인 (처음이면 가입)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppleTokenRequest'
+      responses:
+        '200':
+          description: 기존 로그인과 같은 토큰 응답
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenEnvelope'
+        '401':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /api/v1/auth/me:
+    delete:
+      operationId: deleteMe
+      summary: 계정 삭제
+      description: |
+        Apple 유저는 새로 받은 `appleAuthorizationCode`를 본문에 넣는다. auth 가 Apple 토큰을 취소한 뒤 지운다.
+        Apple 장애(5초 초과·5xx)나 키 설정이 없으면 취소를 건너뛰고 지운다.
+        이메일·카카오 유저는 본문 없이 부른다 (보내도 무시한다).
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteMeRequest'
+      responses:
+        '200':
+          description: 지운 유저
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountDeletedEnvelope'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    Error:
+      description: 오류
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+  schemas:
+    AppleTokenRequest:
+      type: object
+      required: [identityToken, nonce]
+      properties:
+        identityToken: { type: string }
+        nonce:
+          type: string
+          description: 해시 전 원문. Apple 요청에는 SHA-256 16진수를 넣는다
+    DeleteMeRequest:
+      type: object
+      properties:
+        appleAuthorizationCode: { type: [string, 'null'] }
+    TokenEnvelope:
+      type: object
+      required: [code, result]
+      properties:
+        code: { type: integer }
+        result:
+          type: object
+          required: [accessToken, refreshToken, tokenType, expiresIn]
+          properties:
+            accessToken: { type: string }
+            refreshToken: { type: string }
+            tokenType: { type: string, const: Bearer }
+            expiresIn: { type: integer }
+    AccountDeletedEnvelope:
+      type: object
+      required: [code, result]
+      properties:
+        code: { type: integer }
+        result:
+          type: object
+          required: [id, deleted]
+          properties:
+            id: { type: integer, format: int64 }
+            deleted: { type: boolean }
+    ErrorEnvelope:
+      type: object
+      required: [code, result]
+      properties:
+        code: { type: integer }
+        result:
+          type: object
+          required: [errorCode, message]
+          properties:
+            errorCode: { type: string }
+            message: { type: string }

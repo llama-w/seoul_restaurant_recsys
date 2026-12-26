@@ -36,6 +36,11 @@ class KakaoTokenRequest(BaseModel):
     verifier: str
 
 
+class AppleTokenRequest(BaseModel):
+    identityToken: str
+    nonce: str
+
+
 class SignupResponse(BaseModel):
     id: int
     email: str
