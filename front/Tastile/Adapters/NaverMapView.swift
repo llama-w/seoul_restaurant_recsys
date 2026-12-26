@@ -341,13 +341,19 @@ enum PinImage {
         return circle(canvas: max(diameter, touchSize) + 4, diameter: diameter, border: 2, text: "\(count)")
     }
 
-    private static func circle(canvas: CGFloat, diameter: CGFloat, border: CGFloat, text: String? = nil) -> UIImage {
+    /// 일기장 지도 점: 색은 최근 별점 (front-visit-diary.md 2-2)
+    static func diaryDot(_ color: Color) -> UIImage {
+        circle(canvas: touchSize, diameter: 18, border: 2, fill: UIColor(color))
+    }
+
+    private static func circle(canvas: CGFloat, diameter: CGFloat, border: CGFloat, text: String? = nil,
+                               fill: UIColor = UIColor(DesignTokens.warmOrange)) -> UIImage {
         let renderer = UIGraphicsImageRenderer(size: CGSize(width: canvas, height: canvas))
         return renderer.image { ctx in
             let inset = (canvas - diameter) / 2
             let rect = CGRect(x: inset, y: inset, width: diameter, height: diameter).insetBy(dx: border / 2, dy: border / 2)
             ctx.cgContext.setShadow(offset: CGSize(width: 0, height: 1), blur: 2, color: UIColor.black.withAlphaComponent(0.25).cgColor)
-            UIColor(DesignTokens.warmOrange).setFill()
+            fill.setFill()
             ctx.cgContext.fillEllipse(in: rect)
             ctx.cgContext.setShadow(offset: .zero, blur: 0)
             UIColor.white.setStroke()

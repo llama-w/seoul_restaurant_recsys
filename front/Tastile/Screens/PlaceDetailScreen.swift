@@ -1,7 +1,7 @@
 import SwiftUI
 import TastileCore
 
-/// 식당 상세: 목록에서 넘긴 값 + 메뉴(place-menus.md) + 리뷰 선택 버튼 개수(place-review-tags.md). 사진·항목별 평점은 데이터가 없어 그리지 않는다.
+/// 식당 상세: 목록에서 넘긴 값 + 메뉴(place-menus.md) + 방문자가 고른 버튼 개수(place-review-tags.md) + 내 일기 수. 사진·항목별 평점은 데이터가 없어 그리지 않는다.
 struct PlaceDetailScreen: View {
     let place: PlaceSummary
     let api: any TastileAPI
@@ -10,6 +10,9 @@ struct PlaceDetailScreen: View {
     /// 비로그인이 하트를 누르면 (로그인하면 이 상세로 돌아온다)
     let onLogin: () -> Void
     let onWriteReview: () -> Void
+    /// 이 가게의 내 일기 수. 0이면 `내 일기 N편` 줄을 그리지 않는다
+    var myDiaryCount: Int = 0
+    var onMyDiaries: (() -> Void)?
     /// 많은 순, 0명 제외. 비었으면 영역을 그리지 않는다
     @State private var tagCounts: [ReviewTagCount] = []
     /// 비었으면 카드를 그리지 않는다
@@ -42,11 +45,24 @@ struct PlaceDetailScreen: View {
             }
         }
         .safeAreaInset(edge: .bottom) {
-            Button(action: onWriteReview) { Text("평점 남기기 ✍️") }
-                .buttonStyle(.primaryAction)
-                .accessibilityIdentifier("detail.writeReview")
-                .padding(.horizontal, DesignTokens.Space.md).padding(.vertical, DesignTokens.Space.sm)
-                .background(DesignTokens.background)
+            VStack(spacing: DesignTokens.Space.sm) {
+                if myDiaryCount > 0, let onMyDiaries {
+                    Button(action: onMyDiaries) {
+                        HStack {
+                            Text("내 일기 \(myDiaryCount)편")
+                            Image(systemName: "chevron.right")
+                        }
+                        .font(.rounded(.subheadline)).foregroundStyle(DesignTokens.primary)
+                    }
+                    .buttonStyle(.pressable)
+                    .accessibilityIdentifier("detail.myDiaries")
+                }
+                Button(action: onWriteReview) { Text("일기 쓰기 ✍️") }
+                    .buttonStyle(.primaryAction)
+                    .accessibilityIdentifier("detail.writeReview")
+            }
+            .padding(.horizontal, DesignTokens.Space.md).padding(.vertical, DesignTokens.Space.sm)
+            .background(DesignTokens.background)
         }
     }
 
@@ -72,7 +88,7 @@ struct PlaceDetailScreen: View {
         .whiteCard(radius: DesignTokens.Radius.panel)
     }
 
-    /// `한식 · ★ 4.8 (342)`. 리뷰가 없으면 `한식 · 아직 리뷰 없음`
+    /// `한식 · ★ 4.8 · 342명 다녀감`. 다녀간 사람이 없으면 `한식 · 아직 다녀간 사람 없음`
     private var rating: some View {
         HStack(spacing: 6) {
             Text(CategoryLabel.label(for: place.category))
@@ -80,7 +96,8 @@ struct PlaceDetailScreen: View {
             if place.ratingAvg != nil {
                 Image(systemName: "star.fill").foregroundStyle(DesignTokens.starAmber).imageScale(.small)
                 Text(RatingFormat.ratingText(place.ratingAvg))
-                Text(RatingFormat.reviewCountText(place.reviewCount))
+                Text("·")
+                Text(RatingFormat.visitorsLabel(place.reviewCount))
             } else {
                 Text(RatingFormat.noReviewYetText)
             }

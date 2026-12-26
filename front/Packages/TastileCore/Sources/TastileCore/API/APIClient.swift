@@ -81,8 +81,20 @@ public actor APIClient: TastileAPI {
         try decode(PlaceList.self, try await send(Requests.bookmarks(base: baseURL, token: token))).items
     }
 
-    public func myReviews(token: String) async throws -> [MyReviewItem] {
-        try decode(MyReviewList.self, try await send(Requests.myReviews(base: baseURL, token: token))).items
+    public func myReviews(token: String, placeId: Int?, cursor: String?) async throws -> MyReviewPage {
+        try decode(MyReviewPage.self, try await send(Requests.myReviews(base: baseURL, token: token, placeId: placeId, cursor: cursor)))
+    }
+
+    public func myVisitedPlaces(token: String) async throws -> [VisitedPlace] {
+        try decode(VisitedPlaceList.self, try await send(Requests.myVisitedPlaces(base: baseURL, token: token))).items
+    }
+
+    public func updateReview(reviewId: Int, patch: DiaryPatch, token: String) async throws {
+        _ = try await send(Requests.updateReview(base: baseURL, reviewId: reviewId, patch: patch, token: token))
+    }
+
+    public func deleteReview(reviewId: Int, token: String) async throws {
+        _ = try await send(Requests.deleteReview(base: baseURL, reviewId: reviewId, token: token))
     }
 
     public func setBookmark(placeId: Int, saved: Bool, token: String) async throws {

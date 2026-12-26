@@ -88,7 +88,7 @@ struct PublicListsScreen: View {
             }
         case .empty:
             EmptyState(emoji: "🗺️", text: Self.emptyText, id: "lists.empty") {
-                Button("내 폴더로 가기", action: onShowFolders)
+                Button("내 리스트로 가기", action: onShowFolders)
                     .buttonStyle(.primaryAction)
                     .accessibilityIdentifier("lists.showFolders")
             }

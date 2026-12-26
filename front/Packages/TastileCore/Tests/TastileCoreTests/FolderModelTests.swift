@@ -190,16 +190,16 @@ struct FolderModelTests {
         folders.pick(place)
         await folders.toggle(folderId: 1)
         #expect(folders.checked == [])
-        #expect(folders.message == "한 폴더에는 500곳까지 넣을 수 있어요")
+        #expect(folders.message == "한 리스트에는 500곳까지 넣을 수 있어요")
     }
 
     @Test func errorCodesHaveTheirOwnMessage() async {
         let expected = [
-            "PLACE_FOLDER_NAME_DUPLICATE": "같은 이름의 폴더가 있어요",
-            "PLACE_FOLDER_LIMIT": "폴더는 50개까지 만들 수 있어요",
+            "PLACE_FOLDER_NAME_DUPLICATE": "같은 이름의 리스트가 있어요",
+            "PLACE_FOLDER_LIMIT": "리스트는 50개까지 만들 수 있어요",
             "PLACE_BOOKMARK_LIMIT": "저장은 500곳까지 할 수 있어요",
-            "PLACE_INVALID_FOLDER": "폴더 이름이나 그림을 확인해 주세요",
-            "PLACE_FOLDER_NOT_FOUND": "폴더를 찾을 수 없어요",
+            "PLACE_INVALID_FOLDER": "리스트 이름이나 그림을 확인해 주세요",
+            "PLACE_FOLDER_NOT_FOUND": "리스트를 찾을 수 없어요",
             "SOMETHING_ELSE": "저장하지 못했어요",
         ]
         for (code, message) in expected {

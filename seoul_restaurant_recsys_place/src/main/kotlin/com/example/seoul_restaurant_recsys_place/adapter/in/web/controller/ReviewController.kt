@@ -7,26 +7,21 @@ import com.example.seoul_restaurant_recsys_place.adapter.`in`.web.common.parseRe
 import com.example.seoul_restaurant_recsys_place.adapter.`in`.web.common.parseReviewPatch
 import com.example.seoul_restaurant_recsys_place.adapter.`in`.web.common.parseUserId
 import com.example.seoul_restaurant_recsys_place.adapter.`in`.web.dto.response.DeletedReviewResponse
-import com.example.seoul_restaurant_recsys_place.adapter.`in`.web.dto.response.PublicReviewListResponse
 import com.example.seoul_restaurant_recsys_place.adapter.`in`.web.dto.response.ReviewResponse
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.CreateReviewCommand
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.CreateReviewUseCase
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.EditReviewUseCase
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.MissingUserIdException
-import com.example.seoul_restaurant_recsys_place.application.port.`in`.PublicReviewsUseCase
-import com.example.seoul_restaurant_recsys_place.domain.ReviewCursor
 import com.example.seoul_restaurant_recsys_place.domain.VisitDates
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.DeleteMapping
-import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
-import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import tools.jackson.databind.json.JsonMapper
 import java.time.Clock
@@ -36,7 +31,6 @@ import java.time.Clock
 class ReviewController(
     private val createReview: CreateReviewUseCase,
     private val editReview: EditReviewUseCase,
-    private val publicReviews: PublicReviewsUseCase,
     private val jsonMapper: JsonMapper,
     private val clock: Clock,
 ) {
@@ -55,18 +49,6 @@ class ReviewController(
         )
         val review = createReview.create(command)
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse(HttpStatus.CREATED.value(), ReviewResponse.from(review)))
-    }
-
-    // 로그인 선택. 헤더가 있으면 형식을 검사하고 mine 표시에 쓴다. 검증 순서: X-User-Id → 경로 id → cursor
-    @GetMapping("/{id}/reviews")
-    fun listPublic(
-        @PathVariable id: String,
-        @RequestHeader(name = "X-User-Id", required = false) userId: String?,
-        @RequestParam(required = false) cursor: String?,
-    ): ApiResponse<PublicReviewListResponse> {
-        val viewer = userId?.let { parseUserId(it) }
-        val restaurantId = parseRestaurantId(id)
-        return ApiResponse.ok(PublicReviewListResponse.from(publicReviews.list(restaurantId, viewer, ReviewCursor.decode(cursor))))
     }
 
     @PatchMapping("/reviews/{reviewId}")

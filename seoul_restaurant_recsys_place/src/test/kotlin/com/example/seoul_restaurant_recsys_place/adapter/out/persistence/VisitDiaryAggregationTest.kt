@@ -39,13 +39,13 @@ class VisitDiaryAggregationTest {
             """.trimIndent()
         ).param("name", name).param("category", category).query(Long::class.java).single()
 
-    private fun diary(user: Long, place: Long, rating: Int, visitedOn: String, visibility: String = "PRIVATE", tags: List<String> = emptyList()): Long {
+    private fun diary(user: Long, place: Long, rating: Int, visitedOn: String, tags: List<String> = emptyList()): Long {
         val id = jdbc.sql(
             """
-            INSERT INTO review (restaurant_id, user_id, rating, visited_on, visibility)
-            VALUES (:p, :u, :r, CAST(:d AS date), :v) RETURNING id
+            INSERT INTO review (restaurant_id, user_id, rating, visited_on)
+            VALUES (:p, :u, :r, CAST(:d AS date)) RETURNING id
             """.trimIndent()
-        ).param("p", place).param("u", user).param("r", rating).param("d", visitedOn).param("v", visibility)
+        ).param("p", place).param("u", user).param("r", rating).param("d", visitedOn)
             .query(Long::class.java).single()
         tags.forEach { jdbc.sql("INSERT INTO review_tag (review_id, tag) VALUES (:id, :t)").param("id", id).param("t", it).update() }
         return id
@@ -81,14 +81,6 @@ class VisitDiaryAggregationTest {
 
         assertEquals(4, jdbc.effectiveRating(1, place))
         assertEquals(null, jdbc.effectiveRating(2, place))
-    }
-
-    @Test
-    fun `비공개 일기도 집계에 들어간다`() {
-        val place = restaurant("a")
-        diary(user = 1, place = place, rating = 5, visitedOn = "2026-12-20", visibility = "PRIVATE")
-
-        assertEquals(1 to BigDecimal("5.00"), stat(place))
     }
 
     @Test

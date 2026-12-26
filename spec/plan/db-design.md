@@ -45,7 +45,7 @@
 인덱스: `(review_count desc)`
 분리 이유: 리뷰마다 갱신되는 값을 좌표가 든 넓은 행과 분리해 갱신 비용을 줄이고, 깨져도 재집계로 복구한다.
 
-### review
+### review (방문 일기, [place-visit-diary](../features/place-visit-diary.md), [front-visit-diary](../features/front-visit-diary.md))
 | 컬럼 | 타입 | 비고 |
 |---|---|---|
 | id | bigint PK | |
@@ -53,11 +53,13 @@
 | user_id | bigint NOT NULL | FK 없음 (auth 소유) |
 | rating | smallint NOT NULL | CHECK 1~5 |
 | content | text NULL | |
+| visited_on | date NOT NULL | 간 날짜 (V12). 기존 행은 작성일(서울)로 채웠다 |
 | created_at | timestamptz | |
 
-제약: `(user_id, restaurant_id)` UNIQUE (유저당 음식점당 리뷰 1개)
-인덱스: `(restaurant_id)`, `(user_id, created_at)`
-- 추천(engine=taste)은 매 요청 그 유저의 리뷰 전부를 `restaurant`(PK)와 붙여 읽는다(소분류·별점). 유니크 제약의 `(user_id, restaurant_id)` 인덱스로 찾는다. 한 유저 리뷰 3,000건에서 0.6ms (2026-12-11, [place-taste-recommend](../features/place-taste-recommend.md))
+한 가게에 일기를 여러 편 쓸 수 있다 (V12에서 `(user_id, restaurant_id)` UNIQUE를 지웠다). 일기는 항상 비공개다 (V13에서 `visibility`를 지웠다).
+인덱스: `(restaurant_id)`, `(user_id, restaurant_id, visited_on DESC, id DESC)`, `(user_id, visited_on DESC, id DESC)`
+- 한 사람의 그 가게 "최근 일기"는 `visited_on DESC, id DESC`의 첫 행이다. 가게 평균, 취향 점수, 추천 이벤트는 이 행의 별점을 쓴다.
+- 추천(engine=taste)은 매 요청 그 유저의 일기를 `restaurant`(PK)와 붙여 읽는다(소분류·별점). `(user_id, restaurant_id, ...)` 인덱스로 찾는다.
 
 ### user_food_preference (12일차, [user-onboarding](../features/user-onboarding.md))
 | 컬럼 | 타입 | 비고 |

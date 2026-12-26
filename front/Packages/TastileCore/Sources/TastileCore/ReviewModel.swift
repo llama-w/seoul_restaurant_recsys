@@ -20,17 +20,37 @@ public final class ReviewModel {
     public private(set) var asksFiveStars = false
     /// 201 뒤 "지도 새로고침" 신호
     public var onReviewed: @MainActor () -> Void
+    /// 간 날짜 (서울 날짜로 보낸다). 새로 쓰면 오늘
+    public var visitedOn: Date
+    /// 고르는 범위: 2000-01-01 ~ 오늘 (서버 규칙과 같다)
+    public let dateRange: ClosedRange<Date>
+    /// 고치는 일기 (nil이면 새로 쓴다)
+    public let editing: MyReviewItem?
 
     private let api: TastileAPI
     private let session: SessionModel
 
-    public init(place: PlaceSummary, api: TastileAPI, session: SessionModel,
+    public init(place: PlaceSummary, api: TastileAPI, session: SessionModel, editing: MyReviewItem? = nil,
+                now: @escaping @Sendable () -> Date = { Date() },
                 onReviewed: @escaping @MainActor () -> Void) {
         self.place = place
         self.api = api
         self.session = session
         self.onReviewed = onReviewed
+        self.editing = editing
+        let today = DiaryRules.day(from: DiaryRules.dayString(now()))!
+        dateRange = DiaryRules.day(from: DiaryRules.firstDay)!...today
+        visitedOn = editing?.visitedOn.flatMap(DiaryRules.day(from:)) ?? today
+        if let editing {
+            rating = editing.rating
+            content = editing.content ?? ""
+            tags = Set(editing.tags.compactMap(ReviewTag.init(rawValue:)))
+        }
     }
+
+    public static let notice = "일기는 나만 봐요. 별점은 이름 없이 가게 평균에 들어가요"
+    public static let placeholder = "오늘 이 집 어땠나요?"
+    public var submitTitle: String { editing == nil ? "일기 저장" : "고친 내용 저장" }
 
     public var isOverLimit: Bool { ReviewDraft.codePointCount(content) > ReviewDraft.maxContentLength }
 
@@ -113,7 +133,8 @@ public final class ReviewModel {
         message = nil
         let draft: ReviewDraft
         do {
-            draft = try ReviewDraft.validate(rating: rating, content: content, tags: tags)
+            draft = try ReviewDraft.validate(rating: rating, content: content, tags: tags,
+                                             visitedOn: DiaryRules.dayString(visitedOn))
         } catch {
             message = "평점과 내용을 확인해 주세요"
             return nil
@@ -125,7 +146,12 @@ public final class ReviewModel {
             // 만료면 세션이 한 번 갱신해 다시 보낸다 (401 은 처리 전에 거절된 것이라 중복 등록되지 않는다)
             try await session.authorized { token in
                 guard let token else { throw APIError.loginRequired }
-                try await api.createReview(placeId: place.id, draft: draft, token: token)
+                if let editing {
+                    let patch = Self.patch(from: editing, to: draft)
+                    if !patch.isEmpty { try await api.updateReview(reviewId: editing.reviewId, patch: patch, token: token) }
+                } else {
+                    try await api.createReview(placeId: place.id, draft: draft, token: token)
+                }
             }
             onReviewed()
             return .reviewed
@@ -139,10 +165,21 @@ public final class ReviewModel {
         }
     }
 
+    /// 저장된 일기와 다른 필드만 담는다. 한 줄 평가를 비우면 `content: null`
+    static func patch(from saved: MyReviewItem, to draft: ReviewDraft) -> DiaryPatch {
+        var patch = DiaryPatch()
+        if draft.rating != saved.rating { patch.rating = draft.rating }
+        if draft.content != saved.content { patch.content = .some(draft.content) }
+        let savedTags = ReviewTag.ordered(Set(saved.tags.compactMap(ReviewTag.init(rawValue:))))
+        if draft.tags != savedTags { patch.tags = draft.tags }
+        if draft.visitedOn != saved.visitedOn { patch.visitedOn = draft.visitedOn }
+        return patch
+    }
+
     private static func message(for error: Error) -> String {
         guard case .client(let code, _)? = error as? APIError else { return "잠시 후 다시 시도해 주세요" }
         switch code {
-        case "PLACE_REVIEW_DUPLICATE": return "이미 리뷰를 남긴 곳이에요"
+        case "PLACE_REVIEW_NOT_FOUND": return "지워졌거나 없는 일기예요"
         case "PLACE_RESTAURANT_NOT_FOUND": return "문을 닫았거나 없는 가게예요"
         case "PLACE_INVALID_REVIEW": return "평점과 내용을 확인해 주세요"
         default: return "잠시 후 다시 시도해 주세요"

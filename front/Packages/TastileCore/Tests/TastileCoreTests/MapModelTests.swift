@@ -428,7 +428,7 @@ struct MapModelTests {
         rig.model.reload(bounds: b1)
         await waitUntil { rig.api.recommendCalls.count == 1 }
         rig.model.reviewed()
-        #expect(rig.model.toast == "리뷰를 남겼어요")
+        #expect(rig.model.toast == "일기를 남겼어요")
         await waitUntil { rig.api.recommendCalls.count == 2 }
         try? await Task.sleep(for: .milliseconds(30))
         #expect(rig.api.recommendCalls.count == 2)

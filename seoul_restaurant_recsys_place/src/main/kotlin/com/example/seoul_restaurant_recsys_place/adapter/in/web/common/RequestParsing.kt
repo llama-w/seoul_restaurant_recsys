@@ -56,7 +56,7 @@ internal fun parseRestaurantId(raw: String): Long =
 
 /**
  * 일기 쓰기 본문 `{"rating": 1~5 정수, "content": 문자열|null, "tags": [버튼 코드]|null,
- * "visitedOn": "YYYY-MM-DD"|null, "visibility": "PRIVATE"|"PUBLIC"|null}`. 형식 오류는 모두 PLACE_INVALID_REVIEW.
+ * "visitedOn": "YYYY-MM-DD"|null}`. 모르는 키는 무시한다. 형식 오류는 모두 PLACE_INVALID_REVIEW.
  */
 internal fun parseNewReview(jsonMapper: JsonMapper, raw: String?, today: LocalDate): NewReview {
     val node = reviewBody(jsonMapper, raw)
@@ -66,7 +66,6 @@ internal fun parseNewReview(jsonMapper: JsonMapper, raw: String?, today: LocalDa
         reviewString(node.get("content"), "content"),
         reviewTags(node.get("tags")) ?: emptyList(),
         reviewString(node.get("visitedOn"), "visitedOn"),
-        reviewString(node.get("visibility"), "visibility"),
         today,
     )
 }
@@ -82,7 +81,6 @@ internal fun parseReviewPatch(jsonMapper: JsonMapper, raw: String?, today: Local
         content = reviewString(node.get("content"), "content"),
         tags = reviewTags(node.get("tags")),
         visitedOn = reviewString(node.get("visitedOn"), "visitedOn"),
-        visibility = reviewString(node.get("visibility"), "visibility"),
         today = today,
     )
 }

@@ -89,25 +89,25 @@ struct TitlePill: View {
     }
 }
 
-/// 레벨 카드: `Lv.N`, 등급과 리뷰 수, 다음 등급까지 진행 막대
+/// 레벨 카드: `Lv.N`, 등급과 다녀온 가게 수, 다음 등급까지 진행 막대 (front-visit-diary.md 5절)
 struct LevelCard: View {
-    let reviewCount: Int
+    let placeCount: Int
 
     var body: some View {
         let language = AppLanguage.device
-        let level = TasteLevel.level(reviewCount: reviewCount)
+        let level = TasteLevel.level(reviewCount: placeCount)
         VStack(alignment: .leading, spacing: DesignTokens.Space.sm) {
             HStack(spacing: DesignTokens.Space.sm) {
                 Text("Lv.\(level.number)")
                     .font(.rounded(.footnote)).foregroundStyle(.white)
                     .padding(.horizontal, DesignTokens.Space.sm).padding(.vertical, DesignTokens.Space.xs)
                     .background(DesignTokens.warmOrange, in: Capsule())
-                Text("\(level.name(language)) · 리뷰 \(reviewCount)개")
+                Text("\(level.name(language)) · \(placeCount)곳")
                     .font(.rounded(.headline)).foregroundStyle(DesignTokens.onSurface)
             }
-            if let progress = TasteLevel.progress(reviewCount: reviewCount) {
+            if let progress = TasteLevel.progress(reviewCount: placeCount) {
                 bar(progress.fraction)
-                Text("\(progress.next.name(language))까지 \(progress.remaining)개")
+                Text("\(progress.next.name(language))까지 \(progress.remaining)곳")
                     .font(.caption).foregroundStyle(DesignTokens.onSurfaceVariant)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             } else {

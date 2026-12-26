@@ -1,7 +1,6 @@
 package com.example.seoul_restaurant_recsys_place.adapter.`in`.web.common
 
 import com.example.seoul_restaurant_recsys_place.domain.InvalidReviewException
-import com.example.seoul_restaurant_recsys_place.domain.Visibility
 import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -16,16 +15,14 @@ class ReviewRequestParsingTest {
     private val today = LocalDate.of(2026, 12, 25)
 
     @Test
-    fun `쓰기 본문에서 간 날짜와 공개 여부를 읽는다`() {
+    fun `쓰기 본문에서 간 날짜를 읽고 visibility는 무시한다`() {
         val review = parseNewReview(json, """{"rating":4,"visitedOn":"2026-12-01","visibility":"PUBLIC"}""", today)
         assertEquals(LocalDate.of(2026, 12, 1), review.visitedOn)
-        assertEquals(Visibility.PUBLIC, review.visibility)
     }
 
     @Test
     fun `쓰기 본문의 visitedOn이 문자열이 아니면 오류`() {
         assertFailsWith<InvalidReviewException> { parseNewReview(json, """{"rating":4,"visitedOn":20261201}""", today) }
-        assertFailsWith<InvalidReviewException> { parseNewReview(json, """{"rating":4,"visibility":1}""", today) }
     }
 
     @Test
@@ -39,7 +36,7 @@ class ReviewRequestParsingTest {
     @Test
     fun `빈 객체는 아무것도 바꾸지 않는 고치기다`() {
         val p = parseReviewPatch(json, "{}", today)
-        assertNull(p.rating); assertFalse(p.contentGiven); assertNull(p.tags); assertNull(p.visitedOn); assertNull(p.visibility)
+        assertNull(p.rating); assertFalse(p.contentGiven); assertNull(p.tags); assertNull(p.visitedOn)
     }
 
     @Test

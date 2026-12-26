@@ -17,19 +17,19 @@ headers {
 body:json {
   {
     "rating": 4,
-    "visibility": "PUBLIC"
+    "content": "고친 한 줄"
   }
 }
 
 docs {
   6번을 먼저 실행한다.
-  보낸 값(rating, content, tags, visitedOn, visibility)만 바꾼다. `content`에 `null`을 보내면 지운다.
+  보낸 값(rating, content, tags, visitedOn)만 바꾼다. `content`에 `null`을 보내면 지운다.
   없는 일기와 남의 일기는 `404 PLACE_REVIEW_NOT_FOUND`다.
 }
 
 tests {
-  test("200 PUBLIC", () => {
+  test("200 updated", () => {
     expect(res.status).to.equal(200);
-    expect(res.body.result.visibility).to.equal("PUBLIC");
+    expect(res.body.result.rating).to.equal(4);
   });
 }

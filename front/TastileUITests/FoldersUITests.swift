@@ -31,6 +31,7 @@ final class FoldersUITests: XCTestCase {
         app.openRecordsLoggedOut()
         app.pasteDevToken("stub-token")
         app.skipOnboarding()
+        app.openSaved()
     }
 
     private func wait(_ id: String, line: UInt = #line) -> XCUIElement {
@@ -119,10 +120,10 @@ final class FoldersUITests: XCTestCase {
         name.tap()
         name.typeText("부산 여행")
         wait("folder.save").tap()
-        XCTAssertTrue(app.staticTexts["같은 이름의 폴더가 있어요"].waitForExistence(timeout: 10))
-        app.navigationBars["새 폴더"].buttons.firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["같은 이름의 리스트가 있어요"].waitForExistence(timeout: 10))
+        app.navigationBars["새 리스트"].buttons.firstMatch.tap()
         _ = wait("folderPicker.new")
-        XCTAssertFalse(app.staticTexts["같은 이름의 폴더가 있어요"].waitForExistence(timeout: 2))
+        XCTAssertFalse(app.staticTexts["같은 이름의 리스트가 있어요"].waitForExistence(timeout: 2))
 
         server.failsFolderCreate = false
         server.failsFolderPut = true
@@ -161,6 +162,10 @@ final class FoldersUITests: XCTestCase {
         logIn(largeText: true, textSize: "UICTContentSizeCategoryAccessibilityXXXL") // 주인공 영역이 다 지나갈 만큼 길게
         app.buttons["tab.records"].tap()
         _ = wait("folders.all")
+        // `즐겨찾기` 칸을 누를 때 XCUITest가 화면을 내렸으므로 맨 위로 돌린다
+        app.swipeDown()
+        app.swipeDown()
+        Thread.sleep(forTimeInterval: 1)
         XCTAssertTrue(try isMint(statusBarColor()), "맨 위")
         shot("records-top")
         // 조금만 스크롤: 상태 막대와 바로 아래 주인공 영역의 색이 이어진다
@@ -211,6 +216,24 @@ final class FoldersUITests: XCTestCase {
     /// `heroTop`(DDF3EA)은 빨강보다 초록이 뚜렷이 크다. 크림 바탕은 그렇지 않다
     private func isMint(_ rgb: [UInt8]) -> Bool { Int(rgb[1]) - Int(rgb[0]) > 10 }
 
+    /// 리스트 화면 제목은 리스트 이름이고, 누르면 이름을 바꾼다 (front-visit-diary.md 2-3)
+    func testListTitleIsItsNameAndTappingItRenames() {
+        logIn()
+        XCTAssertTrue(app.staticTexts["📁 내 맛집 리스트"].waitForExistence(timeout: 10))
+        saveIntoNewFolder(shots: "title")
+        wait("folders.card.1").tap()
+        let title = wait("folder.title")
+        XCTAssertTrue(title.label.contains("부산 여행"), title.label)
+        title.tap()
+        let name = wait("folder.name")
+        name.tap()
+        name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 10)) // `부산 여행`을 지운다
+        name.typeText("을지로 노포")
+        wait("folder.save").tap()
+        XCTAssertTrue(app.element("folder.title").label.contains("을지로 노포"))
+        XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS '폴더'")).firstMatch.exists)
+    }
+
     func testSavedAllAndDetailShareAndDelete() {
         logIn()
         saveIntoNewFolder(shots: "delete")
@@ -224,7 +247,7 @@ final class FoldersUITests: XCTestCase {
         wait("folders.card.1").tap()
         wait("folder.menu").tap()
         app.buttons["지우기"].tap()
-        app.buttons["폴더 지우기"].tap()
+        app.buttons["리스트 지우기"].tap()
         _ = wait("folders.all")
         XCTAssertFalse(app.element("folders.card.1").exists)
 
