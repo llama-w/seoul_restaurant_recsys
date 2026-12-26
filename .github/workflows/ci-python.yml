@@ -5,6 +5,8 @@ on:
     branches: [develop, main]
   push:
     branches: [develop, main]
+  # deploy.yml 이 배포 전에 같은 검사를 다시 부른다 (spec/features/infra-deploy-vm.md 4절)
+  workflow_call:
 
 jobs:
   check:
