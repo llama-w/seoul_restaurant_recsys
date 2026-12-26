@@ -383,3 +383,11 @@ final class FakeWebAuth: WebAuthenticator {
         return try result.get()
     }
 }
+
+final class FakeAreaStore: AreaStore, @unchecked Sendable {
+    private let lock = NSLock()
+    private var saved: RecommendArea?
+    init(_ area: RecommendArea? = nil) { saved = area }
+    func load() -> RecommendArea? { lock.withLock { saved } }
+    func save(_ area: RecommendArea) { lock.withLock { saved = area } }
+}
