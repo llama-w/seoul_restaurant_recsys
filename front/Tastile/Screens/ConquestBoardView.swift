@@ -2,7 +2,7 @@ import SwiftUI
 import TastileCore
 
 /// 일기장 맨 위 "나의 서울 정복" 판 (front-trip-look.md 3절, front-conquest-dong.md 3절).
-/// 서울 판: 25개 구를 진한 정도로. 다녀온 구를 누르면 구 판: 그 구의 동 경계와 다녀온 가게 점. 동을 누르면 그 동의 가게 시트
+/// 서울 판: 25개 구를 진한 정도로. 다녀온 구를 누르면 구 판: 그 구의 동을 진한 정도로. 동을 누르면 그 동의 가게 시트
 struct ConquestBoardView: View {
     let model: MyReviewsModel
     /// 시트에서 가게를 고르면 (그 가게의 내 일기 화면으로 간다)
@@ -113,15 +113,6 @@ struct ConquestBoardView: View {
                            label: "\(dong.name) \(count)번", id: "diary.board.dong.\(dong.name)") {
                         if count > 0 { opened = Dong(gu: gu, name: dong.name) } else { flash(dong.name) }
                     }
-                }
-                ForEach(board.places(in: gu)) { item in
-                    let p = frame.point(Coordinate(lat: item.place.lat, lng: item.place.lng))
-                    Circle().fill(DesignTokens.warmOrange)
-                        .overlay(Circle().stroke(Color.white, lineWidth: 1.5))
-                        .frame(width: 8, height: 8)
-                        .position(x: p.x, y: p.y)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
                 }
             }
         }
