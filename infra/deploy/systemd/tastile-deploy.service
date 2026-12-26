@@ -1,0 +1,9 @@
+# deploy 브랜치를 보고 배포한다 (spec/features/infra-deploy-vm.md 4절). bootstrap.sh timers 단계가 ~/.config/systemd/user 에 복사한다
+[Unit]
+Description=Tastile pull deploy
+
+[Service]
+Type=oneshot
+WorkingDirectory=/srv/tastile
+ExecStart=/bin/sh /srv/tastile/infra/deploy/pull-deploy.sh
+TimeoutStartSec=15min
