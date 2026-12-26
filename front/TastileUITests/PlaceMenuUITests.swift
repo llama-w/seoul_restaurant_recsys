@@ -16,7 +16,7 @@ final class PlaceMenuUITests: XCTestCase {
         app.launchEnvironment["TASTILE_API_BASE_URL"] = server.baseURL
         app.disableHeroAnimation()
         app.launch()
-        let card = app.element("place.row.1")
+        let card = app.element("lists.recommend.1")
         XCTAssertTrue(card.waitForExistence(timeout: 20))
         card.tap()
 

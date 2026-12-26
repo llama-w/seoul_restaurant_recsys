@@ -2,7 +2,7 @@ import SwiftUI
 import TastileCore
 
 struct RootTabView: View {
-    enum Tab: String { case map, lists, records }
+    enum Tab: String { case lists, records }
 
     let env: AppEnvironment
 
@@ -11,7 +11,7 @@ struct RootTabView: View {
         NavBarStyle.apply()
     }
 
-    @State private var tab: Tab = .map
+    @State private var tab: Tab = .lists
     @State private var recordsSegment: RecordsSegment = .diary
     @State private var showsLogin = false
     @State private var foldersRequest = 0
@@ -62,20 +62,15 @@ struct RootTabView: View {
     }
 
     private static let items = [
-        CustomTabBar.Item(id: Tab.map.rawValue, title: "지도", icon: "map", selectedIcon: "map.fill"),
         CustomTabBar.Item(id: Tab.lists.rawValue, title: "맛집 리스트", icon: "heart.text.square",
                           selectedIcon: "heart.text.square.fill"),
         CustomTabBar.Item(id: Tab.records.rawValue, title: "일기장", icon: "book.closed", selectedIcon: "book.closed.fill"),
     ]
 
+    /// 일기를 쓰거나 고친 뒤: 추천은 다음에 맛집 리스트를 열 때 다시 부른다
     private func reviewed() {
-        env.map.reviewed()
+        env.recommend.markStale()
         env.myReviews.reviewed()
-    }
-
-    private func showOnMap(_ place: PlaceSummary) {
-        env.map.focus(on: place)
-        tab = .map
     }
 
     private func showFolders() {
@@ -109,19 +104,17 @@ struct RootTabView: View {
         // 상세의 `평점 남기기`와 지도 시트 아래가 막대 뒤에 가려진다. 그래서 위아래로 쌓는다
         VStack(spacing: 0) {
             TabView(selection: $tab) {
-                MapScreen(model: env.map, location: env.location, session: env.session, naver: env.naver, api: env.api,
-                          bookmarks: env.bookmarks, myReviews: env.myReviews, onLogin: { showsLogin = true }, onReviewed: reviewed)
-                                    .tag(Tab.map).toolbar(.hidden, for: .tabBar)
-                PublicListsScreen(lists: env.publicLists, likes: env.listLikes, session: env.session, api: env.api,
-                                  onLogin: { showsLogin = true }, onSelectPlace: showOnMap, onShowFolders: showFolders)
+                PublicListsScreen(lists: env.publicLists, likes: env.listLikes, recommend: env.recommend, session: env.session,
+                                  api: env.api, bookmarks: env.bookmarks, myReviews: env.myReviews,
+                                  onLogin: { showsLogin = true }, onReviewed: reviewed, onShowFolders: showFolders)
                                     .tag(Tab.lists).toolbar(.hidden, for: .tabBar)
-                RecordsScreen(bookmarks: env.bookmarks, folders: env.folders, myReviews: env.myReviews, session: env.session, naver: env.naver,
+                RecordsScreen(bookmarks: env.bookmarks, folders: env.folders, myReviews: env.myReviews, session: env.session,
                               api: env.api, onLogin: { showsLogin = true }, onProfile: openProfile, onReviewed: reviewed,
-                              onShowMap: { tab = .map }, onSelectPlace: showOnMap, foldersRequest: foldersRequest,
+                              onBrowse: { tab = .lists }, foldersRequest: foldersRequest,
                               segment: $recordsSegment)
                                     .tag(Tab.records).toolbar(.hidden, for: .tabBar)
             }
-            CustomTabBar(items: Self.items, selectedID: tab.rawValue) { tab = Tab(rawValue: $0) ?? .map }
+            CustomTabBar(items: Self.items, selectedID: tab.rawValue) { tab = Tab(rawValue: $0) ?? .lists }
         }
         .tint(DesignTokens.warmOrange)
         .sheet(isPresented: $showsProfile, onDismiss: {
@@ -134,9 +127,9 @@ struct RootTabView: View {
             FolderPickerSheet(model: env.folders)
         }
         .fullScreenCover(isPresented: $showsLogin) {
-            LoginScreen(session: env.session, onShowMap: {
+            LoginScreen(session: env.session, onBrowse: {
                 showsLogin = false
-                tab = .map
+                tab = .lists
             })
         }
     }

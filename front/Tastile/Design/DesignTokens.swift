@@ -58,9 +58,8 @@ enum DesignTokens {
         static let heroEmoji: CGFloat = 56
         static let reviewStar: CGFloat = 56
         static let reviewStarFont: CGFloat = 36
-        static let mapPreview: CGFloat = 160
-        /// 일기장 지도 칸 높이
-        static let diaryMap: CGFloat = 360
+        /// 맛집 리스트 탭 추천 카드 한 변 (front-list-first.md 2-3)
+        static let recommendCard: CGFloat = 132
         /// 내 기록의 폴더 카드 너비 (글꼴 크기에 따라 함께 커진다)
         static let folderCard: CGFloat = 148
         /// 공개 리스트 카드의 그림 타일

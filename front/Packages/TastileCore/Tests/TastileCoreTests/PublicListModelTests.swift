@@ -38,6 +38,18 @@ struct PublicListModelTests {
         #expect(api.listPageCalls.map(\.sort) == [.popular])
     }
 
+    /// 맛집 리스트 탭이 보이는 채로 공개 폴더를 바꾸면(추천 카드 하트) 화면이 이 값을 보고 다시 받는다
+    @Test func markStaleBumpsChangeCountAndTheNextAppearReloads() async {
+        api.listPageHandler = { _, _ in Self.page([1]) }
+        let lists = PublicListsModel(api: api)
+        await lists.appear()
+        #expect(lists.changeCount == 0)
+        lists.markStale()
+        #expect(lists.changeCount == 1)
+        await lists.appear()
+        #expect(api.listPageCalls.count == 2)
+    }
+
     @Test func nextPageIsAppendedWithoutDuplicates() async {
         api.listPageHandler = { _, cursor in
             cursor == nil ? Self.page([1, 2], next: "c1") : Self.page([2, 3])

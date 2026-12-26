@@ -5,12 +5,11 @@ import TastileCore
 /// 로그인 전에는 주인공 영역과 로그인 버튼.
 /// 일기장 칸 (front-visit-diary.md 2절)
 enum RecordsSegment: String, CaseIterable, Hashable {
-    case diary, map, saved
+    case diary, saved
 
     var title: String {
         switch self {
         case .diary: "일기"
-        case .map: "지도"
         case .saved: "즐겨찾기"
         }
     }
@@ -31,15 +30,12 @@ struct RecordsScreen: View {
     let folders: FolderModel
     let myReviews: MyReviewsModel
     let session: SessionModel
-    let naver: NaverAuth
     let api: TastileAPI
     let onLogin: () -> Void
     let onProfile: () -> Void
     let onReviewed: () -> Void
-    /// `지도에서 찾아보기`·`리뷰 쓰기`: 지도 탭으로 옮긴다
-    let onShowMap: () -> Void
-    /// 즐겨찾기 가게를 눌렀을 때: 지도 탭에서 그 가게를 고른다
-    let onSelectPlace: (PlaceSummary) -> Void
+    /// 즐겨찾기가 비었을 때 `맛집 둘러보기`: 맛집 리스트 탭으로 옮긴다
+    let onBrowse: () -> Void
     /// 다른 탭에서 `내 폴더`로 오라고 한 횟수: 열려 있던 화면을 닫는다
     let foldersRequest: Int
     /// 고른 칸 (앱을 다시 켜면 `일기`로 돌아간다)
@@ -49,6 +45,8 @@ struct RecordsScreen: View {
     /// 주인공 영역이 상태 막대 뒤로 지나간 비율 (상태 막대 색)
     @State private var heroPassed = 0.0
     @State private var handledFoldersRequest = 0
+    /// 일기를 쓸 가게 찾기 (front-list-first.md 3). 가게 결과만 보인다
+    @State private var placeSearch: SearchModel?
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -56,7 +54,12 @@ struct RecordsScreen: View {
             ScrollView {
                 VStack(spacing: 0) {
                     if session.isLoggedIn {
-                        tracked(hero).overlay(alignment: .topTrailing) { profileButton }
+                        tracked(hero).overlay(alignment: .topTrailing) {
+                            HStack(spacing: 0) {
+                                writeButton
+                                profileButton
+                            }
+                        }
                         records.padding(DesignTokens.Space.md)
                     } else {
                         tracked(guestHero).overlay(alignment: .topTrailing) { profileButton }
@@ -80,7 +83,7 @@ struct RecordsScreen: View {
             .navigationDestination(for: Route.self) { route in
                 switch route {
                 case .detail(let place):
-                    PlaceDetailScreen(place: place, api: api, showsMap: naver.showsMap, bookmarks: bookmarks, onLogin: onLogin,
+                    PlaceDetailScreen(place: place, api: api, bookmarks: bookmarks, onLogin: onLogin,
                                       onWriteReview: { if session.isLoggedIn { path.append(.review(place)) } else { onLogin() } },
                                       myDiaryCount: myReviews.visitCount(placeId: place.id),
                                       onMyDiaries: { path.append(.placeDiaries(place)) })
@@ -109,8 +112,14 @@ struct RecordsScreen: View {
                 case .allSaved:
                     allSavedPage
                 case .folder(let id):
-                    FolderScreen(folderId: id, model: folders, onSelectPlace: onSelectPlace) { path = [] }
+                    FolderScreen(folderId: id, model: folders, onSelectPlace: { path.append(.detail($0)) }) { path = [] }
                 }
+            }
+        }
+        .fullScreenCover(isPresented: Binding(get: { placeSearch != nil }, set: { if !$0 { placeSearch = nil } })) {
+            if let placeSearch {
+                SearchScreen(model: placeSearch, prompt: "가게 이름", hint: "일기를 쓸 가게를 찾아요",
+                             onSelect: pickPlace, onClose: { self.placeSearch = nil })
             }
         }
         // 탭을 열 때마다·로그인 상태가 바뀔 때 서버 목록으로 맞춘다
@@ -120,6 +129,15 @@ struct RecordsScreen: View {
         .onAppear { showFolders() }
         // 로그아웃하면 내 것만 보이는 화면을 닫는다
         .onChange(of: session.isLoggedIn) { _, loggedIn in if !loggedIn { path = [] } }
+    }
+
+    private func findPlace() { placeSearch = SearchModel(api: api, placesOnly: true) }
+
+    /// 고른 가게로 바로 일기 쓰기 화면을 연다. 저장하면 일기장으로 돌아온다
+    private func pickPlace(_ item: SearchItem) {
+        placeSearch = nil
+        guard let place = item.place else { return }
+        path = [.review(place)]
     }
 
     private func showFolders() {
@@ -161,6 +179,18 @@ struct RecordsScreen: View {
         .padding(DesignTokens.Space.md)
     }
 
+    /// 로그인했을 때만 보인다: 가게를 찾아 바로 일기를 쓴다
+    private var writeButton: some View {
+        Button("+ 일기 쓰기", action: findPlace)
+            .font(.rounded(.subheadline, weight: .semibold))
+            .foregroundStyle(DesignTokens.onSurface)
+            .padding(.horizontal, DesignTokens.Space.md)
+            .frame(minHeight: DesignTokens.Size.profileButton)
+            .background(DesignTokens.primaryContainerSoft, in: Capsule())
+            .buttonStyle(.pressable)
+            .accessibilityIdentifier("records.write")
+    }
+
     /// 가게 수를 아직 모르면(불러오는 중·실패) 등급을 말하지 않는다
     private var hero: some View {
         let language = AppLanguage.device
@@ -196,26 +226,21 @@ struct RecordsScreen: View {
         VStack(spacing: DesignTokens.Space.md) {
             if let count = myReviews.placeCount { LevelCard(placeCount: count) }
             Picker("보기", selection: $segment) {
-                ForEach(segments, id: \.self) { item in
+                ForEach(RecordsSegment.allCases, id: \.self) { item in
                     Text(item.title).tag(item).accessibilityIdentifier("records.segment.\(item.rawValue)")
                 }
             }
             .pickerStyle(.segmented)
             .accessibilityIdentifier("records.segment")
-            switch shownSegment {
+            switch segment {
             case .diary:
-                DiaryList(model: myReviews, onOpen: { path.append(.diary($0)) }, onShowMap: onShowMap)
-            case .map:
-                DiaryMapPanel(model: myReviews) { path.append(.placeDiaries($0)) }
+                DiaryList(model: myReviews, onOpen: { path.append(.diary($0)) }, onWrite: findPlace)
             case .saved:
                 saved
             }
         }
     }
 
-    /// 네이버 지도를 쓸 수 없으면 `지도` 칸을 만들지 않는다
-    private var segments: [RecordsSegment] { naver.showsMap ? RecordsSegment.allCases : [.diary, .saved] }
-    private var shownSegment: RecordsSegment { segments.contains(segment) ? segment : .diary }
 
     private var saved: some View {
         VStack(spacing: DesignTokens.Space.md) {
@@ -254,18 +279,18 @@ struct RecordsScreen: View {
             }
         } else {
             EmptyState(emoji: "💛", text: "아직 즐겨찾기가 없어요", id: "bookmarks.empty") {
-                Button("지도에서 찾아보기", action: onShowMap)
+                Button("맛집 둘러보기", action: onBrowse)
                     .buttonStyle(.secondaryAction)
                     .padding(.horizontal, DesignTokens.Space.lg)
-                    .accessibilityIdentifier("bookmarks.showMap")
+                    .accessibilityIdentifier("bookmarks.browse")
             }
         }
     }
 
-    /// 지도 시트의 가게 카드와 같은 모양
+    /// 즐겨찾기 가게 카드
     private func card(_ place: PlaceSummary) -> some View {
         HStack(spacing: 0) {
-            Button { onSelectPlace(place) } label: { PlaceRow(item: place) }
+            Button { path.append(.detail(place)) } label: { PlaceRow(item: place) }
                 .buttonStyle(.pressable)
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isButton)

@@ -17,15 +17,14 @@ final class DiaryUITests: XCTestCase {
         server.stop()
     }
 
-    private func launch(noMap: Bool = false) {
+    private func launch() {
         app = XCUIApplication()
         app.launchEnvironment["TASTILE_API_BASE_URL"] = server.baseURL
         app.launchArguments = ["-ShowDeveloperSection", "YES"]
-        if noMap { app.launchArguments += ["-NoNaverMap", "YES"] }
     }
 
-    private func logIn(noMap: Bool = false) {
-        launch(noMap: noMap)
+    private func logIn() {
+        launch()
         app.openRecordsLoggedOut()
         app.pasteDevToken("stub-token")
         app.skipOnboarding()
@@ -41,10 +40,10 @@ final class DiaryUITests: XCTestCase {
         app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'reviews.card.'"))
     }
 
-    /// 지도 탭에서 가게 1의 상세를 연다
+    /// 맛집 리스트 탭의 추천 카드로 가게 1의 상세를 연다
     private func openPlaceDetail() {
-        app.buttons["tab.map"].tap()
-        wait("place.row.1").tap()
+        app.buttons["tab.lists"].tap()
+        wait("lists.recommend.1").tap()
         _ = wait("detail.name")
     }
 
@@ -54,15 +53,33 @@ final class DiaryUITests: XCTestCase {
         let submit = wait("review.submit")
         if !submit.isHittable { app.swipeUp() }
         submit.tap()
-        _ = wait("tab.map") // 저장하면 지도로 돌아온다
+        _ = wait("lists.area") // 저장하면 맛집 리스트 첫 화면으로 돌아온다
     }
 
-    func testTabIsDiaryBookWithThreeSegments() {
+    func testTabIsDiaryBookWithTwoSegments() {
         logIn()
         XCTAssertTrue(app.buttons["tab.records"].label.contains("일기장"))
-        for name in ["일기", "지도", "즐겨찾기"] {
+        for name in ["일기", "즐겨찾기"] {
             XCTAssertTrue(app.segmentedControls.buttons[name].waitForExistence(timeout: 10), name)
         }
+        XCTAssertFalse(app.segmentedControls.buttons["지도"].exists)
+    }
+
+    /// 일기장 `+ 일기 쓰기` → 가게 검색(가게 결과만) → 고르면 바로 일기 쓰기 → 저장하면 일기 목록에 카드
+    func testWriteFromDiaryBook() {
+        logIn()
+        _ = wait("reviews.empty")
+        wait("records.write").tap()
+        app.typeText("을지로")
+        let result = app.buttons.matching(NSPredicate(format: "label CONTAINS '을지로 국수'")).firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS '을지로역'")).firstMatch.exists)
+        result.tap()
+        let submit = wait("review.submit")
+        if !submit.isHittable { app.swipeUp() }
+        submit.tap()
+        XCTAssertTrue(app.buttons["tab.records"].isSelected)
+        XCTAssertTrue(wait("reviews.card.1").exists)
     }
 
     func testSavingWithAnotherDayPutsTheCardUnderThatDay() {
@@ -123,11 +140,5 @@ final class DiaryUITests: XCTestCase {
         app.buttons["tab.records"].tap()
         XCTAssertTrue(wait("reviews.card.2").exists)
         XCTAssertTrue(app.element("reviews.card.1").exists)
-    }
-
-    func testNoMapHidesTheMapSegment() {
-        logIn(noMap: true)
-        XCTAssertTrue(app.segmentedControls.buttons["일기"].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.segmentedControls.buttons["지도"].exists)
     }
 }

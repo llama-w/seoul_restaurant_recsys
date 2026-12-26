@@ -7,8 +7,7 @@ import TastileCore
 final class AppEnvironment {
     let api: APIClient
     let session: SessionModel
-    let map: MapModel
-    let location: LocationModel
+    let recommend: RecommendModel
     let onboarding: OnboardingModel
     let profile: ProfileModel
     let bookmarks: BookmarkModel
@@ -16,7 +15,6 @@ final class AppEnvironment {
     let folders: FolderModel
     let publicLists: PublicListsModel
     let listLikes: PublicLikesModel
-    let naver = NaverAuth()
 
     init() {
         // XCUITest가 서버가 꺼진 상태를 만들 때 쓴다
@@ -26,14 +24,13 @@ final class AppEnvironment {
         api = APIClient(baseURL: base)
         let tokens = KeychainTokenStore()
         session = SessionModel(api: api, tokens: tokens, webAuth: WebAuthSession())
-        map = MapModel(api: api, session: session)
-        location = LocationModel(map: map, provider: CoreLocationProvider())
-        // 온보딩을 마치거나 취향을 바꾸면 지도를 다시 불러 바로 반영한다
-        let map = map
-        onboarding = OnboardingModel(api: api, session: session, onFinished: { map.reload() })
-        profile = ProfileModel(api: api, session: session, onTasteSaved: { map.reload() })
-        // 즐겨찾기를 바꾸면 지도로 돌아올 때 다시 부른다 (place-bookmarks.md)
-        let bookmarks = BookmarkModel(api: api, session: session, onChanged: { map.markStale() })
+        let recommend = RecommendModel(api: api, session: session, store: UserDefaultsAreaStore())
+        self.recommend = recommend
+        // 온보딩을 마치거나 취향을 바꾸면 추천을 다시 불러 바로 반영한다
+        onboarding = OnboardingModel(api: api, session: session, onFinished: { recommend.load() })
+        profile = ProfileModel(api: api, session: session, onTasteSaved: { recommend.load() })
+        // 즐겨찾기를 바꾸면 맛집 리스트로 돌아올 때 추천을 다시 부른다 (place-bookmarks.md)
+        let bookmarks = BookmarkModel(api: api, session: session, onChanged: { recommend.markStale() })
         self.bookmarks = bookmarks
         let publicLists = PublicListsModel(api: api)
         self.publicLists = publicLists
@@ -41,14 +38,14 @@ final class AppEnvironment {
         listLikes.onChanged = { publicLists.setLikeCount(folderId: $0, $1) }
         // 폴더에 넣으면 저장도 된다: 저장 목록을 다시 받는다
         let folders = FolderModel(api: api, session: session, onPlaceSaved: {
-            map.markStale()
+            recommend.markStale()
             Task { await bookmarks.load() }
         }, onChanged: { publicLists.markStale() })
         self.folders = folders
         // 하트를 켜면 `폴더에 넣기` 창, 끄면 서버가 모든 폴더에서 빼므로 다시 받는다
         bookmarks.onSaved = { folders.pick($0) }
         bookmarks.onChanged = {
-            map.markStale()
+            recommend.markStale()
             publicLists.markStale() // 저장을 풀면 공개 폴더에서도 빠진다
             Task { await folders.load() }
         }
