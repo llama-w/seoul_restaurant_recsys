@@ -92,7 +92,7 @@ struct ListsTopSection: View {
                     ForEach(0..<3, id: \.self) { _ in
                         RoundedRectangle(cornerRadius: DesignTokens.Radius.panel)
                             .fill(DesignTokens.surfaceLow)
-                            .frame(width: DesignTokens.Size.recommendCard, height: DesignTokens.Size.recommendCard)
+                            .frame(width: DesignTokens.Size.recommendCard, height: DesignTokens.Size.recommendCardHeight)
                     }
                 }
             }
@@ -133,8 +133,9 @@ private struct RecommendCard: View {
         ZStack(alignment: .topTrailing) {
             Button(action: onOpen) {
                 VStack(alignment: .leading, spacing: DesignTokens.Space.xs) {
-                    Text(CategoryLabel.emoji(for: place.category))
-                        .font(.system(size: DesignTokens.Size.tabIcon)).accessibilityHidden(true)
+                    CategoryTileView(category: place.category,
+                                     width: DesignTokens.Size.recommendCard - DesignTokens.Space.sm * 2,
+                                     height: DesignTokens.Size.recommendTile)
                     Text(place.name)
                         .font(.rounded(.subheadline, weight: .semibold)).foregroundStyle(DesignTokens.onSurface)
                         .lineLimit(2).multilineTextAlignment(.leading)
@@ -142,7 +143,7 @@ private struct RecommendCard: View {
                     Text(rating).font(.footnote).foregroundStyle(DesignTokens.onSurfaceVariant)
                 }
                 .padding(DesignTokens.Space.sm)
-                .frame(width: DesignTokens.Size.recommendCard, height: DesignTokens.Size.recommendCard, alignment: .topLeading)
+                .frame(width: DesignTokens.Size.recommendCard, height: DesignTokens.Size.recommendCardHeight, alignment: .topLeading)
                 .whiteCard(radius: DesignTokens.Radius.panel)
                 .contentShape(Rectangle())
             }

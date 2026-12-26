@@ -67,11 +67,7 @@ struct DiaryCard: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: DesignTokens.Space.md) {
-            Text(CategoryLabel.emoji(for: card.place.category))
-                .font(.title3)
-                .frame(width: DesignTokens.Size.emojiBadge, height: DesignTokens.Size.emojiBadge)
-                .background(DesignTokens.primaryContainerSoft, in: Circle())
-                .accessibilityHidden(true)
+            CategoryTileView(category: card.place.category)
             VStack(alignment: .leading, spacing: DesignTokens.Space.xs) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(card.placeName).font(.rounded(.body)).foregroundStyle(DesignTokens.onSurface).lineLimit(1)

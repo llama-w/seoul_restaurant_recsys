@@ -1,4 +1,5 @@
 import SwiftUI
+import TastileCore
 
 /// tastile_design_system.md의 값 (T8에서 나머지 토큰·테스트를 보강). 화면 코드에 hex·숫자를 직접 쓰지 않는다.
 enum DesignTokens {
@@ -27,6 +28,31 @@ enum DesignTokens {
     /// 카카오 디자인 가이드: 노란 배경, 85% 검정 글자 (규정이라 그대로 쓴다)
     static let kakaoYellow = Color(hex: 0xFEE500)
     static let kakaoLabel = Color.black.opacity(0.85)
+
+    /// 업종 색 타일의 배경과 글자색 (front-trip-look.md 2절). 앱은 밝은 화면만 쓴다
+    static func tile(_ tone: TileTone) -> (bg: Color, fg: Color) {
+        switch tone {
+        case .coral: (Color(hex: 0xFAECE7), Color(hex: 0x993C1D))
+        case .red: (Color(hex: 0xFCEBEB), Color(hex: 0xA32D2D))
+        case .teal: (Color(hex: 0xE1F5EE), Color(hex: 0x0F6E56))
+        case .purple: (Color(hex: 0xEEEDFE), Color(hex: 0x534AB7))
+        case .pink: (Color(hex: 0xFBEAF0), Color(hex: 0x993556))
+        case .amber: (Color(hex: 0xFAEEDA), Color(hex: 0x854F0B))
+        case .brown: (Color(hex: 0xF2E8E1), Color(hex: 0x6B4A35))
+        case .navy: (Color(hex: 0xE4E8F4), Color(hex: 0x2C3E6B))
+        case .green: (Color(hex: 0xEAF3DE), Color(hex: 0x3B6D11))
+        case .gray: (Color(hex: 0xEFEFEF), Color(hex: 0x5E5E5E))
+        }
+    }
+
+    /// 서울 정복판 구 색: 0번 회색, 1~2번 연한 청록, 3번 이상 진한 청록
+    static func conquest(_ level: ConquestLevel) -> Color {
+        switch level {
+        case .none: Color(hex: 0xEDE6E3)
+        case .light: Color(hex: 0x9FE1CB)
+        case .strong: Color(hex: 0x1D9E75)
+        }
+    }
 
     enum Space {
         static let xs: CGFloat = 4
@@ -60,6 +86,11 @@ enum DesignTokens {
         static let reviewStarFont: CGFloat = 36
         /// 맛집 리스트 탭 추천 카드 한 변 (front-list-first.md 2-3)
         static let recommendCard: CGFloat = 132
+        /// 추천 카드 높이 (위쪽 업종 타일 78pt + 이름 + 별점)
+        static let recommendCardHeight: CGFloat = 188
+        static let recommendTile: CGFloat = 78
+        static let rowTile: CGFloat = 44
+        static let conquestMap: CGFloat = 240
         /// 내 기록의 폴더 카드 너비 (글꼴 크기에 따라 함께 커진다)
         static let folderCard: CGFloat = 148
         /// 공개 리스트 카드의 그림 타일

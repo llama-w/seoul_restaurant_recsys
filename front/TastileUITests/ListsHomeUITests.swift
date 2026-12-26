@@ -93,4 +93,12 @@ final class ListsHomeUITests: XCTestCase {
         expectation(for: NSPredicate(format: "label CONTAINS '📍 을지로역 근처'"), evaluatedWith: area)
         waitForExpectations(timeout: 10)
     }
+
+    /// 추천 카드마다 업종 색 타일 (front-trip-look.md 인수 조건 14)
+    func testRecommendCardsHaveTiles() {
+        let card = app.element("lists.recommend.1")
+        XCTAssertTrue(card.waitForExistence(timeout: 15))
+        // 카드는 읽기 프로그램에 한 요소로 묶이므로 타일의 업종 이름이 카드 이름에 들어간다
+        XCTAssertTrue(card.label.contains("한식"), card.label)
+    }
 }

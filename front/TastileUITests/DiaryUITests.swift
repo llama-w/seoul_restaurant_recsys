@@ -32,8 +32,21 @@ final class DiaryUITests: XCTestCase {
 
     private func wait(_ id: String, line: UInt = #line) -> XCUIElement {
         let element = app.element(id)
+        // 일기 카드는 서울 정복판 아래에 있고 화면에 들어올 때 만들어진다: 없으면 내려 본다
+        if id.hasPrefix("reviews.card."), !element.waitForExistence(timeout: 8) {
+            for _ in 0..<3 where !element.exists { app.swipeUp() }
+        }
         XCTAssertTrue(element.waitForExistence(timeout: 15), id, line: line)
         return element
+    }
+
+    private func firstCard(line: UInt = #line) -> XCUIElement {
+        let card = cards.firstMatch
+        if !card.waitForExistence(timeout: 8) {
+            for _ in 0..<3 where !card.exists { app.swipeUp() }
+        }
+        XCTAssertTrue(card.waitForExistence(timeout: 10), line: line)
+        return card
     }
 
     private var cards: XCUIElementQuery {
@@ -98,7 +111,7 @@ final class DiaryUITests: XCTestCase {
         if !submit.isHittable { app.swipeUp() }
         submit.tap()
         app.buttons["tab.records"].tap()
-        XCTAssertTrue(cards.firstMatch.waitForExistence(timeout: 10))
+        _ = firstCard()
         XCTAssertEqual(wait("reviews.date.1").label, "12.01 (화)")
         XCTAssertTrue(app.element("reviews.month.2026년 12월").exists)
     }
