@@ -2,7 +2,7 @@ import SwiftUI
 import TastileCore
 
 struct RootTabView: View {
-    enum Tab: String { case lists, records }
+    enum Tab: String { case lists, map, records }
 
     let env: AppEnvironment
 
@@ -64,12 +64,14 @@ struct RootTabView: View {
     private static let items = [
         CustomTabBar.Item(id: Tab.lists.rawValue, title: "맛집 리스트", icon: "heart.text.square",
                           selectedIcon: "heart.text.square.fill"),
+        CustomTabBar.Item(id: Tab.map.rawValue, title: "지도", icon: "map", selectedIcon: "map.fill"),
         CustomTabBar.Item(id: Tab.records.rawValue, title: "일기장", icon: "book.closed", selectedIcon: "book.closed.fill"),
     ]
 
-    /// 일기를 쓰거나 고친 뒤: 추천은 다음에 맛집 리스트를 열 때 다시 부른다
+    /// 일기를 쓰거나 고친 뒤: 추천과 지도는 다음에 그 탭을 열 때 다시 부른다
     private func reviewed() {
         env.recommend.markStale()
+        env.map.reviewed()
         env.myReviews.reviewed()
     }
 
@@ -108,6 +110,9 @@ struct RootTabView: View {
                                   api: env.api, bookmarks: env.bookmarks, myReviews: env.myReviews,
                                   onLogin: { showsLogin = true }, onReviewed: reviewed, onShowFolders: showFolders)
                                     .tag(Tab.lists).toolbar(.hidden, for: .tabBar)
+                MapScreen(model: env.map, location: env.location, session: env.session, naver: env.naver, api: env.api,
+                          bookmarks: env.bookmarks, myReviews: env.myReviews, onLogin: { showsLogin = true }, onReviewed: reviewed)
+                                    .tag(Tab.map).toolbar(.hidden, for: .tabBar)
                 RecordsScreen(bookmarks: env.bookmarks, folders: env.folders, myReviews: env.myReviews, session: env.session,
                               api: env.api, onLogin: { showsLogin = true }, onProfile: openProfile, onReviewed: reviewed,
                               onBrowse: { tab = .lists }, foldersRequest: foldersRequest,

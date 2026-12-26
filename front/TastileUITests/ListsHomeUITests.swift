@@ -38,12 +38,16 @@ final class ListsHomeUITests: XCTestCase {
         return element
     }
 
-    func testTwoTabsAndStartsOnLists() {
+    /// 탭 3개: 맛집 리스트(처음) · 지도 · 일기장 (front-trip-look.md 인수 조건 9)
+    func testThreeTabsAndStartsOnLists() {
         let lists = app.buttons["tab.lists"]
         XCTAssertTrue(lists.waitForExistence(timeout: 10))
         XCTAssertTrue(lists.isSelected)
-        XCTAssertTrue(app.buttons["tab.records"].exists)
-        XCTAssertFalse(app.buttons["tab.map"].exists)
+        let map = app.buttons["tab.map"], records = app.buttons["tab.records"]
+        XCTAssertTrue(map.exists)
+        XCTAssertTrue(records.exists)
+        XCTAssertLessThan(lists.frame.minX, map.frame.minX)
+        XCTAssertLessThan(map.frame.minX, records.frame.minX)
     }
 
     func testListsHomeOrder() {

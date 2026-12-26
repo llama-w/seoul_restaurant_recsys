@@ -5,7 +5,8 @@ SwiftUI 앱. 스펙: [front-ios-mvp](../spec/features/front-ios-mvp.md)에서 �
 ## 준비물 (한 번)
 1. Xcode 설치. `xcode-select`가 Command Line Tools면 명령 앞에 `export DEVELOPER_DIR=/Applications/Xcode-<버전>.app/Contents/Developer`를 붙인다 (`scripts/test.sh`는 비어 있으면 `Xcode-27.1.0.app`을 기본으로 쓴다)
 2. `brew install xcodegen`
-3. 앱은 지도를 그리지 않는다 (2026-12-26, front-list-first.md). 가게 위치는 네이버 지도 앱이나 웹으로 연다. 지도 SDK와 키가 필요 없다
+3. NCP 콘솔 Maps 애플리케이션(Dynamic Map)에 iOS Bundle ID `com.llamaw.tastile` 등록 (지도 탭, 2026-12-26 front-trip-look.md로 되살림)
+4. 네이버 지도 키: `cp Config/Secrets.example.xcconfig Config/Secrets.xcconfig` 후 `NAVER_MAP_CLIENT_ID`에 Client ID를 넣는다 (`.env.dev`의 `NAVER_MAP_CLIENT_ID`와 같은 값). `Secrets.xcconfig`는 gitignore. Client Secret은 앱에 넣지 않는다. 키가 없어도 빌드·테스트는 된다
 
 ## 명령
 ```bash
@@ -20,4 +21,4 @@ CI는 없다. PR 전에 로컬에서 `scripts/test.sh`를 돌리고 결과를 PR
 
 ## 구조
 - `Packages/TastileCore`: Foundation(+Observation, CryptoKit)만 import하는 로컬 SPM 패키지. 순수 함수, API 클라이언트, 상태 모델, 포트
-- `Tastile/`: 앱 타깃 (어댑터 + 화면). `Config/`: xcconfig
+- `Tastile/`: 앱 타깃 (어댑터 + 화면). `Config/`: xcconfig. 네이버 지도 SDK는 SPM `SPM-NMapsMap` 3.24.1 고정. 오픈소스 고지는 `THIRD_PARTY_NOTICES.md`
