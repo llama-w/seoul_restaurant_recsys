@@ -6,23 +6,38 @@ final class FakeTokenStore: TokenStore, @unchecked Sendable {
     private var access: String?
     private var refresh: String?
     private var mail: String?
-    private var kakao = false
+    private var method: LoginMethod
 
-    init(access: String? = nil, refresh: String? = nil, email: String? = nil, kakao: Bool = false) {
+    init(access: String? = nil, refresh: String? = nil, email: String? = nil, kakao: Bool = false, method: LoginMethod? = nil) {
         self.access = access
         self.refresh = refresh
         self.mail = email
-        self.kakao = kakao
+        self.method = method ?? (kakao ? .kakao : .email)
     }
 
     func accessToken() -> String? { lock.withLock { access } }
     func refreshToken() -> String? { lock.withLock { refresh } }
     func email() -> String? { lock.withLock { mail } }
-    func isKakao() -> Bool { lock.withLock { kakao } }
-    func save(access: String, refresh: String?, email: String?, kakao: Bool) {
-        lock.withLock { self.access = access; self.refresh = refresh; self.mail = email; self.kakao = kakao }
+    func loginMethod() -> LoginMethod { lock.withLock { method } }
+    func isKakao() -> Bool { loginMethod() == .kakao }
+    func save(access: String, refresh: String?, email: String?, method: LoginMethod) {
+        lock.withLock { self.access = access; self.refresh = refresh; self.mail = email; self.method = method }
     }
-    func clear() { lock.withLock { access = nil; refresh = nil; mail = nil; kakao = false } }
+    func clear() { lock.withLock { access = nil; refresh = nil; mail = nil; method = .email } }
+}
+
+/// Apple 로그인 창 대역: 받은 nonce 해시를 기록하고, 정해 둔 자격(nil = 취소)이나 오류를 돌려준다.
+@MainActor
+final class FakeAppleProvider: AppleCredentialProvider {
+    var result: Result<AppleCredential?, Error>
+    private(set) var nonceHashes: [String] = []
+
+    init(_ result: Result<AppleCredential?, Error>) { self.result = result }
+
+    func signIn(nonceHash: String) async throws -> AppleCredential? {
+        nonceHashes.append(nonceHash)
+        return try result.get()
+    }
 }
 
 /// 호출을 기록하고, 결과는 테스트가 정한다.
@@ -32,6 +47,10 @@ final class FakeAPI: TastileAPI, @unchecked Sendable {
     var signupResult: Result<Void, APIError> = .success(())
     var kakaoTokenResult: Result<TokenPair, APIError> = .success(TokenPair(accessToken: "ka", refreshToken: "kr"))
     private(set) var kakaoTokenCalls: [(code: String, verifier: String)] = []
+    var appleTokenResult: Result<TokenPair, APIError> = .success(TokenPair(accessToken: "aa", refreshToken: "ar"))
+    private(set) var appleTokenCalls: [(identityToken: String, nonce: String)] = []
+    var deleteMeResult: Result<Void, APIError> = .success(())
+    private(set) var deleteMeCalls: [(code: String?, token: String)] = []
     var reviewResult: Result<Void, APIError> = .success(())
     var recommendHandler: (@Sendable (Bounds, String?) async throws -> RecommendResult)?
     private(set) var recommendCalls: [(Bounds, String?)] = []
@@ -62,6 +81,16 @@ final class FakeAPI: TastileAPI, @unchecked Sendable {
 
     nonisolated func kakaoStartURL(challenge: String) -> URL {
         KakaoLogin.startURL(base: URL(string: "http://gw.test")!, challenge: challenge)
+    }
+
+    func appleToken(identityToken: String, nonce: String) async throws -> TokenPair {
+        lock.withLock { appleTokenCalls.append((identityToken, nonce)) }
+        return try appleTokenResult.get()
+    }
+
+    func deleteMe(appleAuthorizationCode: String?, token: String) async throws {
+        lock.withLock { deleteMeCalls.append((appleAuthorizationCode, token)) }
+        try deleteMeResult.get()
     }
 
     func kakaoToken(code: String, verifier: String) async throws -> TokenPair {

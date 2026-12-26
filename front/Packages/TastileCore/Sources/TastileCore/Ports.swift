@@ -11,6 +11,10 @@ public protocol TastileAPI: Sendable {
     /// 카카오 로그인 창에서 열 주소 (API 기준 주소 + start)
     nonisolated func kakaoStartURL(challenge: String) -> URL
     func kakaoToken(code: String, verifier: String) async throws -> TokenPair
+    /// Apple identityToken 과 해시 전 nonce 원문으로 로그인
+    func appleToken(identityToken: String, nonce: String) async throws -> TokenPair
+    /// 회원 탈퇴. Apple 유저는 방금 받은 `appleAuthorizationCode`를 넣는다 (그 밖에는 nil = 본문 없음)
+    func deleteMe(appleAuthorizationCode: String?, token: String) async throws
     func createReview(placeId: Int, draft: ReviewDraft, token: String) async throws
     /// 가게의 선택 버튼 개수 (로그인 불필요, 많은 순)
     func reviewTags(placeId: Int) async throws -> [ReviewTagCount]
@@ -57,21 +61,26 @@ public protocol TastileAPI: Sendable {
     func publicProfile(userId: Int) async throws -> PublicProfile
 }
 
-/// 토큰 저장소 포트 (앱에서는 Keychain). `email`은 내 정보 표시용 (개발 토큰·카카오면 nil).
+/// 토큰 저장소 포트 (앱에서는 Keychain). `email`은 내 정보 표시용 (개발 토큰·카카오·Apple이면 nil).
 public protocol TokenStore: Sendable {
     func accessToken() -> String?
     func refreshToken() -> String?
     func email() -> String?
-    /// 카카오로 로그인했는지 (내 정보에 "카카오 계정으로 로그인됨")
-    func isKakao() -> Bool
-    func save(access: String, refresh: String?, email: String?, kakao: Bool)
+    /// 어떻게 로그인했는지 (내 정보 문구, 계정 삭제 때 Apple 재인증)
+    func loginMethod() -> LoginMethod
+    func save(access: String, refresh: String?, email: String?, method: LoginMethod)
     func clear()
 }
 
 extension TokenStore {
     public func save(access: String, refresh: String?, email: String?) {
-        save(access: access, refresh: refresh, email: email, kakao: false)
+        save(access: access, refresh: refresh, email: email, method: .email)
     }
+}
+
+/// Apple 로그인 창 포트 (앱에서는 AuthenticationServices). 사용자가 닫으면 nil.
+public protocol AppleCredentialProvider {
+    @MainActor func signIn(nonceHash: String) async throws -> AppleCredential?
 }
 
 /// 로그인 창 포트 (앱에서는 ASWebAuthenticationSession). 콜백 주소를 돌려주고, 사용자가 닫으면 `WebAuthCancelled`.
