@@ -36,3 +36,19 @@ jobs:
       - run: sh infra/compose_check.sh --prod
       # 검사 자체의 회귀 테스트 (redis command 배열/문자열, 변이 사본은 FAIL). jq 버전 차이로 깨진 적이 있다
       - run: sh infra/compose_check_test.sh
+
+  # Terraform 정적 검사와 plan 테스트 (spec/features/infra-deploy-vm.md T3). mock provider 라 AWS 자격 증명이 필요 없다
+  terraform:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/terraform
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.3
+      - run: terraform fmt -check -recursive
+      - run: terraform init -backend=false -input=false
+      - run: terraform validate
+      - run: terraform test
