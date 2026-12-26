@@ -80,3 +80,33 @@ run "ssh_open_to_everyone_is_refused" {
 
   expect_failures = [var.operator_cidr]
 }
+
+run "ssh_wide_ipv4_range_is_refused" {
+  command = plan
+
+  variables {
+    operator_cidr = "0.0.0.0/1"
+  }
+
+  expect_failures = [var.operator_cidr]
+}
+
+run "ssh_ipv6_value_is_refused" {
+  command = plan
+
+  variables {
+    operator_cidr = "2001:db8::1/128"
+  }
+
+  expect_failures = [var.operator_cidr]
+}
+
+run "ssh_private_address_is_refused" {
+  command = plan
+
+  variables {
+    operator_cidr = "192.168.45.8/32"
+  }
+
+  expect_failures = [var.operator_cidr]
+}

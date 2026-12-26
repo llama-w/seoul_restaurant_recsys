@@ -35,12 +35,16 @@ variable "blueprint_id" {
 }
 
 variable "operator_cidr" {
-  description = "SSH(22)를 열어 줄 운영자 IP. 예: 203.0.113.7/32"
+  description = "SSH(22)를 열어 줄 운영자 공인 IPv4 (/32). 예: 203.0.113.7/32"
   type        = string
 
+  # 운영자 공인 IPv4 한 개(/32)만 받는다. 넓은 대역, IPv6, 사설·루프백 주소는 거부한다
   validation {
-    condition     = can(cidrhost(var.operator_cidr, 0)) && !endswith(var.operator_cidr, "/0")
-    error_message = "operator_cidr 는 운영자 IP 대역이어야 한다 (예: 203.0.113.7/32). 0.0.0.0/0 처럼 모두에게 열 수 없다."
+    condition = (
+      can(regex("^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])/32$", var.operator_cidr))
+      && !can(regex("^(10\\.|127\\.|0\\.|169\\.254\\.|192\\.168\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.|100\\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\\.)", var.operator_cidr))
+    )
+    error_message = "operator_cidr 는 운영자 공인 IPv4 한 개여야 한다 (예: 203.0.113.7/32). 대역(/0~/31), IPv6, 사설 주소는 받지 않는다."
   }
 }
 

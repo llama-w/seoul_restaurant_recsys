@@ -20,7 +20,7 @@ terraform apply tfplan         # 서버 생성. 이때부터 과금
 terraform output static_ip
 ```
 
-WARNING: `terraform destroy`는 서버와 고정 IP를 지운다. 자동 스냅샷은 남지만 디스크의 DB도 함께 사라진다.
+WARNING: `terraform destroy`는 서버, 고정 IP, **자동 스냅샷까지** 지운다(Lightsail은 인스턴스를 지우면 자동 스냅샷도 지운다). 디스크의 DB도 함께 사라진다. 지우기 전에 콘솔에서 자동 스냅샷을 수동 스냅샷으로 복사하고 맥의 `pg_dump` 사본을 확인한다.
 
 NOTE: 상태 파일(`terraform.tfstate`)은 이 폴더에만 있다. 지우면 Terraform이 서버를 모르게 된다. 커밋하지 않는다.
 
