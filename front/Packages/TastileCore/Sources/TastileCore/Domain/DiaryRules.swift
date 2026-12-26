@@ -7,19 +7,8 @@ public struct DiarySection: Equatable, Sendable, Identifiable {
     public var id: String { title }
 }
 
-/// 일기장 지도 점 색 (front-visit-diary.md 2-2). 화면이 `DesignTokens` 색으로 바꾼다
-public enum DotTone: Equatable, Sendable { case primary, amber, muted }
-
-/// 일기장 지도의 처음 카메라
-public enum DiaryCamera: Equatable, Sendable {
-    case cityHall
-    case center(Coordinate, zoom: Double)
-    case fit(Bounds)
-}
-
 /// 일기장 순수 규칙: 날짜는 모두 서울 날짜로 다룬다
 public enum DiaryRules {
-    public static let singleZoom: Double = 15
     public static let firstDay = "2000-01-01"
 
     static let calendar: Calendar = {
@@ -67,23 +56,5 @@ public enum DiaryRules {
         let parts = day.split(separator: "-")
         guard parts.count >= 2, let year = Int(parts[0]), let month = Int(parts[1]) else { return "" }
         return "\(year)년 \(month)월"
-    }
-
-    /// 4~5 primary, 3 amber, 1~2 muted
-    public static func dotTone(rating: Int) -> DotTone {
-        switch rating {
-        case 4...: .primary
-        case 3: .amber
-        default: .muted
-        }
-    }
-
-    /// 0곳 서울시청, 1곳 그 가게 줌 15, 2곳 이상 모두 담는 범위
-    public static func camera(for places: [VisitedPlace]) -> DiaryCamera {
-        guard let first = places.first else { return .cityHall }
-        if places.count == 1 { return .center(Coordinate(lat: first.place.lat, lng: first.place.lng), zoom: singleZoom) }
-        let lats = places.map(\.place.lat)
-        let lngs = places.map(\.place.lng)
-        return .fit(Bounds(west: lngs.min()!, south: lats.min()!, east: lngs.max()!, north: lats.max()!))
     }
 }

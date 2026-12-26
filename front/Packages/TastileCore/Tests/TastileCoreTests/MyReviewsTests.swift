@@ -369,7 +369,6 @@ struct DiaryBookTests {
         await rig.model.load()
         #expect(rig.model.state == .empty)
         #expect(rig.model.level == .baby)
-        #expect(DiaryRules.camera(for: rig.model.visited) == .cityHall)
         #expect(MyReviewsModel.emptyText == "첫 일기를 써 보세요")
         #expect(MyReviewsModel.emptyAction == "가게 찾아 일기 쓰기")
     }

@@ -71,7 +71,7 @@ struct SearchModelTests {
 
     @Test func newInputCancelsInFlightRequestAndIgnoresItsLateResult() async {
         let rig = Rig()
-        let gate = MapModelTests.Gate()
+        let gate = CancelGate()
         rig.api.searchHandler = { q in
             if q == "을지로" { await gate.wait(); return [SearchItem(type: .area, title: "늦은 결과", subtitle: nil, lat: 0, lng: 0, place: nil)] }
             return [SearchItem(type: .area, title: q, subtitle: nil, lat: 0, lng: 0, place: nil)]

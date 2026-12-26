@@ -13,6 +13,18 @@ final class ListsHomeUITests: XCTestCase {
         app.disableHeroAnimation()
         app.launch()
         app.skipOnboarding()
+        resetArea()
+    }
+
+    /// 고른 동네는 앱을 다시 켜도 남는다: 앞 테스트가 고른 동네를 `서울 전체`로 되돌린다
+    private func resetArea() {
+        let area = app.element("lists.area")
+        XCTAssertTrue(area.waitForExistence(timeout: 15))
+        guard !area.label.contains("서울 전체") else { return }
+        area.tap()
+        app.buttons["area.서울 전체"].tap()
+        expectation(for: NSPredicate(format: "label CONTAINS '📍 서울 전체'"), evaluatedWith: area)
+        waitForExpectations(timeout: 10)
     }
 
     override func tearDown() {

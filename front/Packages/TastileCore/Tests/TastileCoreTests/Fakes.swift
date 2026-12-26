@@ -391,3 +391,16 @@ final class FakeAreaStore: AreaStore, @unchecked Sendable {
     func load() -> RecommendArea? { lock.withLock { saved } }
     func save(_ area: RecommendArea) { lock.withLock { saved = area } }
 }
+
+/// 첫 요청을 붙잡아 두고 취소를 관찰한다 (늦은 응답을 버리는지 볼 때)
+final class CancelGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cont: CheckedContinuation<Void, Never>?
+    private(set) var firstCancelled = false
+    func wait() async {
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { c in lock.withLock { cont = c } }
+        } onCancel: { lock.withLock { firstCancelled = true } }
+    }
+    func open() { lock.withLock { let c = cont; cont = nil; return c }?.resume() }
+}
