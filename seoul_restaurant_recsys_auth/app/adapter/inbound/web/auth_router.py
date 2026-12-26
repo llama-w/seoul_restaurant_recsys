@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import RedirectResponse
 
 from app.adapter.inbound.web.dependencies import (
+    get_apple_login_use_case,
     get_current_user_id,
     get_delete_account_use_case,
     get_kakao_callback_use_case,
@@ -20,6 +21,8 @@ from app.adapter.inbound.web.request_id import request_id_of
 from app.adapter.inbound.web.schemas import (
     AccountDeletedResponse,
     ApiResponse,
+    AppleTokenRequest,
+    DeleteMeRequest,
     KakaoTokenRequest,
     LoggedOutResponse,
     LoginRequest,
@@ -31,6 +34,7 @@ from app.adapter.inbound.web.schemas import (
     UpdateMeRequest,
 )
 from app.application.port_in.auth import (
+    AppleLoginUseCase,
     DeleteAccountUseCase,
     GetMeUseCase,
     KakaoCallbackUseCase,
@@ -53,6 +57,7 @@ LogoutDep = Annotated[LogoutUseCase, Depends(get_logout_use_case)]
 KakaoStartDep = Annotated[KakaoStartUseCase, Depends(get_kakao_start_use_case)]
 KakaoCallbackDep = Annotated[KakaoCallbackUseCase, Depends(get_kakao_callback_use_case)]
 KakaoTokenDep = Annotated[KakaoTokenUseCase, Depends(get_kakao_token_use_case)]
+AppleLoginDep = Annotated[AppleLoginUseCase, Depends(get_apple_login_use_case)]
 GetMeDep = Annotated[GetMeUseCase, Depends(get_me_use_case)]
 UpdateNicknameDep = Annotated[
     UpdateNicknameUseCase, Depends(get_update_nickname_use_case)
@@ -129,6 +134,13 @@ async def kakao_token(
     return to_response(await use_case.execute(body.code, body.verifier))
 
 
+@router.post("/apple/token")
+async def apple_token(
+    body: AppleTokenRequest, use_case: AppleLoginDep
+) -> ApiResponse[TokenResponse]:
+    return to_response(await use_case.execute(body.identityToken, body.nonce))
+
+
 @router.get("/me")
 async def get_me(user_id: UserIdDep, use_case: GetMeDep) -> ApiResponse[MeResponse]:
     return ApiResponse(
@@ -146,7 +158,11 @@ async def update_me(
 
 @router.delete("/me")
 async def delete_me(
-    request: Request, user_id: UserIdDep, use_case: DeleteAccountDep
+    request: Request,
+    user_id: UserIdDep,
+    use_case: DeleteAccountDep,
+    body: DeleteMeRequest | None = None,
 ) -> ApiResponse[AccountDeletedResponse]:
-    await use_case.execute(user_id, request_id_of(request))
+    apple_code = body.appleAuthorizationCode if body else None
+    await use_case.execute(user_id, request_id_of(request), apple_code)
     return ApiResponse(code=OK, result=AccountDeletedResponse(id=user_id))

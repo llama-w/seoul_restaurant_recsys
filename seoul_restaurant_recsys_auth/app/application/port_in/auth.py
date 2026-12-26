@@ -40,8 +40,11 @@ class LogoutUseCase(Protocol):
 
 
 class DeleteAccountUseCase(Protocol):
-    async def execute(self, user_id: int, request_id: str | None) -> None:
-        """없는 유저면 AuthRequiredError."""
+    async def execute(
+        self, user_id: int, request_id: str | None, apple_code: str | None = None
+    ) -> None:
+        """없는 유저면 AuthRequiredError. Apple 유저는 apple_code 가 없으면 AppleReauthRequiredError,
+        Apple 이 거절하면 InvalidAppleCodeError."""
         ...
 
 
@@ -61,6 +64,10 @@ class KakaoCallbackUseCase(Protocol):
 
 class KakaoTokenUseCase(Protocol):
     async def execute(self, code: str, verifier: str) -> TokenPair: ...
+
+
+class AppleLoginUseCase(Protocol):
+    async def execute(self, identity_token: str, nonce: str) -> TokenPair: ...
 
 
 class GetMeUseCase(Protocol):

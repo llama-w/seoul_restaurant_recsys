@@ -6,6 +6,7 @@ from app.application.port_out.token_issuer import AccessToken
 from app.domain.oauth import OAuthAttempt
 from app.domain.token import RefreshToken
 from app.domain.user import User
+from app.domain.user_deletion import UserDeleted
 
 NOW = datetime(2026, 10, 4, 12, 0, tzinfo=UTC)
 
@@ -82,6 +83,11 @@ class FakeUserRepository:
         for key, user in self.users.items():
             if user.id == user_id:
                 self.users[key] = replace(user, nickname=nickname)
+
+    async def delete(self, user_id: int) -> bool:
+        before = len(self.users)
+        self.users = {k: u for k, u in self.users.items() if u.id != user_id}
+        return len(self.users) < before
 
     def add_synthetic(self, email: str) -> User:
         user = User(id=self._next_id, email=email, password_hash=None)
@@ -212,6 +218,20 @@ class FakeUserIdentityRepository:
             self._next_id += 1
         return self.identities[key]
 
+    async def has_provider(self, user_id: int, provider: str) -> bool:
+        return any(
+            owner == user_id and key[0] == provider
+            for key, owner in self.identities.items()
+        )
+
+
+class FakeUserDeletionOutbox:
+    def __init__(self):
+        self.events: list[UserDeleted] = []
+
+    async def add(self, event: UserDeleted) -> None:
+        self.events.append(event)
+
 
 class SequenceNicknames:
     """정해 둔 순서대로 닉네임을 내준다 (겹침 재시도 시험용)."""
@@ -223,3 +243,41 @@ class SequenceNicknames:
     def __call__(self) -> str:
         self.calls += 1
         return self._nicknames.pop(0)
+
+
+class FakeAppleClient:
+    """Apple 대역. 서명 검증 대신 정해 둔 클레임을 돌려준다. *_error 를 주면 그 호출이 던진다."""
+
+    def __init__(
+        self,
+        claims: dict | None = None,
+        *,
+        verify_error: Exception | None = None,
+        exchange_error: Exception | None = None,
+        revoke_error: Exception | None = None,
+    ):
+        self.configured = True
+        self.claims = claims or {}
+        self.verify_error = verify_error
+        self.exchange_error = exchange_error
+        self.revoke_error = revoke_error
+        self.calls: list[str] = []
+        self.revoked: list[str] = []
+
+    async def verify_identity_token(self, token: str) -> dict:
+        self.calls.append("verify")
+        if self.verify_error:
+            raise self.verify_error
+        return self.claims
+
+    async def exchange_code(self, code: str) -> str:
+        self.calls.append("exchange")
+        if self.exchange_error:
+            raise self.exchange_error
+        return f"refresh-of-{code}"
+
+    async def revoke(self, refresh_token: str) -> None:
+        self.calls.append("revoke")
+        if self.revoke_error:
+            raise self.revoke_error
+        self.revoked.append(refresh_token)

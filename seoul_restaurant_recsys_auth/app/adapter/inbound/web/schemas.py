@@ -36,6 +36,15 @@ class KakaoTokenRequest(BaseModel):
     verifier: str
 
 
+class AppleTokenRequest(BaseModel):
+    identityToken: str
+    nonce: str
+
+
+class DeleteMeRequest(BaseModel):
+    appleAuthorizationCode: str | None = None
+
+
 class SignupResponse(BaseModel):
     id: int
     email: str
