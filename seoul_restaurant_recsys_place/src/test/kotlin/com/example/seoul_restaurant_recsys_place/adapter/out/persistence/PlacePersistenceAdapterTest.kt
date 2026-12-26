@@ -1,5 +1,6 @@
 package com.example.seoul_restaurant_recsys_place.adapter.out.persistence
 
+import com.example.seoul_restaurant_recsys_place.domain.SpreadGrid
 import com.example.seoul_restaurant_recsys_place.TestcontainersConfig
 import com.example.seoul_restaurant_recsys_place.domain.BoundingBox
 import org.junit.jupiter.api.BeforeEach
@@ -213,19 +214,32 @@ class PlacePersistenceAdapterTest {
     }
 
     @Test
-    fun `spreadOverGrid면 리뷰 있는 가게를 먼저, 나머지는 4x5 칸을 돌아가며 칸 가운데에서 가까운 순으로 고른다`() {
-        // bbox 가로 0.2 / 4 = 0.05, 세로 0.1 / 5 = 0.02. 서남쪽 칸(0,0)의 가운데는 (126.925, 37.51)
+    fun `spreadOverGrid면 리뷰 있는 가게를 먼저, 나머지는 4x5 칸을 돌아가며 칸 안은 scatterKey 순으로 고른다`() {
+        // bbox 가로 0.2 / 4 = 0.05, 세로 0.1 / 5 = 0.02. 서남쪽 칸(0,0)에 세 곳, 동북쪽 칸에 한 곳
         insertRestaurant("서남-가운데", 126.925, 37.51)
         insertRestaurant("서남-가장자리", 126.901, 37.501)
         insertRestaurant("서남-옆", 126.93, 37.51)
         insertRestaurant("동북", 127.09, 37.59)
         insertRestaurant("인기", 127.0, 37.55, reviewCount = 3, ratingAvg = 1.0)
 
-        val spread = adapter.findActiveInBbox(bbox, null, 50, nearCenterFirst = true, spreadOverGrid = true).map { it.name }
+        val spread = adapter.findActiveInBbox(bbox, null, 50, nearCenterFirst = true, spreadOverGrid = true)
+        val southWest = spread.filter { it.name.startsWith("서남") }.sortedBy { SpreadGrid.scatterKey(it.id) }.map { it.name }
         val firstThree = adapter.findActiveInBbox(bbox, null, 3, spreadOverGrid = true).map { it.name }
 
-        assertEquals(listOf("인기", "서남-가운데", "동북", "서남-옆", "서남-가장자리"), spread)
-        assertEquals(listOf("인기", "서남-가운데", "동북"), firstThree)
+        assertEquals(listOf("인기", southWest[0], "동북", southWest[1], southWest[2]), spread.map { it.name })
+        assertEquals(listOf("인기", southWest[0], "동북"), firstThree)
+    }
+
+    /** QA 1회차 Important: id 가 커도 SQL 이 넘치지 않고 Kotlin 과 같은 값을 낸다 */
+    @Test
+    fun `SQL scatterKey는 큰 id에서도 넘치지 않고 Kotlin scatterKey와 같다`() {
+        val ids = listOf(1L, 627_342L, 3_474_701_544L, 4_294_967_296L + 7, Long.MAX_VALUE)
+
+        val fromSql = ids.map { id ->
+            jdbc.sql("SELECT ${PlacePersistenceAdapter.SCATTER_KEY_SQL} FROM (SELECT :id::bigint AS id) t").param("id", id).query(Long::class.java).single()
+        }
+
+        assertEquals(ids.map { SpreadGrid.scatterKey(it) }, fromSql)
     }
 
     @Test
