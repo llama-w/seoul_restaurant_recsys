@@ -1,9 +1,9 @@
 # 운영 배포 (VM 1대 + Docker Compose)
 
 - 서비스: infra (compose, CI/CD, 서버 스크립트), gateway·web 설정 일부 / 관련 단계: 출시 트랙 R2 ([app-store-release-roadmap.md](../plan/app-store-release-roadmap.md)) (2~3일)
-- 상태: **본문 승인 대기** (2026-12-15 사용자 결정 7가지 반영. 남은 질문은 맨 아래 "사용자 승인 질문"). 승인 전에는 구현하지 않는다
+- 상태: **승인됨 (2026-12-24, 추천안대로)**. T1 구현 완료, T2부터 남음. 도메인 이름과 구입처만 아직 정하지 않았다
 - 배포 트리거: `main` 병합 시 운영 배포. `develop`은 CI(테스트·빌드)만 돈다. release 브랜치는 만들지 않고 `develop` → `main` PR로 출시한다
-- 작성: 2026-12-08 (기획자), 수정: 2026-12-15 (팀장)
+- 작성: 2026-12-08 (기획자), 수정: 2026-12-15 (팀장), 2026-12-24 (승인, T1)
 - 전제: k8s 없이 **VM 1대 + Docker Compose**, **AWS Lightsail 서울 2GB(월 US$12, 기존 계정)**, Terraform 필수
 
 ### 2026-12-15 변경 (2026-12-08 초안에서 바뀐 것)
@@ -51,6 +51,7 @@
 | Loki·Grafana·Prometheus·k6 | **운영 서버에 띄우지 않는다** (맥에서 띄운다) | 0 |
 
 - 실측 근거 (2026-12-15, `develop` 00903a7, `--profile app`, 데이터 없음, Windows Docker Desktop): 합계 **872MiB** (place 412, gateway 183, postgres 90, auth 70, recommend 55, worker 47, web 10, redis 4). 34만 곳 적재와 JVM 힙 증가를 더하면 1.3~1.6GB로 예상한다. 그래서 2GB + 스왑 2GB + 컨테이너별 `mem_limit`로 정했다. 1GB는 안 된다
+- `mem_limit`(목표가 아니라 넘으면 안 되는 상한, 2026-12-24 T1에서 정함): place 448m, postgres 256m, gateway·redis 160m, auth·recommend 128m, recommend-worker 96m, caddy 64m, web 32m. 합계 1472MiB이고 T6의 alloy-agent 64m을 더하면 1536MiB(1.5GiB)다. 앱 4개의 값은 실데이터로 재지 않았으므로 T4의 부하 측정에서 조정한다
 - 인수 조건: 부트스트랩 직후와 k6 가벼운 부하(VU 10, 1분) 중 `docker stats` 합계 ≤ 1.5GiB, OOM 재시작 0회. 2GB에서 실패하면 4GB로 올리고 그 측정값을 남긴다. 결과를 "확인 기록"에 남긴다. 기본 개발 compose 값은 바꾸지 않는다 (운영 override에서만)
 
 ### 버린 대안: PaaS (2026-12-08 사용자 질문)
@@ -123,15 +124,15 @@ flowchart LR
 | auth, place, recommend, recommend-worker | `image: ghcr.io/llama-w/tastile-<auth\|place\|recommend>:${IMAGE_TAG:?}` (worker는 recommend 이미지). 서버는 빌드하지 않는다 (`up --no-build`) |
 | 오래 도는 서비스 전부 | `restart: unless-stopped`(기본 compose에 이미 있음)와 메모리 예산 표의 `mem_limit` |
 | gateway | `ports: !reset []` (9000 비공개). compose는 override의 `ports`를 **덮어쓰지 않고 합치므로** `!reset`이 필요하다 |
-| caddy (신규, 인프라 컨테이너. 서비스 4개 상한과 무관, web과 같은 취급) | `caddy:2.10-alpine`(구현 시 최신 2.x 고정 태그 확인), 포트 `80:80`, `443:443`, `443:443/udp`, `infra/deploy/Caddyfile` 마운트, 볼륨 `caddydata:/data`(인증서), `caddyconfig:/config`. `depends_on: gateway(service_healthy)` |
-| Caddyfile | `api.{$TASTILE_DOMAIN} { reverse_proxy gateway:8000 }` + `email {$ACME_EMAIL}`. 그 밖의 호스트 이름은 응답하지 않음 |
-| alloy | 기본 compose의 `alloy`는 `loki`에 의존하므로 쓰지 않는다. 서버 전용 `alloy-agent`(신규)를 두고 설정은 `infra/observability/alloy/config.prod.alloy`(신규, 라벨 `env="prod"`)를 쓴다. 포트는 공개하지 않는다 |
+| caddy (신규, 인프라 컨테이너. 서비스 4개 상한과 무관, web과 같은 취급) | `caddy:2.11.9-alpine`(2026-12-24 Docker Hub의 최신 2.x), 포트 `80:80`, `443:443`, `443:443/udp`, `infra/deploy/Caddyfile` 마운트, 볼륨 `caddydata:/data`(인증서), `caddyconfig:/config`. `depends_on: gateway(service_healthy)` |
+| Caddyfile | `api.{$TASTILE_DOMAIN} { reverse_proxy gateway:8000 }` + `email {$ACME_EMAIL}`. 그 밖의 호스트 이름은 응답하지 않음 (`http:// { abort }`. 없으면 80번이 빈 200을 준다) |
+| alloy | 기본 compose의 `alloy`는 `loki`에 의존하므로 쓰지 않는다. 서버 전용 `alloy-agent`(신규)를 두고 설정은 `infra/observability/alloy/config.prod.alloy`(신규, 라벨 `env="prod"`)를 쓴다. 포트는 공개하지 않는다. T1이 아니라 T6에서 넣는다 |
 | postgres, redis, auth 8000, recommend 8001, place 8080 | 기본 compose의 `127.0.0.1` 바인딩 유지 (서버 안에서 `data/` 도구·디버깅용, 외부 비공개) |
 | web | `NAVER_MAP_CLIENT_ID`는 `.env.prod`에서 |
 | `obs`, `loadtest` profile | 운영에서 켜지 않는다 |
 
-- `.env.prod`(서버에만, 권한 600, 커밋 금지): `POSTGRES_USER`, `POSTGRES_PASSWORD`(무작위 32자), `TASTILE_DOMAIN`, `ACME_EMAIL`, `NAVER_MAP_CLIENT_ID`, `KAKAO_REST_API_KEY`, `KAKAO_CLIENT_SECRET`, `KAKAO_REDIRECT_URI`, 그리고 기본 compose가 요구하는 나머지 키(구현 때 `.env.example`과 대조). 저장소에는 값이 빈 `.env.prod.example`만 둔다 (CLAUDE.md 9번 규칙과 같은 방식)
-- 개발용 기본값 제거: `postgres/postgres`는 `.env.prod`에서 무작위 값으로 대체. 기본 compose에서 `${...:-기본값}`로 남는 것은 `PLACE_VIRTUAL_THREADS`(false)와 `NAVER_MAP_CLIENT_ID`(빈 값)뿐이고, 운영 검사(아래)가 `NAVER_MAP_CLIENT_ID`가 비어 있으면 실패시킨다
+- `.env.prod`(서버에만, 권한 600, 커밋 금지): `POSTGRES_USER`, `POSTGRES_PASSWORD`(무작위 32자), `TASTILE_DOMAIN`, `ACME_EMAIL`, `NAVER_MAP_CLIENT_ID`, `KAKAO_REST_API_KEY`, `KAKAO_CLIENT_SECRET`, `KAKAO_REDIRECT_URI`. 이 8개뿐이다(`.env.example`의 `RC_DB_URL`·`REDIS_URL`·`NAVER_MAP_CLIENT_SECRET`은 컨테이너가 쓰지 않는다). 하나라도 비어 있으면 override의 `${이름:?}` 때문에 compose가 기동하지 않는다. 저장소에는 값이 빈 `.env.prod.example`만 둔다 (CLAUDE.md 9번 규칙과 같은 방식)
+- 개발용 기본값 제거: `postgres/postgres`는 `.env.prod`에서 무작위 값으로 대체. 기본 compose의 `${...:-기본값}` 가운데 운영에서도 그대로 쓰는 것은 `PLACE_VIRTUAL_THREADS`(false)와 `PLACE_RECOMMEND_ENGINE`(taste)뿐이다. 카카오 3개와 `NAVER_MAP_CLIENT_ID`는 override가 필수 값으로 바꾼다
 - JWT 키쌍: 서버에서 `seoul_restaurant_recsys_auth/.keys/`에 생성(부트스트랩). 기본 compose의 마운트 경로를 그대로 쓴다. 이미지·저장소에 들어가지 않는다
 - `infra/compose_check.sh`(하드닝 스펙) 확장: `--prod` 옵션이면 두 파일 + `.env.prod.example`(검사용 더미 값 주입)로 `config`를 만들어 (a) `0.0.0.0` 공개 포트가 caddy의 80·443뿐 (b) 앱 서비스에 `build`가 아닌 `image`가 있고 태그가 `latest`가 아니다 (c) 오래 도는 서비스 전부 `restart: unless-stopped` (d) 운영 설정에 `loki`·`grafana`·`prometheus`·`k6`가 없고 서비스마다 `mem_limit`가 있는지를 검사한다
 
@@ -227,12 +228,12 @@ CI는 이미지를 만들고 "원하는 버전"을 git에 적는 데서 끝난�
 ## 인수 조건
 
 ### 정적 검사 (Docker 데몬 불필요, CI에서 실행)
-- [ ] Given `docker-compose.prod.yml`과 `.env.prod.example` When `sh infra/compose_check.sh --prod`를 실행하면 Then 종료 코드 0이다
-- [ ] Given gateway의 `ports: !reset []`를 지운 임시 사본 When `--prod` 검사하면 Then 종료 코드 1이고 메시지에 `gateway`와 `9000`이 있다
-- [ ] Given 한 앱 서비스의 이미지 태그를 `latest`로 바꾼 임시 사본 When 검사하면 Then 종료 코드 1이다
-- [ ] Given 운영 설정에 `grafana`를 켠 임시 사본 When 검사하면 Then 종료 코드 1이다
-- [ ] Given 한 서비스의 `mem_limit`를 지운 임시 사본 When 검사하면 Then 종료 코드 1이다
-- [ ] Given 저장소 When `git ls-files | grep -E '^\.env\.prod$|\.pem$'`을 실행하면 Then 출력이 없다
+- [x] Given `docker-compose.prod.yml`과 `.env.prod.example` When `sh infra/compose_check.sh --prod`를 실행하면 Then 종료 코드 0이다
+- [x] Given gateway의 `ports: !reset []`를 지운 임시 사본 When `--prod` 검사하면 Then 종료 코드 1이고 메시지에 `gateway`와 `9000`이 있다
+- [x] Given 한 앱 서비스의 이미지 태그를 `latest`로 바꾼 임시 사본 When 검사하면 Then 종료 코드 1이다
+- [x] Given 운영 설정에 `grafana`를 켠 임시 사본 When 검사하면 Then 종료 코드 1이다
+- [x] Given 한 서비스의 `mem_limit`를 지운 임시 사본 When 검사하면 Then 종료 코드 1이다
+- [x] Given 저장소 When `git ls-files | grep -E '^\.env\.prod$|\.pem$'`을 실행하면 Then 출력이 없다
 
 ### 스크립트 단위 (Docker 없이, `bats` 또는 sh 테스트. 외부 명령은 PATH 앞에 둔 가짜 스크립트로 대체)
 - [ ] Given `.env.prod`가 없는 디렉터리 When `bootstrap.sh`를 실행하면 Then `.env.prod`가 권한 600으로 생기고 `POSTGRES_PASSWORD`가 32자 이상 무작위 값이며, 빈 필수 값 이름(`TASTILE_DOMAIN` 등)을 출력하고 종료 코드 1이다
@@ -281,7 +282,7 @@ CI는 이미지를 만들고 "원하는 버전"을 git에 적는 데서 끝난�
 - 버린 대안: 루트 도메인에 지도, `api.`에 API로 나누기 — 같은 출처라 CORS가 필요 없는 지금 구조([web-map-page.md](web-map-page.md))를 깨고 인증서·Maps URL 등록이 둘이 된다
 
 ### D3. 이미지 레지스트리 — 추천: **GHCR (비공개 패키지)**
-- GitHub 문서상 Container registry 저장·전송은 현재 무료(유료 전환 시 최소 1개월 전 공지). 출처: [How use of GitHub Packages is measured](https://docs.github.com/en/billing/concepts/product-billing/github-packages) (2026-12-08 확인). 저장소가 비공개라 서버는 `read:packages` 범위의 토큰으로 로그인한다
+- GitHub 문서상 Container registry 저장·전송은 현재 무료(유료 전환 시 최소 1개월 전 공지). 출처: [How use of GitHub Packages is measured](https://docs.github.com/en/billing/concepts/product-billing/github-packages) (2026-12-08 확인). 저장소는 공개지만(2026-12-24 확인) 패키지는 비공개로 두므로 서버는 `read:packages` 범위의 토큰으로 로그인한다. 저장소가 공개라 `deploy` 브랜치의 배포 SHA도 공개되고, 비밀값은 어느 브랜치에도 두지 않는다
 - 이미지 크기(로컬 기준 place 712MB, recommend 701MB, auth 400MB, 압축 전)는 무료 정책에서 문제없다. 정책이 바뀌면 오래된 SHA 태그 정리 워크플로를 추가한다
 - 버린 대안: 서버에서 직접 빌드(레지스트리 없음, 가장 단순하지만 2GB 서버에서 Gradle·uv 빌드가 서비스 메모리와 경쟁하고 배포가 느려진다), Amazon ECR/NCP Container Registry(클라우드에 묶이고 소액이지만 유료)
 
@@ -345,6 +346,8 @@ CI는 이미지를 만들고 "원하는 버전"을 git에 적는 데서 끝난�
 ## 사용자 승인 질문
 이미 정한 것(D1, D5, D6, D9, 관측 위치, Terraform 권한)은 다시 묻지 않는다. 2026-12-08에 추천안대로 동의한 것은 D3(GHCR 비공개), D4(Caddy), D8(네이버 Client ID 공용)이다.
 
+**2026-12-24 사용자 승인: "추천안대로 승인".** 아래 2~6은 추천안으로 확정이고, 1은 `api.<도메인>` 하나를 쓴다는 것만 확정이다(이름과 구입처는 나중에).
+
 1. (D2) 도메인 이름과 살 곳. `api.<도메인>` 하나로 API와 지도를 모두 연다
 2. (D7) 알림 수신처: 이메일(추천) / 디스코드
 3. (공개 시점) 호출 제한(R1)을 넣기 전에 주소를 공개할지. 추천: 서버는 먼저 만들고, README에 주소를 적는 것은 호출 제한 뒤
@@ -358,7 +361,15 @@ CI는 이미지를 만들고 "원하는 버전"을 git에 적는 데서 끝난�
 - 자동 스냅샷의 Terraform add-on 설정과 요금은 구현 때 확인한다. Lightsail의 VAT 별도 여부도 확인하지 않았다
 - IAM `lightsail:*`만으로 이 스펙의 자원을 모두 만들 수 있는지 `plan`·`apply`에서 확인한다
 - 터널이 끊겼을 때 Alloy의 재시도 시간과 이어 보내기 동작은 확인하지 않았다
-- `docker compose` override의 `ports` 병합 규칙과 `!reset` 태그(v2.24+) 동작은 기억에 근거한다. T2 정적 검사로 바로 드러난다
-- Caddy 이미지 고정 태그(`2.10-alpine`)와 HTTP/3(`443/udp`) 필요성은 구현 시 확인
+- HTTP/3(`443/udp`)은 열어 두었지만 필요성은 확인하지 않았다. T3 방화벽에서 443/udp를 함께 열지 정한다
 - GHCR 무료 정책은 "현재"이고 바뀔 수 있다(1개월 전 공지)
-- 비공개 저장소 무료 플랜에서 브랜치 보호를 못 쓴다는 판단은 GitHub 요금제 기억에 근거한다. 사용 가능하면 test 재사용 잡 대신 브랜치 보호가 더 단순하다
+- 이 문서는 저장소가 비공개라 브랜치 보호를 못 쓴다고 보고 test 재사용 잡을 골랐다. 실제 저장소는 공개이므로 T2에서 브랜치 보호로 대신할 수 있는지 다시 본다
+
+## 확인 기록
+### 2026-12-24 T1 (개발 컨테이너, Docker 29.10, compose v5.8)
+- 정적 검사 6개 통과: `sh infra/compose_check.sh --prod`, `sh infra/compose_check_test.sh` (jq 1.7, 1.8.1)
+- 앱 이미지 3개를 스텁(HTTP 200만 주는 파이썬 서버)으로 바꾸고 도메인을 `localhost`로 두어 `compose.sh up -d --no-build --wait`를 실행했다. Postgres·Redis·Kong·nginx·Caddy는 실제 이미지다
+  - `http://api.localhost/map/` 308 → https, `https://api.localhost/map/`과 `/api/v1/places/recommend` 200 (Caddy 로컬 인증서)
+  - 다른 호스트 이름은 80·443 모두 응답 없이 끊김, 9000 접속 실패, 공개 포트는 caddy 80·443뿐
+  - 유휴 메모리: gateway 120MiB(워커 1), postgres 28MiB(데이터 없음), caddy 16MiB, web 5MiB, redis 4MiB
+- 확인하지 않은 것: Let's Encrypt 실제 발급, 실제 앱 이미지의 메모리와 `mem_limit` 적정성 (T4 서버 실기동에서 본다)

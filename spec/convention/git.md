@@ -30,4 +30,4 @@
 - 서비스를 가로지르는 변경은 `contracts/`를 먼저 커밋한다.
 
 ## 커밋하지 않는 것
-`.env*`(`.env.example` 제외), `.venv/`, `build/`, `.gradle/`, `.idea/`, `.DS_Store`, 대용량 원본 데이터(`data/raw/`)
+`.env*`(값이 빈 견본 `.env.example`, `.env.prod.example` 제외), `.venv/`, `build/`, `.gradle/`, `.idea/`, `.DS_Store`, 대용량 원본 데이터(`data/raw/`)

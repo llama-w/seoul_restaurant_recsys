@@ -1,0 +1,90 @@
+# 운영 override (spec/features/infra-deploy-vm.md 2절). 기본 docker-compose.yml 위에 얹는다.
+# 서버에서는 직접 부르지 않고 항상 sh infra/deploy/compose.sh <명령> 으로 실행한다. 검사: sh infra/compose_check.sh --prod
+# - 서버는 빌드하지 않는다: build를 지우고 GHCR 이미지를 커밋 SHA 태그로 받는다
+# - 꼭 필요한 값은 ${이름:?}로 둔다: 비어 있으면 기동하지 않는다 (개발용 기본값으로 뜨는 것 방지)
+# - mem_limit 합계는 1.5GiB 이하 (T6의 alloy-agent 64m 포함). 목표치가 아니라 넘으면 안 되는 상한이다
+
+# 앵커는 파일을 넘지 못해 기본 compose의 값을 한 번 더 적는다 (caddy용)
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  postgres:
+    mem_limit: 256m
+    command: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=40"]
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+
+  redis:
+    mem_limit: 160m
+    # volatile-lru: TTL이 있는 타일 캐시만 지운다. 스트림·모델 키는 TTL이 없어 지워지지 않는다
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec", "--maxmemory", "128mb", "--maxmemory-policy", "volatile-lru"]
+
+  auth:
+    build: !reset null
+    image: ghcr.io/llama-w/tastile-auth:${IMAGE_TAG:?}
+    mem_limit: 128m
+    environment:
+      AUTH_KAKAO_REST_API_KEY: ${KAKAO_REST_API_KEY:?}
+      AUTH_KAKAO_CLIENT_SECRET: ${KAKAO_CLIENT_SECRET:?}
+      AUTH_KAKAO_REDIRECT_URI: ${KAKAO_REDIRECT_URI:?}
+
+  recommend:
+    build: !reset null
+    image: ghcr.io/llama-w/tastile-recommend:${IMAGE_TAG:?}
+    mem_limit: 128m
+
+  recommend-worker:
+    build: !reset null
+    image: ghcr.io/llama-w/tastile-recommend:${IMAGE_TAG:?}
+    mem_limit: 96m
+
+  place:
+    build: !reset null
+    image: ghcr.io/llama-w/tastile-place:${IMAGE_TAG:?}
+    mem_limit: 448m
+    environment:
+      JAVA_TOOL_OPTIONS: -Xmx256m -XX:MaxMetaspaceSize=128m -XX:+UseSerialGC
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: "5"
+
+  gateway:
+    mem_limit: 160m
+    environment:
+      KONG_NGINX_WORKER_PROCESSES: "1"
+    # 9000을 공개하지 않는다. compose는 ports를 덮어쓰지 않고 합치므로 !reset으로 비운다 (바깥 요청은 caddy만 받는다)
+    ports: !reset []
+
+  web:
+    mem_limit: 32m
+    environment:
+      NAVER_MAP_CLIENT_ID: ${NAVER_MAP_CLIENT_ID:?}
+
+  # TLS 종단 (인프라 컨테이너). 인증서는 caddydata에 남아 컨테이너를 다시 만들어도 재발급하지 않는다
+  caddy:
+    image: caddy:2.11.9-alpine
+    logging: *default-logging
+    restart: unless-stopped
+    profiles: ["app"]
+    mem_limit: 64m
+    environment:
+      TASTILE_DOMAIN: ${TASTILE_DOMAIN:?}
+      ACME_EMAIL: ${ACME_EMAIL:?}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./infra/deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+      - caddyconfig:/config
+    depends_on:
+      gateway:
+        condition: service_healthy
+
+volumes:
+  caddydata:
+  caddyconfig:

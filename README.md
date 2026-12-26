@@ -1,6 +1,7 @@
-# Tastile — 서울 음식점 개인화 추천
+# Tastile — 서울 맛집 일기와 개인화 추천
 
-Tastile은 지도에 보이는 영역 안의 음식점을 내 취향 순서로 추천하는 앱이다.
+Tastile(앱 표시 이름: 맛집기행)은 다녀온 맛집을 일기로 남기고, 내 취향에 맞는 서울 음식점을 추천하는 앱이다.
+일기는 항상 나만 본다. 남과 나누는 것은 공개한 맛집 리스트뿐이다.
 백엔드는 서비스 3개와 gateway로 나눈 MSA다. 클라이언트는 iOS 앱과 웹 지도 페이지다.
 이름은 취향(taste)과 지도 타일(tile)에서 땄다. 1주일 MVP로 시작해 포트폴리오로 다듬고 있다.
 
@@ -8,46 +9,48 @@ Tastile은 지도에 보이는 영역 안의 음식점을 내 취향 순서로 �
 
 | 항목 | 내용 |
 |---|---|
-| 하는 일 | 지도 화면 안 음식점을 취향·평판 순으로 추천한다. 리뷰를 쓰면 다음 추천이 바뀐다 |
+| 하는 일 | 다녀온 가게를 날짜별 일기로 남긴다. 일기의 별점이 취향이 되어 다음 추천이 바뀐다 |
 | 백엔드 | auth(FastAPI), place(Kotlin·Spring Boot·PostGIS), recommend(FastAPI·ALS), gateway(Kong) |
-| 이벤트 | 리뷰 등록과 회원 탈퇴 이벤트를 Redis Streams로 보낸다 |
+| 이벤트 | 반영 별점 변경과 회원 탈퇴 이벤트를 Redis Streams로 보낸다 |
 | 클라이언트 | iOS 앱(SwiftUI, 네이버 지도), 웹 지도 페이지(네이버 지도 JS) |
 | 데이터 | 음식점은 공공데이터(소상공인 상가정보)만 쓴다. 가짜 리뷰·가짜 이용자는 넣지 않는다 |
 | 검증 | 백엔드는 PR마다 GitHub Actions로 테스트한다. iOS는 로컬 테스트 결과를 PR에 붙인다 |
-| 지금 상태 | 백엔드, 관측(Grafana), 부하 테스트(k6), iOS 앱 주요 화면이 docker compose로 돈다 |
-| 다음 | 즐겨찾기 폴더·공유 → 공개 맛집 리스트·좋아요 → AWS 배포(Terraform) → 2027년 1월 App Store |
+| 지금 상태 | v0.4. 백엔드, 관측(Grafana), 부하 테스트(k6), iOS 앱(일기장, 서울 정복판, 맛집 리스트, 지도)이 docker compose로 돈다 |
+| 다음 | 운영 배포(Lightsail, Terraform) → Apple 로그인·앱 안 계정 삭제 → TestFlight → 2027년 1월 App Store |
 
 ## 서비스
 
 | 서비스 | 폴더 | 스택 | 맡은 일 |
 |---|---|---|---|
-| auth | `seoul_restaurant_recsys_auth` | Python, FastAPI | 가입, 로그인(이메일·카카오), JWT 발급 |
-| place | `seoul_restaurant_recsys_place` | Kotlin, Spring Boot 4.1, PostGIS | 음식점 조회, 지도 영역 검색, 추천 순서, 리뷰, 즐겨찾기 |
+| auth | `seoul_restaurant_recsys_auth` | Python, FastAPI | 가입, 로그인(이메일·카카오), JWT 발급, 회원 탈퇴 |
+| place | `seoul_restaurant_recsys_place` | Kotlin, Spring Boot 4.1, PostGIS | 음식점 조회, 지도 영역 검색, 추천 순서, 방문 일기, 즐겨찾기, 공개 맛집 리스트 |
 | recommend | `seoul_restaurant_recsys_rc` | Python, FastAPI, implicit(ALS), Redis | ALS 학습, 후보 재정렬 (선택 엔진) |
-| recommend-worker | `seoul_restaurant_recsys_rc` | Python, Redis Streams | 리뷰 이벤트를 받아 유저 벡터를 바로 고치고, 탈퇴 이벤트를 받아 데이터를 지운다 |
+| recommend-worker | `seoul_restaurant_recsys_rc` | Python, Redis Streams | 별점 이벤트를 받아 유저 벡터를 바로 고치고, 탈퇴 이벤트를 받아 데이터를 지운다 |
 | gateway | `gateway/` | Kong | 경로 연결, JWT 확인 |
-| iOS 앱 | `front/` | Swift, SwiftUI, 네이버 지도 iOS SDK | 지도 홈, 검색, 로그인, 상세, 리뷰, 내 기록 |
+| iOS 앱 | `front/` | Swift, SwiftUI, 네이버 지도 iOS SDK | 맛집 리스트, 지도, 일기장(서울 정복판), 로그인, 가게 상세 |
 | 웹 지도 | `web/` | HTML/JS, 네이버 지도 JS v3, nginx | 지도 위 추천·타일 시연 (`/map`) |
 
 ## 화면
 
 <p>
-  <img src="docs/img/ios-records-hero.png" width="260" alt="내 기록: 먹고수 Lv.3, 칭호 가성비 헌터·카페 러버, 리뷰 쓰기·내 리뷰 버튼, 즐겨찾기 목록">
-  <img src="docs/img/ios-map-focus.png" width="260" alt="즐겨찾기를 눌러 지도가 성수 초밥으로 이동하고 핀과 목록이 선택된 화면">
-  <img src="docs/img/ios-title-earned.png" width="260" alt="리뷰를 남긴 뒤 '고독한 미식가 칭호를 얻었어요!' 알림">
+  <img src="docs/img/ios-diary-board.png" width="260" alt="일기장: 나의 서울 정복 판. 다녀온 구 5곳이 진한 정도로 칠해져 있고, 아래에 날짜별 일기 카드가 있다">
+  <img src="docs/img/ios-diary-gu-board.png" width="260" alt="마포구를 누른 구 판: ‹ 서울, 마포구 · 다녀온 곳 4곳 · 정복 3/16동, 동을 진한 정도로 칠한 그림">
+  <img src="docs/img/ios-lists-home.png" width="260" alt="맛집 리스트 탭: 검색창, 동네 칩, 내 취향 맛집 카드, 다른 사람의 공개 맛집 리스트">
 </p>
 
-*왼쪽: 내 기록(먹 등급, 칭호). 가운데: 즐겨찾기를 누르면 지도가 그 가게로 간다. 오른쪽: 리뷰 뒤 새 칭호 알림. 세 장 모두 UI 테스트용 가짜 서버 데이터로 찍었다*
+*왼쪽: 일기장의 서울 정복 판. 가운데: 구를 누르면 그 구의 동이 보인다. 오른쪽: 맛집 리스트 탭. 세 장 모두 UI 테스트용 가짜 서버 데이터로 찍었다*
 
 | 화면 | 하는 일 | 스펙 |
 |---|---|---|
-| 지도 홈 | 화면 안 추천을 핀과 목록으로 보여 준다. 업종 칩, `취향`/`인기` 전환, 주소·역·가게 검색이 있다 | [front-map-home-redesign](spec/features/front-map-home-redesign.md) |
+| 맛집 리스트 (첫 탭) | 주소·역·가게 검색, 동네 칩, `취향`/`인기` 추천, 다른 사람의 공개 맛집 리스트 | [front-list-first](spec/features/front-list-first.md) |
+| 지도 | 화면 안 추천을 핀과 목록으로 보여 준다. 위치 권한은 이 탭을 열 때만 묻는다 | [front-trip-look](spec/features/front-trip-look.md) |
+| 일기장 | 먹 등급, 서울 정복 판(구 → 동), `일기 \| 즐겨찾기`, `+ 일기 쓰기` | [front-visit-diary](spec/features/front-visit-diary.md), [front-conquest-dong](spec/features/front-conquest-dong.md) |
+| 가게 상세·일기 쓰기 | 평점, 메뉴, 주소와 `네이버 지도에서 보기`. 날짜·별점·한 줄로 일기를 쓴다 | [place-visit-diary](spec/features/place-visit-diary.md) |
 | 로그인·온보딩 | 이메일·카카오로 로그인한다. 좋아하는 음식을 고른다 | [front-ios-mvp](spec/features/front-ios-mvp.md) |
-| 식당 상세·리뷰 | 평점과 태그 요약을 보여 준다. 별점·표정·태그로 리뷰를 쓴다 | [front-restyle-screens](spec/features/front-restyle-screens.md) |
-| 내 기록 | 먹 등급, 칭호, 즐겨찾기, 내 리뷰 목록을 보여 준다 | [front-my-records](spec/features/front-my-records.md), [front-meok-levels-hero](spec/features/front-meok-levels-hero.md) |
 
-- **먹 등급**은 리뷰 수로 정한다. 🍼 먹린이(0) → 🍙 먹새내기(1) → 🔥 먹고수(3) → 😋 맛잘알(10) → 👑 먹신(30).
-- **칭호**는 리뷰 내용으로 정한다. 리뷰가 5개 이상이고 절반 넘게 같은 태그면 칭호가 붙는다. 예: 🍜 고독한 미식가(혼밥), 💰 가성비 헌터.
+- **일기**는 같은 가게를 여러 번 쓸 수 있고 항상 비공개다. 가게 평균 별점은 사람마다 가장 최근 방문 1개로 계산한다.
+- **먹 등급**은 다녀온 가게 수로 정한다. 🍼 먹린이(0) → 🍙 먹새내기(1) → 🔥 먹고수(3) → 😋 맛잘알(10) → 👑 먹신(30).
+- **서울 정복 판**은 가게 좌표로 구와 동을 정한다. 경계 데이터 출처는 [front/THIRD_PARTY_NOTICES.md](front/THIRD_PARTY_NOTICES.md)에 있다.
 - 실행 방법과 앱 구조는 [front/README.md](front/README.md)에 있다. 웹 지도 페이지 화면은 [docs/local-run.md](docs/local-run.md#7-웹-지도-페이지)에 있다.
 
 ## 요청 하나가 흐르는 길
@@ -59,24 +62,24 @@ Tastile은 지도에 보이는 영역 안의 음식점을 내 취향 순서로 �
 1. 앱이 0.3초 기다린 뒤 `GET /api/v1/places/recommend?bbox=…`를 gateway(포트 9000)로 보낸다. bbox는 지도 화면의 네 모서리 좌표다.
 2. Kong이 JWT를 확인한다. Kong이 토큰의 유저 id를 `X-User-Id` 헤더로 넣는다. 토큰이 없으면 비로그인으로 넘긴다. (`gateway/kong.yml.tmpl`)
 3. place가 요청을 받고 bbox와 limit을 검사한다. (`PlaceRecommendController.kt:recommend`)
-4. place가 유저의 취향을 만든다. 취향은 온보딩에서 고른 음식과 내 리뷰 별점에서 나온다. (`RecommendPlacesService.kt:loadTasteProfile`, `TasteScore.kt:TasteProfile.of`)
+4. place가 유저의 취향을 만든다. 취향은 온보딩에서 고른 음식과 내 일기 별점에서 나온다. (`RecommendPlacesService.kt:loadTasteProfile`, `TasteScore.kt:TasteProfile.of`)
 5. place가 PostGIS 공간 인덱스로 bbox 안 음식점 후보를 찾는다. (`PlacePersistenceAdapter.kt:findActiveInBbox`)
 6. place가 후보마다 점수를 매긴다. 점수는 `0.6 × 취향 + 0.15 × 평판`이다. 같은 점수끼리는 화면 곳곳에 퍼지게 놓는다. (`TasteScore.kt:rankByTaste`)
 7. place가 상위 N개와 전략 이름을 돌려준다. 취향이 있으면 `preference`, 없으면 `popularity`다.
 
 NOTE: 기본 엔진(`taste`)은 recommend를 부르지 않는다. 그래서 이용자가 한 명이어도 추천이 동작한다. `PLACE_RECOMMEND_ENGINE=als`로 띄우면 5번 다음에 place가 recommend에 재정렬을 맡긴다(`RecommendHttpAdapter.kt:rank`). recommend가 죽으면 place가 인기순으로 돌아간다.
 
-### 흐름 B: 리뷰 등록 → 취향 반영
+### 흐름 B: 일기 쓰기 → 취향 반영
 
-1. 앱이 `POST /api/v1/places/{id}/reviews`를 보낸다.
-2. place가 리뷰, 가게 통계, 태그를 한 트랜잭션으로 저장한다. (`CreateReviewService.kt:create`)
-3. 그 가게의 반영 별점(가장 최근 방문의 별점)이 바뀌면 place가 커밋 뒤에 Redis 스트림 `place.visit-rating-changed`에 이벤트를 넣는다. 발행이 실패해도 리뷰 등록은 성공한다. (`VisitRatingStreamPublisher.kt:publish`)
+1. 앱이 `POST /api/v1/places/{id}/reviews`를 보낸다. API 이름은 리뷰지만, 화면에서는 방문 일기다.
+2. place가 일기, 가게 통계, 태그를 한 트랜잭션으로 저장한다. (`CreateReviewService.kt:create`)
+3. 그 가게의 반영 별점(가장 최근 방문의 별점)이 바뀌면 place가 커밋 뒤에 Redis 스트림 `place.visit-rating-changed`에 이벤트를 넣는다. 발행이 실패해도 일기 저장은 성공한다. (`VisitRatingStreamPublisher.kt:publish`)
 4. place가 그 가게가 들어 있는 지도 타일 캐시를 지운다.
 5. recommend-worker가 소비자 그룹으로 이벤트를 읽는다. (`consumer.py:handle`)
 6. recommend-worker가 이벤트를 `interaction` 테이블에 저장하고, 그 유저 벡터만 다시 계산한다. 아이템 벡터는 그대로 둔다(fold-in). (`apply_review_event.py:apply`, `fold_in.py:fold_in`)
 7. recommend-worker가 처리 확인(`XACK`)을 보낸다. 같은 이벤트가 두 번 와도 `eventId`로 한 번만 반영한다.
 
-NOTE: 기본 엔진에서는 place가 리뷰를 직접 읽는다. 그래서 첫 5점 리뷰 직후의 추천이 바로 `preference`로 바뀐다.
+NOTE: 기본 엔진에서는 place가 일기를 직접 읽는다. 그래서 첫 5점 일기 직후의 추천이 바로 `preference`로 바뀐다.
 
 ## 구조
 
@@ -88,7 +91,7 @@ flowchart LR
   GW --> AUTH[auth<br/>FastAPI]
   GW --> PLACE[place<br/>Kotlin / Spring]
   PLACE -->|후보 재정렬 요청| REC[recommend-api<br/>FastAPI]
-  PLACE -.->|리뷰 이벤트| EV{{Redis Streams<br/>place.visit-rating-changed}}
+  PLACE -.->|별점 이벤트| EV{{Redis Streams<br/>place.visit-rating-changed}}
   EV -.-> W[recommend-worker]
   AUTH -.->|탈퇴 이벤트| EV2{{Redis Streams<br/>auth.user-deleted}}
   EV2 -.-> W
@@ -104,7 +107,7 @@ flowchart LR
 
 - Postgres 하나에 서비스별 데이터베이스(`auth`, `place`, `rc`)를 따로 만든다. 서비스는 다른 서비스의 DB를 읽지 않는다.
 - gateway가 JWT를 확인한다. 내부 서비스는 `X-User-Id` 헤더로만 유저를 안다.
-- 리뷰 이벤트는 처음에 Kafka로 보냈다. 2026-12에 메모리 예산 때문에 Redis Streams로 바꿨다.
+- 별점 이벤트는 처음에 Kafka로 보냈다. 2026-12에 메모리 예산 때문에 Redis Streams로 바꿨다.
 - 회원 탈퇴는 auth가 계정을 지우고, 아웃박스를 거쳐 이벤트를 보내 place와 recommend의 데이터까지 지운다 ([스펙](spec/features/auth-account-deletion.md)).
 
 각 서비스는 헥사고날 구조를 따른다. domain은 프레임워크를 import하지 않는다. adapter끼리 서로 부르지 않는다.

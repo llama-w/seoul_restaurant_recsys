@@ -223,19 +223,55 @@ class TasteScoreTest {
         Pair(bbox.minLng + (col + 0.5) * (bbox.maxLng - bbox.minLng) / 4, bbox.minLat + (row + 0.5) * (bbox.maxLat - bbox.minLat) / 5)
 
     @Test
-    fun `동점이면 4x5 칸을 돌아가며 한 곳씩 뽑고 칸 안은 칸 가운데에서 가까운 순이다`() {
+    fun `동점이면 4x5 칸을 돌아가며 한 곳씩 뽑고 칸 안은 scatterKey 순이다`() {
         var id = 0L
         val places = (0 until 5).flatMap { row ->
             (0 until 4).flatMap { col ->
                 val (lng, lat) = cellCenter(col, row)
-                listOf(at(lng + 0.001, lat, id = ++id), at(lng, lat, id = ++id)) // 두 번째가 칸 가운데
+                listOf(at(lng + 0.001, lat, id = ++id), at(lng, lat, id = ++id))
             }
         }
+        // 칸마다 두 가게 가운데 scatterKey 가 작은 쪽이 앞 20곳에 든다
+        val expectedFirst = places.chunked(2).map { pair -> pair.minBy { SpreadGrid.scatterKey(it.id) }.id }
 
         val (_, ordered) = rankByTaste(places.shuffled(java.util.Random(3)), bbox, TasteProfile.NONE)
 
-        assertEquals((1..20).map { it * 2L }, ordered.take(20).map { it.id })
-        assertEquals((0 until 20).map { it * 2L + 1 }, ordered.drop(20).map { it.id })
+        assertEquals(expectedFirst, ordered.take(20).map { it.id })
+        assertEquals(places.map { it.id }.toSet() - expectedFirst.toSet(), ordered.drop(20).map { it.id }.toSet())
+    }
+
+    /** front-map-dots.md 2026-12-26 변경: 칸 가운데에 몰려 바둑판처럼 보이면 안 된다 */
+    @Test
+    fun `동점 가게가 칸마다 많으면 뽑힌 20곳은 칸 가운데에 몰리지 않는다`() {
+        val random = java.util.Random(11)
+        val places = (1L..2782L).map {
+            at(bbox.minLng + random.nextDouble() * 0.04, bbox.minLat + random.nextDouble() * 0.02, id = it)
+        }
+        val cellW = 0.04 / 4
+        val cellH = 0.02 / 5
+
+        val top = rankByTaste(places, bbox, TasteProfile.NONE).second.take(20)
+
+        // 칸 가운데에서 떨어진 거리(칸 크기 기준, 0~0.5)의 평균. 고르게 흩어지면 약 0.25, 가운데에 몰리면 0에 가깝다
+        val offset = top.map {
+            val dx = ((it.lng - bbox.minLng) / cellW).let { v -> v - kotlin.math.floor(v) - 0.5 }
+            val dy = ((it.lat - bbox.minLat) / cellH).let { v -> v - kotlin.math.floor(v) - 0.5 }
+            maxOf(kotlin.math.abs(dx), kotlin.math.abs(dy))
+        }.average()
+        assertTrue(offset > 0.15, "offset=$offset")
+    }
+
+    @Test
+    fun `같은 가게들이면 들어온 순서가 달라도 같은 결과다`() {
+        val random = java.util.Random(5)
+        val places = (1L..300L).map {
+            at(bbox.minLng + random.nextDouble() * 0.04, bbox.minLat + random.nextDouble() * 0.02, id = it)
+        }
+
+        val first = rankByTaste(places, bbox, TasteProfile.NONE).second.map { it.id }
+        val second = rankByTaste(places.shuffled(java.util.Random(9)), bbox, TasteProfile.NONE).second.map { it.id }
+
+        assertEquals(first, second)
     }
 
     @Test
@@ -265,7 +301,9 @@ class TasteScoreTest {
 
         val (_, ordered) = rankByTaste(places, bbox, TasteProfile.NONE)
 
-        assertEquals(listOf(2L, 4L, 3L, 1L, 5L), ordered.map { it.id })
+        // 메뉴 있는 서남쪽 두 곳(2, 3)은 칸 안 순서(scatterKey)대로, 그 사이에 동북쪽 메뉴 가게 4
+        val (firstWest, secondWest) = listOf(2L, 3L).sortedBy { SpreadGrid.scatterKey(it) }
+        assertEquals(listOf(firstWest, 4L, secondWest, 1L, 5L), ordered.map { it.id })
     }
 
     @Test
