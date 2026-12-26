@@ -59,7 +59,8 @@
 
 ## 4. 가게 상세
 - 작은 지도 미리보기(`PlacePreviewMap`)를 없앤다.
-- 그 자리에 도로명 주소(없으면 지번 주소)와 `네이버 지도에서 보기` 버튼(`detail.openMap`)을 둔다.
+- 그 자리에 도로명 주소와 `네이버 지도에서 보기` 버튼(`detail.openMap`)을 둔다. 도로명 주소가 없으면 주소 줄을 숨긴다.
+  - 2026-12-26 계획 승인 때 정했다: 앱이 받는 가게 정보(`PlaceSummary`)에 지번 주소가 없다. 지번을 보이려면 서버·계약을 바꿔야 해서 이 스펙 범위 밖이다.
   - 네이버 지도 앱이 있으면 `nmap://place?lat={lat}&lng={lng}&name={가게 이름}&appname=com.llamaw.tastile`을 연다.
   - 앱이 없으면 웹 `https://map.naver.com/p/search/{가게 이름}`을 연다. 이름은 퍼센트 인코딩한다.
   - `LSApplicationQueriesSchemes`에 `nmap`을 넣는다.
