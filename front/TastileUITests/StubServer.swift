@@ -45,9 +45,10 @@ final class StubServer {
     /// 일기가 있을 때 다녀온 가게 목록에 더하는 가게 (서울 정복판 확인용, 일기는 없다)
     var extraVisited: [[String: Any]] = []
 
-    static func visitedPlace(id: Int, name: String, address: String, count: Int, on day: String) -> [String: Any] {
-        ["place": ["id": id, "name": name, "category": "JAPANESE", "lat": 37.55, "lng": 126.92,
-                   "reviewCount": count, "ratingAvg": 4.0, "roadAddress": address],
+    /// 다녀온 가게 한 곳. 서울 정복판은 좌표로 동을 찾는다 (front-conquest-dong.md 2절)
+    static func visitedPlace(id: Int, name: String, lat: Double, lng: Double, count: Int, on day: String) -> [String: Any] {
+        ["place": ["id": id, "name": name, "category": "JAPANESE", "lat": lat, "lng": lng,
+                   "reviewCount": count, "ratingAvg": 4.0, "roadAddress": NSNull()],
          "visitCount": count,
          "latest": ["id": 900 + id, "visitedOn": day, "rating": 4, "content": NSNull(), "tags": [String]()]]
     }

@@ -1,6 +1,7 @@
 import XCTest
 
-/// 일기장 "나의 서울 정복" 판과 오픈소스 고지 (spec/features/front-trip-look.md 인수 조건 11~13, 15). 서버는 `StubServer`.
+/// 일기장 "나의 서울 정복" 판, 구 판(동 확대), 오픈소스 고지
+/// (front-trip-look.md 인수 조건 11, 13, 15, front-conquest-dong.md 인수 조건 9~14). 서버는 `StubServer`.
 final class ConquestBoardUITests: XCTestCase {
     private var server: StubServer!
     private var app: XCUIApplication!
@@ -36,12 +37,12 @@ final class ConquestBoardUITests: XCTestCase {
         return element
     }
 
-    /// 중구(을지로 국수 일기 2편) + 마포구 2곳(2번, 1번)
+    /// 중구 명동(을지로 국수 일기 2편) + 마포구 연남동 2곳(2번, 3번)
     private func seedTwoDistricts() {
         server.seededDiaries = true
         server.extraVisited = [
-            StubServer.visitedPlace(id: 2, name: "연남 스시", address: "서울특별시 마포구 동교로 1", count: 2, on: "2026-12-10"),
-            StubServer.visitedPlace(id: 3, name: "망원 라멘", address: "서울특별시 마포구 망원로 2", count: 1, on: "2026-12-12"),
+            StubServer.visitedPlace(id: 2, name: "연남 스시", lat: 37.5627, lng: 126.9236, count: 2, on: "2026-12-10"),
+            StubServer.visitedPlace(id: 3, name: "연남 라멘", lat: 37.5630, lng: 126.9240, count: 1, on: "2026-12-12"),
         ]
     }
 
@@ -70,21 +71,55 @@ final class ConquestBoardUITests: XCTestCase {
         XCTAssertLessThan(level.frame.maxY, app.element("diary.board.gu.마포구").frame.minY)
     }
 
-    func testTappingADistrictOpensItsPlacesAndThenThatPlacesDiaries() {
+    /// 다녀온 구를 누르면 시트가 아니라 구 판: 숫자 줄, `‹ 서울`, 동 경계 (인수 조건 9)
+    func testTappingAGuShowsItsDongBoard() {
         seedTwoDistricts()
         logIn()
         wait("diary.board.gu.마포구").tap()
+        XCTAssertEqual(wait("diary.board.gu.summary").label, "마포구 · 다녀온 곳 2곳 · 정복 1/16동")
+        XCTAssertTrue(wait("diary.board.back").exists)
+        XCTAssertTrue(wait("diary.board.dong.연남동").exists)
+        XCTAssertFalse(app.element("diary.board.sheet").exists)
+    }
+
+    /// 동을 누르면 그 동의 가게 시트, 가게를 누르면 그 가게의 내 일기 (인수 조건 10)
+    func testTappingADongOpensItsPlacesAndThenThatPlacesDiaries() {
+        seedTwoDistricts()
+        logIn()
+        wait("diary.board.gu.마포구").tap()
+        wait("diary.board.dong.연남동").tap()
         let sheet = wait("diary.board.sheet")
-        XCTAssertTrue(sheet.staticTexts["마포구 · 3번"].waitForExistence(timeout: 5))
+        XCTAssertTrue(sheet.staticTexts["연남동 · 2곳"].waitForExistence(timeout: 5))
         let rows = sheet.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'diary.board.place.'"))
         XCTAssertEqual(rows.count, 2)
         XCTAssertEqual(rows.element(boundBy: 0).identifier, "diary.board.place.3")
         sheet.swipeDown(velocity: .fast)
         XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
+        wait("diary.board.back").tap()
         wait("diary.board.gu.중구").tap()
+        wait("diary.board.dong.명동").tap()
         wait("diary.board.place.1").tap()
         XCTAssertTrue(app.navigationBars["을지로 국수"].waitForExistence(timeout: 10))
         XCTAssertTrue(wait("diary.writeAgain").exists)
+    }
+
+    /// `‹ 서울`로 돌아가고, 탭을 오가도 구 판은 남고, 앱을 다시 켜면 서울 판 (인수 조건 11, 12)
+    func testBackGoesToSeoulAndTheGuBoardLastsUntilRelaunch() {
+        seedTwoDistricts()
+        logIn()
+        wait("diary.board.gu.마포구").tap()
+        wait("diary.board.back").tap()
+        XCTAssertTrue(wait("diary.board").staticTexts["정복 2/25구"].waitForExistence(timeout: 5))
+        wait("diary.board.gu.마포구").tap()
+        _ = wait("diary.board.gu.summary")
+        app.buttons["tab.lists"].tap()
+        app.buttons["tab.records"].tap()
+        XCTAssertTrue(wait("diary.board.gu.summary").exists)
+        app.terminate()
+        app.launch()
+        app.buttons["tab.records"].tap()
+        XCTAssertTrue(wait("diary.board").staticTexts["정복 2/25구"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.element("diary.board.gu.summary").exists)
     }
 
     func testNoBoardWithoutDiaries() {
@@ -101,6 +136,7 @@ final class ConquestBoardUITests: XCTestCase {
         row.tap()
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'southkorea/seoul-maps'")).firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'NAVER Maps'")).firstMatch.exists)
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'vuski/admdongkor'")).firstMatch.exists)
         app.navigationBars.buttons.element(boundBy: 0).tap()
         wait("profile.close").tap()
     }
