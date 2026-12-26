@@ -199,12 +199,19 @@ public final class MyReviewsModel {
         }
     }
 
-    /// 한 가게의 내 일기 (첫 쪽, 간 날짜 최근순)
+    /// 그 가게의 내 일기 전부. 20편씩 나뉘어 오므로 다음 쪽이 없을 때까지 따라간다 (실패하면 빈 목록)
     public func diaries(placeId: Int) async -> [MyReviewItem] {
         (try? await session.authorized { token in
             guard let token else { throw APIError.loginRequired }
-            return try await self.api.myReviews(token: token, placeId: placeId, cursor: nil)
-        })?.items ?? []
+            var items: [MyReviewItem] = []
+            var cursor: String?
+            repeat {
+                let page = try await self.api.myReviews(token: token, placeId: placeId, cursor: cursor)
+                items += page.items
+                cursor = page.nextCursor
+            } while cursor != nil
+            return items
+        }) ?? []
     }
 
     /// 일기를 지우고 다시 불러온다. 실패하면 false (목록은 그대로)

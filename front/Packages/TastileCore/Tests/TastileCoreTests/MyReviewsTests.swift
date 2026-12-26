@@ -429,6 +429,17 @@ struct DiaryBookTests {
         #expect(rig.api.myReviewsCalls.last?.placeId == 7)
     }
 
+    /// 한 가게 일기가 20편을 넘으면 다음 쪽까지 따라가서 모두 준다
+    @Test func diariesForAPlaceFollowTheNextCursor() async {
+        let rig = Rig()
+        rig.api.myReviewPages[nil] = MyReviewPage(items: [Self.diary(30, place: 7, on: "2026-12-20")], nextCursor: "c2")
+        rig.api.myReviewPages["c2"] = MyReviewPage(items: [Self.diary(5, place: 7, on: "2026-01-02")], nextCursor: nil)
+        let items = await rig.model.diaries(placeId: 7)
+        #expect(items.map(\.reviewId) == [30, 5])
+        #expect(rig.api.myReviewsCalls.map(\.cursor) == [nil, "c2"])
+        #expect(rig.api.myReviewsCalls.allSatisfy { $0.placeId == 7 })
+    }
+
     @Test func visitCountForAPlace() async {
         let rig = Rig()
         rig.api.visitedResult = .success([Self.visited(7, count: 2, latest: 9)])
