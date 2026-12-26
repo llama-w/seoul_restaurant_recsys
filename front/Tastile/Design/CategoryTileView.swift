@@ -19,29 +19,27 @@ struct CategoryTileView: View {
     }
 }
 
-/// 공개 리스트 그림: 담긴 업종 앞 4개를 2×2 작은 타일로. 업종이 없으면 리스트 그림 문자 한 칸
+/// 공개 리스트 그림: 카드 업종(최근 3곳까지)을 2×2 작은 타일로, 남는 칸은 회색. 업종이 없으면 회색 🍴 한 칸 (front-trip-look.md 2절)
 struct CategoryGridArt: View {
     let categories: [String]
-    let fallbackEmoji: String
     var size: CGFloat = DesignTokens.Size.listArt
 
     var body: some View {
         let gap: CGFloat = 3
         let cell = (size - gap) / 2
+        let cells = CategoryTile.grid(categories)
         Group {
-            if categories.isEmpty {
-                Text(fallbackEmoji)
+            if cells.isEmpty {
+                Text(CategoryTile.empty.emoji)
                     .font(.system(size: size * 0.5))
                     .frame(width: size, height: size)
-                    .background(DesignTokens.tile(.gray).bg, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
+                    .background(DesignTokens.tile(CategoryTile.empty.tone).bg, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
             } else {
                 VStack(spacing: gap) {
                     ForEach(0..<2, id: \.self) { row in
                         HStack(spacing: gap) {
                             ForEach(0..<2, id: \.self) { col in
-                                let i = row * 2 + col
-                                if i < categories.count {
-                                    let tile = CategoryTile.of(categories[i])
+                                if let tile = cells[row * 2 + col] {
                                     Text(tile.emoji).font(.system(size: cell * 0.55))
                                         .frame(width: cell, height: cell)
                                         .background(DesignTokens.tile(tile.tone).bg, in: RoundedRectangle(cornerRadius: 6))

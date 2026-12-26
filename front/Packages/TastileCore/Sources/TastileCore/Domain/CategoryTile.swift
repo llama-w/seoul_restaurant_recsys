@@ -25,4 +25,13 @@ public struct CategoryTile: Equatable, Sendable {
         let code = CategoryLabel.category(of: category)
         return CategoryTile(code: code, emoji: CategoryLabel.emoji(for: code), tone: tones[code] ?? .gray)
     }
+
+    /// 업종이 없는 리스트의 그림: 회색 🍴 한 칸
+    public static let empty = of("ETC")
+
+    /// 공개 리스트 2×2 그림의 네 칸. 앞 칸부터 업종을 채우고 남는 칸은 nil(회색). 업종이 없으면 빈 배열
+    public static func grid(_ categories: [String]) -> [CategoryTile?] {
+        guard !categories.isEmpty else { return [] }
+        return (0..<4).map { $0 < categories.count ? of(categories[$0]) : nil }
+    }
 }

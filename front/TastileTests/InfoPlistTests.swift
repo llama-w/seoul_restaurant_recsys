@@ -16,4 +16,9 @@ final class InfoPlistTests: XCTestCase {
     func testNaverMapKeyEntryExists() {
         XCTAssertNotNil(Bundle.main.object(forInfoDictionaryKey: "NMFNcpKeyId"))
     }
+
+    /// 앱은 밝은 화면으로 고정한다 (front-trip-look.md 2절, 2026-12-26 결정)
+    func testAppIsLockedToLightAppearance() {
+        XCTAssertEqual(Bundle.main.object(forInfoDictionaryKey: "UIUserInterfaceStyle") as? String, "Light")
+    }
 }

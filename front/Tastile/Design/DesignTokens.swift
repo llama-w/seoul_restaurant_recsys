@@ -29,7 +29,7 @@ enum DesignTokens {
     static let kakaoYellow = Color(hex: 0xFEE500)
     static let kakaoLabel = Color.black.opacity(0.85)
 
-    /// 업종 색 타일의 배경과 글자색 (front-trip-look.md 2절). 앱은 밝은 화면만 쓴다
+    /// 업종 색 타일의 배경과 글자색 (front-trip-look.md 2절). 앱은 밝은 화면으로 고정한다(Info.plist UIUserInterfaceStyle)
     static func tile(_ tone: TileTone) -> (bg: Color, fg: Color) {
         switch tone {
         case .coral: (Color(hex: 0xFAECE7), Color(hex: 0x993C1D))
@@ -53,6 +53,7 @@ enum DesignTokens {
         case .strong: Color(hex: 0x1D9E75)
         }
     }
+
 
     enum Space {
         static let xs: CGFloat = 4

@@ -16,8 +16,17 @@ struct ConquestBoardView: View {
     var body: some View {
         let board = SeoulConquest.board(model.visited)
         VStack(alignment: .leading, spacing: DesignTokens.Space.sm) {
-            Text("나의 서울 정복").font(.rounded(.headline)).foregroundStyle(DesignTokens.onSurface)
-                .accessibilityAddTraits(.isHeader)
+            HStack(alignment: .firstTextBaseline) {
+                Text("나의 서울 정복").font(.rounded(.headline)).foregroundStyle(DesignTokens.onSurface)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                if let count = model.placeCount {
+                    let level = TasteLevel.level(reviewCount: count)
+                    Text("Lv.\(level.number) \(level.emoji)")
+                        .font(.rounded(.caption, weight: .semibold)).foregroundStyle(DesignTokens.onSurfaceVariant)
+                        .accessibilityIdentifier("diary.board.level")
+                }
+            }
             HStack(spacing: 6) {
                 Text("다녀온 곳 \(model.placeCountText)곳")
                 Text("·")
@@ -57,12 +66,6 @@ struct ConquestBoardView: View {
                 ZStack {
                     path.fill(DesignTokens.conquest(level))
                     path.stroke(DesignTokens.surfaceLowest, lineWidth: 1)
-                    if level == .strong {
-                        let c = path.boundingRect
-                        Text(String(shape.name.dropLast()))
-                            .font(.system(size: 10, weight: .semibold)).foregroundStyle(.white)
-                            .position(x: c.midX, y: c.midY)
-                    }
                 }
                 .contentShape(path)
                 .onTapGesture { tap(shape.name, count: count) }

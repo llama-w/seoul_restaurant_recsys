@@ -58,6 +58,18 @@ final class ConquestBoardUITests: XCTestCase {
         XCTAssertLessThan(board.frame.minY, firstCard.frame.minY)
     }
 
+    /// 판 오른쪽 위에 지금 먹 등급을 작게 둔다 (front-trip-look.md 3절)
+    func testBoardShowsTheLevelAtTopRight() {
+        seedTwoDistricts()
+        logIn()
+        let board = wait("diary.board")
+        let level = board.descendants(matching: .any).matching(identifier: "diary.board.level").firstMatch
+        XCTAssertTrue(level.waitForExistence(timeout: 10))
+        XCTAssertTrue(level.label.hasPrefix("Lv."), level.label)
+        XCTAssertGreaterThan(level.frame.minX, board.frame.midX)
+        XCTAssertLessThan(level.frame.maxY, app.element("diary.board.gu.마포구").frame.minY)
+    }
+
     func testTappingADistrictOpensItsPlacesAndThenThatPlacesDiaries() {
         seedTwoDistricts()
         logIn()
