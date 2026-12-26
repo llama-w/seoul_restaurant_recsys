@@ -44,6 +44,9 @@ class HttpAppleClient:
             kid = jwt.get_unverified_header(token).get("kid")
         except jwt.PyJWTError:
             raise InvalidAppleTokenError from None
+        # kid 가 없거나 문자열이 아니면 Apple 공개키를 다시 받지 않고 끊는다
+        if not isinstance(kid, str) or not kid:
+            raise InvalidAppleTokenError
         key = await self._public_key(kid)
         try:
             # 클레임 검사는 domain.apple.check_claims 한 곳에서 한다
@@ -80,7 +83,7 @@ class HttpAppleClient:
         if response.status_code != 200:
             raise AppleUnavailableError(f"revoke: status {response.status_code}")
 
-    async def _public_key(self, kid: object) -> jwt.PyJWK:
+    async def _public_key(self, kid: str) -> jwt.PyJWK:
         """1시간 캐시. 캐시에 없는 kid 면 한 번만 다시 받는다."""
         if self._cache_expired() or kid not in self._keys:
             await self._fetch_keys()

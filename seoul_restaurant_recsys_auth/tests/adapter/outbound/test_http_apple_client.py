@@ -203,3 +203,24 @@ async def test_broken_private_key_is_unavailable(fake):
     with pytest.raises(AppleUnavailableError):
         await client.exchange_code("code")
     assert fake.calls == []
+
+
+def _token_with_header(header: dict) -> str:
+    import base64
+    import json
+
+    def part(value: dict) -> str:
+        return (
+            base64.urlsafe_b64encode(json.dumps(value).encode()).rstrip(b"=").decode()
+        )
+
+    return f"{part(header)}.{part({'sub': 'x'})}.c2ln"
+
+
+@pytest.mark.parametrize("kid", [[], ["k"], {"a": 1}, 7, None])
+async def test_malformed_kid_is_invalid_without_fetching_keys(client, fake, kid):
+    header = {"alg": "RS256", "typ": "JWT"} | ({} if kid is None else {"kid": kid})
+
+    with pytest.raises(InvalidAppleTokenError):
+        await client.verify_identity_token(_token_with_header(header))
+    assert fake.key_requests == 0
