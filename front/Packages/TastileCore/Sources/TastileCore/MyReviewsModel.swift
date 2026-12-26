@@ -92,7 +92,7 @@ public final class MyReviewsModel {
     public enum Celebration: Hashable, Sendable { case level(TasteLevel), title(TasteTitle) }
 
     public static let emptyText = "첫 일기를 써 보세요"
-    public static let emptyAction = "지도에서 가게 찾기"
+    public static let emptyAction = "가게 찾아 일기 쓰기"
     public static let failureText = "불러오지 못했어요"
     public static let retryText = "다시 시도"
 

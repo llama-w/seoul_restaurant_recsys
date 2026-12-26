@@ -30,8 +30,14 @@ public final class PublicListsModel {
         if stale || state == .failed { await load() }
     }
 
+    /// `markStale` 횟수. 탭이 보이는 채로 폴더가 바뀌면 화면이 이 값을 보고 `appear()`를 부른다
+    public private(set) var changeCount = 0
+
     /// 내 폴더를 바꿨거나 신고했다
-    public func markStale() { stale = true }
+    public func markStale() {
+        stale = true
+        changeCount += 1
+    }
 
     /// 첫 쪽. 실패해도 받아 둔 카드는 둔다
     public func load() async {

@@ -11,19 +11,15 @@ final class TabBarUITests: XCTestCase {
         let skip = app.buttons["건너뛰기"]
         if skip.waitForExistence(timeout: 5) { skip.tap() }
 
-        let map = app.buttons["tab.map"]
-        let records = app.buttons["tab.records"]
-        XCTAssertTrue(map.waitForExistence(timeout: 10))
-        XCTAssertTrue(map.isSelected)
-        XCTAssertFalse(records.isSelected)
         let lists = app.buttons["tab.lists"]
-        XCTAssertTrue(lists.exists)
-        lists.tap()
+        let records = app.buttons["tab.records"]
+        XCTAssertTrue(lists.waitForExistence(timeout: 10))
         XCTAssertTrue(lists.isSelected)
-        XCTAssertFalse(map.isSelected)
+        XCTAssertFalse(records.isSelected)
+        XCTAssertFalse(app.buttons["tab.map"].exists)
         records.tap()
         XCTAssertTrue(records.isSelected)
-        XCTAssertFalse(map.isSelected)
+        XCTAssertFalse(lists.isSelected)
         XCTAssertTrue(app.element("records.profile").waitForExistence(timeout: 10))
     }
 }

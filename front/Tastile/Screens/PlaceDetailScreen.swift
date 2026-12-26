@@ -5,7 +5,6 @@ import TastileCore
 struct PlaceDetailScreen: View {
     let place: PlaceSummary
     let api: any TastileAPI
-    let showsMap: Bool
     let bookmarks: BookmarkModel
     /// 비로그인이 하트를 누르면 (로그인하면 이 상세로 돌아온다)
     let onLogin: () -> Void
@@ -18,6 +17,7 @@ struct PlaceDetailScreen: View {
     /// 비었으면 카드를 그리지 않는다
     @State private var menus = PlaceMenus.none
     @State private var showsAllMenus = false
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         ScrollView {
@@ -25,7 +25,7 @@ struct PlaceDetailScreen: View {
                 summaryCard
                 if !menus.isEmpty { menuCard }
                 if !tagCounts.isEmpty { tags }
-                if showsMap { preview }
+                location
             }
             .padding(DesignTokens.Space.md)
         }
@@ -75,11 +75,6 @@ struct PlaceDetailScreen: View {
                     .font(.rounded(.title2)).foregroundStyle(DesignTokens.onSurface)
                     .accessibilityIdentifier("detail.name")
                 rating
-                if let address = place.roadAddress {
-                    Label(address, systemImage: "mappin.and.ellipse")
-                        .font(.subheadline).foregroundStyle(DesignTokens.onSurfaceVariant)
-                        .accessibilityIdentifier("detail.address")
-                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             BookmarkButton(place: place, bookmarks: bookmarks, onLogin: onLogin)
@@ -154,11 +149,25 @@ struct PlaceDetailScreen: View {
         .accessibilityIdentifier("detail.tags")
     }
 
-    private var preview: some View {
-        PlacePreviewMap(place: place)
-            .frame(height: DesignTokens.Size.mapPreview)
-            .clipShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.panel))
-            .softShadow()
-            .accessibilityIdentifier("detail.preview")
+    /// 지도 미리보기 대신 주소와 네이버 지도 열기 (front-list-first.md 4). 앱이 없으면 웹으로 연다
+    private var location: some View {
+        VStack(alignment: .leading, spacing: DesignTokens.Space.sm) {
+            if let address = place.roadAddress {
+                Label(address, systemImage: "mappin.and.ellipse")
+                    .font(.subheadline).foregroundStyle(DesignTokens.onSurface)
+                    .accessibilityIdentifier("detail.address")
+            }
+            Button("네이버 지도에서 보기", action: openNaverMap)
+                .buttonStyle(.secondaryAction)
+                .accessibilityIdentifier("detail.openMap")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(DesignTokens.Space.md)
+        .whiteCard(radius: DesignTokens.Radius.panel)
+    }
+
+    private func openNaverMap() {
+        let app = NaverMapLink.app(name: place.name, lat: place.lat, lng: place.lng)
+        if UIApplication.shared.canOpenURL(app) { openURL(app) } else { openURL(NaverMapLink.web(name: place.name)) }
     }
 }

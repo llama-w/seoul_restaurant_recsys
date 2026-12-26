@@ -26,6 +26,9 @@ final class StubServer {
     /// 남이 공개한 리스트 수 (id 101부터, 주인은 `맛집러`). 0이면 내 공개 폴더만 보인다
     var seededLists = 0
     var failsLike = false
+    /// 받은 추천 요청의 쿼리 문자열 (bbox 확인용)
+    private var recommendQueries: [String] = []
+    var lastRecommendQuery: String? { queue.sync { recommendQueries.last } }
     private var likedLists: Set<Int> = []
     /// 내 일기 (메모리). `seededDiaries`면 처음부터 가게 1에 일기 2편
     private var diaries: [[String: Any]] = []
@@ -89,7 +92,15 @@ final class StubServer {
         switch (method, parts.first, parts.dropFirst().first) {
         case (_, "places", "public-lists"): return publicListResult(method, Array(parts.dropFirst(2)), query)
         case (_, "places", "profiles"): return profile()
-        case (_, "places", "recommend"): return ["strategy": "popularity", "items": [Self.place]]
+        case (_, "places", "recommend"):
+            recommendQueries.append(query)
+            return ["strategy": "popularity", "items": [Self.place]]
+        case (_, "places", "search"):
+            return ["items": [
+                ["type": "STATION", "title": "을지로역", "subtitle": "근처", "lat": 37.566, "lng": 126.98, "place": NSNull()],
+                ["type": "PLACE", "title": "을지로 국수", "subtitle": "서울 중구 을지로 12",
+                 "lat": 37.5663, "lng": 126.9779, "place": Self.place],
+            ]]
         case (_, "places", "preferences"): return ["onboarded": true, "likes": [String](), "dislikes": [String]()]
         case (_, "places", "bookmarks"): return ["items": saved ? [Self.place] : []]
         case (_, "places", "bookmark-folders"): return folderResult(method, Array(parts.dropFirst(2)), body)

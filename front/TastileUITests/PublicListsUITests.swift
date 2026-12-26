@@ -87,7 +87,7 @@ final class PublicListsUITests: XCTestCase {
         waitLabel(wait("lists.card.101"), contains: "좋아요 13")
     }
 
-    func testNicknameToProfileToListToPlaceOnTheMap() {
+    func testNicknameToProfileToListToPlaceDetail() {
         server.seededLists = 2
         openLists(loggedIn: false)
         wait("lists.card.101").tap()
@@ -98,8 +98,8 @@ final class PublicListsUITests: XCTestCase {
         shot("lists-profile")
         wait("lists.card.102").tap()
         wait("publicList.place.1").tap()
-        XCTAssertTrue(app.buttons["tab.map"].isSelected)
-        XCTAssertTrue(wait("place.row.1").isSelected, "그 가게가 골라져 있다")
+        XCTAssertEqual(wait("detail.name").label, "을지로 국수")
+        XCTAssertTrue(app.buttons["tab.lists"].isSelected)
     }
 
     /// 빈 화면 → 내 폴더 → 공개 폴더를 만들면 둘러보기에 보이고, 내 리스트에는 좋아요 버튼과 신고가 없다
@@ -111,7 +111,7 @@ final class PublicListsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["tab.records"].isSelected)
         _ = wait("folders.all")
 
-        app.buttons["tab.map"].tap()
+        app.buttons["tab.lists"].tap()
         wait("bookmark.1").tap()
         wait("folderPicker.new").tap()
         let name = wait("folder.name")
@@ -145,7 +145,7 @@ final class PublicListsUITests: XCTestCase {
         openLists(loggedIn: false, textSize: "UICTContentSizeCategoryAccessibilityL")
         let card = wait("lists.card.101")
         XCTAssertTrue(card.isHittable)
-        for tab in ["tab.map", "tab.lists", "tab.records"] { XCTAssertTrue(app.buttons[tab].isHittable, tab) }
+        for tab in ["tab.lists", "tab.records"] { XCTAssertTrue(app.buttons[tab].isHittable, tab) }
         shot("lists-large-text")
         card.tap()
         XCTAssertTrue(wait("publicList.owner").isHittable)

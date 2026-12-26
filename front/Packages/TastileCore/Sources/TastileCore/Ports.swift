@@ -92,3 +92,9 @@ public struct SystemClock: Clock {
     public init() {}
     public func sleep(for duration: Duration) async throws { try await Task.sleep(for: duration) }
 }
+
+/// 고른 추천 동네를 기억한다 (front-list-first.md 2-2). 앱은 UserDefaults로 만든다.
+public protocol AreaStore: Sendable {
+    func load() -> RecommendArea?
+    func save(_ area: RecommendArea)
+}

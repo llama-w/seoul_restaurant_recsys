@@ -10,11 +10,6 @@ struct DiaryRulesTests {
                      visitedOn: day)
     }
 
-    func visited(_ id: Int, lat: Double, lng: Double) -> VisitedPlace {
-        VisitedPlace(place: PlaceSummary(id: id, name: "a", category: "KOREAN", lat: lat, lng: lng, reviewCount: 1, ratingAvg: 4),
-                     visitCount: 1, latest: LatestDiary(id: id, visitedOn: "2026-12-01", rating: 4, content: nil, tags: []))
-    }
-
     @Test func twoInDecemberAndOneInNovemberMakeTwoHeaders() {
         let sections = DiaryRules.monthSections([item(3, "2026-12-20"), item(2, "2026-12-01"), item(1, "2026-11-30")])
         #expect(sections.map(\.title) == ["2026년 12월", "2026년 11월"])
@@ -25,21 +20,6 @@ struct DiaryRulesTests {
         #expect(DiaryRules.dateText("2026-12-25") == "12.25 (금)")
         #expect(DiaryRules.dateText("2026-01-04") == "01.04 (일)")
         #expect(DiaryRules.dateText("bad") == "")
-    }
-
-    @Test func dotToneFollowsTheRating() {
-        #expect(DiaryRules.dotTone(rating: 5) == .primary)
-        #expect(DiaryRules.dotTone(rating: 4) == .primary)
-        #expect(DiaryRules.dotTone(rating: 3) == .amber)
-        #expect(DiaryRules.dotTone(rating: 2) == .muted)
-        #expect(DiaryRules.dotTone(rating: 1) == .muted)
-    }
-
-    @Test func cameraForZeroOneAndManyPlaces() {
-        #expect(DiaryRules.camera(for: []) == .cityHall)
-        #expect(DiaryRules.camera(for: [visited(1, lat: 37.5, lng: 127.0)]) == .center(Coordinate(lat: 37.5, lng: 127.0), zoom: 15))
-        #expect(DiaryRules.camera(for: [visited(1, lat: 37.5, lng: 127.1), visited(2, lat: 37.6, lng: 126.9)])
-                == .fit(Bounds(west: 126.9, south: 37.5, east: 127.1, north: 37.6)))
     }
 
     @Test func dayStringIsSeoulDate() throws {

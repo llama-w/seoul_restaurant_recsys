@@ -32,7 +32,7 @@ final class MyReviewsUITests: XCTestCase {
         XCTAssertTrue(app.element("myinfo.version").waitForExistence(timeout: 10))
     }
 
-    func testTappingABookmarkSelectsItOnTheMap() throws {
+    func testTappingABookmarkOpensTheDetail() throws {
         let app = try openRecordsLoggedIn()
         app.openSaved()
         app.element("folders.all").tap()
@@ -40,11 +40,10 @@ final class MyReviewsUITests: XCTestCase {
         try XCTSkipIf(!row.waitForExistence(timeout: 10), "즐겨찾기가 없는 사용자")
         let name = row.label.components(separatedBy: ",")[0]
         row.tap()
-        XCTAssertTrue(app.buttons["tab.map"].isSelected)
-        let selected = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'place.row.' AND selected == true"))
-            .firstMatch
-        XCTAssertTrue(selected.waitForExistence(timeout: 10))
-        XCTAssertTrue(selected.label.contains(name), selected.label)
+        let detail = app.element("detail.name")
+        XCTAssertTrue(detail.waitForExistence(timeout: 10))
+        XCTAssertEqual(detail.label, name)
+        XCTAssertTrue(app.buttons["tab.records"].isSelected)
     }
 
     /// 프로필 동그라미는 주인공 영역 위에 있다: 위로 밀면 함께 올라가 폴더 카드를 가리지 않는다

@@ -11,9 +11,6 @@ settings:
     SWIFT_VERSION: "5.0"
     DEVELOPMENT_TEAM: ""
 packages:
-  NMapsMap:
-    url: https://github.com/navermaps/SPM-NMapsMap
-    exactVersion: 3.24.1
   TastileCore:
     path: Packages/TastileCore
 targets:
@@ -37,7 +34,6 @@ targets:
         Release:
           INFOPLIST_FILE: Tastile/Info.plist
     dependencies:
-      - package: NMapsMap
       - package: TastileCore
   TastileTests:
     type: bundle.unit-test

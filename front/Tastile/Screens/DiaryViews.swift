@@ -6,7 +6,8 @@ import TastileCore
 struct DiaryList: View {
     let model: MyReviewsModel
     let onOpen: (MyReviewItem) -> Void
-    let onShowMap: () -> Void
+    /// 빈 일기장의 `가게 찾아 일기 쓰기`
+    let onWrite: () -> Void
 
     var body: some View {
         content
@@ -22,10 +23,10 @@ struct DiaryList: View {
             ProgressView().padding(DesignTokens.Space.lg).accessibilityIdentifier("reviews.loading")
         case .empty:
             EmptyState(emoji: "📔", text: MyReviewsModel.emptyText, id: "reviews.empty") {
-                Button(MyReviewsModel.emptyAction, action: onShowMap)
+                Button(MyReviewsModel.emptyAction, action: onWrite)
                     .buttonStyle(.secondaryAction)
                     .padding(.horizontal, DesignTokens.Space.lg)
-                    .accessibilityIdentifier("reviews.showMap")
+                    .accessibilityIdentifier("reviews.write")
             }
         case .failed where model.cards.isEmpty:
             EmptyState(emoji: CategoryLabel.allEmoji, text: MyReviewsModel.failureText, id: "reviews.failed") {
@@ -220,52 +221,5 @@ struct PlaceDiariesScreen: View {
                 .padding(.horizontal, DesignTokens.Space.md).padding(.vertical, DesignTokens.Space.sm)
                 .background(DesignTokens.background)
         }
-    }
-}
-
-/// 일기장 `지도` 칸 (2-2): 다녀온 가게 점과, 점을 누르면 아래 카드
-struct DiaryMapPanel: View {
-    let model: MyReviewsModel
-    let onOpenPlace: (PlaceSummary) -> Void
-    @State private var selectedId: Int?
-
-    var body: some View {
-        // 고른 가게 카드는 지도 아래쪽에 겹쳐 보인다 (지도 밑에 두면 탭 막대에 가려진다)
-        ZStack(alignment: .bottom) {
-            DiaryMapView(places: model.visited, selectedId: selectedId) { selectedId = $0 }
-                .accessibilityIdentifier("diary.map")
-            if let visited = model.visited.first(where: { $0.id == selectedId }) {
-                Button { onOpenPlace(visited.place) } label: { card(visited) }
-                    .buttonStyle(.pressable)
-                    .accessibilityIdentifier("diary.map.card.\(visited.id)")
-                    .padding(DesignTokens.Space.sm)
-            } else {
-                Text(model.visited.isEmpty ? MyReviewsModel.emptyText : "점을 누르면 그날의 일기가 보여요")
-                    .font(.footnote).foregroundStyle(DesignTokens.onSurfaceVariant)
-                    .padding(.horizontal, DesignTokens.Space.md).padding(.vertical, DesignTokens.Space.xs)
-                    .background(DesignTokens.surfaceLowest.opacity(0.9), in: Capsule())
-                    .padding(DesignTokens.Space.sm)
-            }
-        }
-        .frame(height: DesignTokens.Size.diaryMap)
-        .clipShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.panel))
-    }
-
-    private func card(_ visited: VisitedPlace) -> some View {
-        VStack(alignment: .leading, spacing: DesignTokens.Space.xs) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(visited.place.name).font(.rounded(.body)).foregroundStyle(DesignTokens.onSurface).lineLimit(1)
-                Spacer()
-                Text("\(visited.visitCount)번 방문").font(.footnote).foregroundStyle(DesignTokens.primary)
-            }
-            Text(DiaryRules.dateText(visited.latest.visitedOn)).font(.footnote).foregroundStyle(DesignTokens.onSurfaceVariant)
-            DiaryStars(rating: visited.latest.rating, caption: MyReviewCard.shortCaption(visited.latest.rating))
-            if let text = visited.latest.content, !text.isEmpty {
-                Text(text).font(.subheadline).foregroundStyle(DesignTokens.onSurface).lineLimit(2)
-            }
-        }
-        .padding(DesignTokens.Space.md)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .whiteCard()
     }
 }

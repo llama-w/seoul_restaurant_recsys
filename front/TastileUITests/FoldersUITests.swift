@@ -48,9 +48,9 @@ final class FoldersUITests: XCTestCase {
         add(attachment)
     }
 
-    /// 지도에서 하트 → 폴더 고르기 창 → 새 폴더 (비공개)
+    /// 추천 카드의 하트 → 폴더 고르기 창 → 새 폴더 (비공개)
     private func saveIntoNewFolder(shots: String) {
-        app.buttons["tab.map"].tap()
+        app.buttons["tab.lists"].tap()
         wait("bookmark.1").tap()
         _ = wait("folderPicker.sheet")
         wait("folderPicker.new").tap()
@@ -103,15 +103,15 @@ final class FoldersUITests: XCTestCase {
         XCTAssertTrue(published.label.contains("공개") && !published.label.contains("비공개"), published.label)
 
         published.tap()
-        wait("folder.place.1").tap() // 지도에서 그 가게
-        XCTAssertTrue(app.buttons["tab.map"].isSelected)
-        XCTAssertTrue(wait("place.row.1").isSelected, "그 가게가 골라져 있다")
+        wait("folder.place.1").tap() // 그 가게의 상세
+        XCTAssertEqual(wait("detail.name").label, "을지로 국수")
+        XCTAssertTrue(app.buttons["tab.records"].isSelected)
     }
 
     /// 폼에서 뒤로 가면 폼의 오류는 사라지고, 폴더를 만든 뒤 가게 넣기가 실패한 문구는 고르기 창에 남는다
     func testPickerKeepsTheMessageWhenOnlyPuttingThePlaceFailed() {
         logIn()
-        app.buttons["tab.map"].tap()
+        app.buttons["tab.lists"].tap()
         wait("bookmark.1").tap()
         wait("folderPicker.new").tap()
 
@@ -136,28 +136,6 @@ final class FoldersUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["저장은 500곳까지 할 수 있어요"].waitForExistence(timeout: 5))
     }
 
-    func testMapCardMenuSharesAndTheCardStillOpensTheDetail() {
-        launch()
-        app.disableHeroAnimation()
-        app.launch()
-        app.skipOnboarding()
-        let menu = wait("place.menu.1")
-        XCTAssertTrue(menu.isHittable)
-        shot("map-card-menu")
-        menu.tap()
-        let share = app.buttons["공유"]
-        XCTAssertTrue(share.waitForExistence(timeout: 5))
-        XCTAssertFalse(app.element("detail.name").exists, "`…` 는 상세를 열지 않는다")
-        share.tap()
-        let sheet = app.otherElements["ActivityListView"]
-        XCTAssertTrue(sheet.waitForExistence(timeout: 15), "공유 시트")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
-        XCTAssertTrue(sheet.waitForNonExistence(timeout: 10), "공유 시트 닫힘")
-        wait("place.row.1").tap()
-        _ = wait("detail.name")
-    }
-
-    /// 맨 위에서는 상태 막대 자리까지 민트, 스크롤하면 띠가 남지 않는다
     func testScrolledRecordsLeaveNoMintBandUnderTheStatusBar() throws {
         logIn(largeText: true, textSize: "UICTContentSizeCategoryAccessibilityXXXL") // 주인공 영역이 다 지나갈 만큼 길게
         app.buttons["tab.records"].tap()
@@ -240,7 +218,8 @@ final class FoldersUITests: XCTestCase {
 
         wait("folders.all").tap()
         wait("bookmarks.row.1").tap()
-        app.buttons["tab.records"].tap()
+        XCTAssertEqual(wait("detail.name").label, "을지로 국수") // 즐겨찾기 가게는 상세를 연다
+        app.navigationBars.buttons.firstMatch.tap()
         _ = wait("bookmarks.row.1")
         app.navigationBars.buttons.firstMatch.tap()
 
@@ -251,8 +230,8 @@ final class FoldersUITests: XCTestCase {
         _ = wait("folders.all")
         XCTAssertFalse(app.element("folders.card.1").exists)
 
-        app.buttons["tab.map"].tap()
-        wait("place.row.1").tap()
+        app.buttons["tab.lists"].tap()
+        wait("lists.recommend.1").tap()
         wait("detail.share").tap()
         XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 15))
     }
