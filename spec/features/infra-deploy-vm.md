@@ -1,7 +1,7 @@
 # 운영 배포 (VM 1대 + Docker Compose)
 
 - 서비스: infra (compose, CI/CD, 서버 스크립트), gateway·web 설정 일부 / 관련 단계: 출시 트랙 R2 ([app-store-release-roadmap.md](../plan/app-store-release-roadmap.md)) (2~3일)
-- 상태: **승인됨 (2026-12-24, 추천안대로)**. T1 구현 완료, T2부터 남음. 도메인 이름과 구입처만 아직 정하지 않았다
+- 상태: **승인됨 (2026-12-24, 추천안대로)**. T1 구현 완료, T2부터 남음. 도메인은 2026-12-27에 DuckDNS로 정했다(D2)
 - 배포 트리거: `main` 병합 시 운영 배포. `develop`은 CI(테스트·빌드)만 돈다. release 브랜치는 만들지 않고 `develop` → `main` PR로 출시한다
 - 작성: 2026-12-08 (기획자), 수정: 2026-12-15 (팀장), 2026-12-24 (승인, T1)
 - 전제: k8s 없이 **VM 1대 + Docker Compose**, **AWS Lightsail 서울 2GB(월 US$12, 기존 계정)**, Terraform 필수
@@ -277,7 +277,13 @@ CI는 이미지를 만들고 "원하는 버전"을 git에 적는 데서 끝난�
 - 월 알림 US$15. 메모리 인수 조건에 실패하면 4GB(US$24)를 다시 승인받는다
 - 버린 대안: NCP(총액이 높고 가격 확인 실패), Oracle 무료(가입·자리 부족), GCP(무료는 1GB·미국), Hetzner(한국에서 느림), 집 서버(노트북은 들고 다닌다), PaaS(서비스마다 과금), RDS·Lightsail DB(월 약 US$15 추가)
 
-### D2. 도메인 — 추천: 새 `.com` 1개 구입, API·지도 모두 `api.<도메인>` 하나
+### D2. 도메인 — **결정됨 (2026-12-27): DuckDNS 무료 서브도메인 `tastile.duckdns.org`**, 서버 주소는 `api.tastile.duckdns.org` (`TASTILE_DOMAIN=tastile.duckdns.org`)
+- 사용자 판단: 앱 사용자는 서버 주소를 보지 않으므로 돈을 들이지 않는다. 개인정보 처리방침·지원 URL은 GitHub Pages로 둔다
+- 고정 IP라 DuckDNS 화면에서 IP를 한 번만 넣는다. DuckDNS 토큰은 서버에 두지 않는다. Let's Encrypt HTTP-01은 그대로 쓴다
+- 위험: DuckDNS가 멈추면 앱도 멈추고, 주소를 바꾸려면 앱 업데이트 심사가 필요하다. 그때 도메인을 사서 Caddy에 이름을 더하고 앱 업데이트에서 바꾼다
+- 확인할 것: `api.tastile.duckdns.org`(하위 이름)가 같은 IP로 풀리는지 `dig`로 본다. 안 풀리면 Caddy 호스트를 `{$TASTILE_DOMAIN}` 그대로로 바꾼다
+- 처음 추천(새 `.com` 구입)과 버린 대안: `tastile.app`·`tastile.com`은 이미 등록됨(2026-12-27 RDAP), `.kr` 구입(연 약 2만 원), 싼 신규 도메인(갱신가가 오르는 경우가 많다)
+- 이전 추천: 새 `.com` 1개 구입, API·지도 모두 `api.<도메인>` 하나
 - 레지스트라는 사용자가 고른다(가격 차이 작음, 연 약 1.5~2만 원 — 로드맵 추정값, 미확인). DNS는 레지스트라 기본 DNS로 A 레코드 1개
 - 버린 대안: 루트 도메인에 지도, `api.`에 API로 나누기 — 같은 출처라 CORS가 필요 없는 지금 구조([web-map-page.md](web-map-page.md))를 깨고 인증서·Maps URL 등록이 둘이 된다
 

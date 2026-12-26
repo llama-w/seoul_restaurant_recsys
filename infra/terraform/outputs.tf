@@ -1,0 +1,9 @@
+output "static_ip" {
+  description = "고정 공인 IP. DuckDNS 화면의 tastile 에 이 값을 넣는다"
+  value       = aws_lightsail_static_ip.this.ip_address
+}
+
+output "ssh_command" {
+  description = "서버 접속 명령"
+  value       = "ssh -i ~/.ssh/tastile ubuntu@${aws_lightsail_static_ip.this.ip_address}"
+}
