@@ -6,6 +6,7 @@ import Observation
 @MainActor @Observable
 public final class FolderModel {
     public static let failureMessage = "저장하지 못했어요"
+    public static let checkFailureMessage = "들어 있는 리스트를 확인하지 못했어요"
     public static let maxNameLength = 20
     public static let defaultEmoji = "📁"
     /// 고를 수 있는 폴더 그림
@@ -21,16 +22,29 @@ public final class FolderModel {
     /// `picking` 이 들어 있는 폴더
     public private(set) var checked: Set<Int> = []
     public private(set) var message: String?
+    /// 체크 표시를 받지 못했다. `message`와 따로 두어 다른 문구를 덮지 않고, 창을 닫거나 받아 올 때까지 남는다
+    public private(set) var checkFailed = false
+    /// 창을 띄울 때마다 오른다: 닫은 창의 늦은 응답을 버린다
+    private var window = 0
+    /// 창을 띄운 뒤 사용자가 바꾼 폴더: 늦게 온 체크 응답이 덮어쓰지 않는다
+    private var changed: Set<Int> = []
+    /// 넣기·빼기가 성공한 뒤의 상태와 받아 온 체크 응답. 실패하면 이 상태로 되돌린다
+    private var confirmed: [Int: Bool] = [:]
+    private var fetched: Set<Int>?
 
     /// 폴더에 넣으면 저장(하트)도 된다: 저장 목록을 다시 받게 한다
     private let onPlaceSaved: @MainActor () -> Void
+    /// 폴더나 그 안의 가게가 바뀐 뒤: 둘러보기 목록을 다시 받게 한다
+    private let onChanged: @MainActor () -> Void
     private let api: TastileAPI
     private let session: SessionModel
 
-    public init(api: TastileAPI, session: SessionModel, onPlaceSaved: @escaping @MainActor () -> Void) {
+    public init(api: TastileAPI, session: SessionModel, onPlaceSaved: @escaping @MainActor () -> Void,
+                onChanged: @escaping @MainActor () -> Void = {}) {
         self.api = api
         self.session = session
         self.onPlaceSaved = onPlaceSaved
+        self.onChanged = onChanged
     }
 
     /// 서버와 같은 규칙: 앞뒤 공백을 지운 1~20자 (코드 포인트로 센다)
@@ -75,23 +89,32 @@ public final class FolderModel {
 
     public func pick(_ place: PlaceSummary) {
         picking = place
-        checked = []
+        resetChecks()
         message = nil
     }
 
     public func closePicker() {
         picking = nil
-        checked = []
+        resetChecks()
         message = nil
     }
 
     /// 창을 열 때: 폴더 목록과 체크 표시
     public func loadPicker() async {
         guard let place = picking else { return }
+        let opened = window
         await load()
-        let ids = try? await withToken { try await self.api.bookmarkFolderIds(placeId: place.id, token: $0) }
-        guard picking == place, let ids else { return }
-        checked = Set(ids)
+        do {
+            let ids = try await withToken { try await self.api.bookmarkFolderIds(placeId: place.id, token: $0) }
+            guard opened == window else { return }
+            checkFailed = false
+            fetched = Set(ids)
+            checked = Set(ids).subtracting(changed).union(checked.intersection(changed))
+        } catch APIError.loginRequired, APIError.authExpired {
+            reset()
+        } catch {
+            if opened == window { checkFailed = true }
+        }
     }
 
     /// 체크 상자: 바로 바꿔 보이고 실패하면 되돌린다
@@ -99,8 +122,9 @@ public final class FolderModel {
         guard let place = picking else { return }
         let included = !checked.contains(folderId)
         check(folderId, included)
+        let opened = window
         if await put(place, into: folderId, included: included) { await load() }
-        else if picking == place { check(folderId, !included) }
+        else if opened == window { revert(folderId, attempted: included) }
     }
 
     // MARK: 만들기·고치기·지우기
@@ -113,7 +137,10 @@ public final class FolderModel {
                                                               visibility: visibility, token: token)
         }
         guard ok, let created else { return false }
-        if let place = picking, await put(place, into: created.id, included: true) { check(created.id, true) }
+        let opened = window
+        if let place = picking, await put(place, into: created.id, included: true), opened == window {
+            check(created.id, true)
+        }
         await load()
         return true
     }
@@ -141,13 +168,35 @@ public final class FolderModel {
     private static func trimmed(_ name: String) -> String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     private func check(_ folderId: Int, _ included: Bool) {
+        changed.insert(folderId)
         if included { checked.insert(folderId) } else { checked.remove(folderId) }
     }
 
+    /// 서버 상태를 알면 그 상태로, 모르면 누르기 전으로 되돌리고 늦게 올 응답에 맡긴다
+    private func revert(_ folderId: Int, attempted: Bool) {
+        if let known = confirmed[folderId] ?? fetched?.contains(folderId) {
+            check(folderId, known)
+        } else {
+            check(folderId, !attempted)
+            changed.remove(folderId)
+        }
+    }
+
+    private func resetChecks() {
+        checked = []
+        changed = []
+        confirmed = [:]
+        fetched = nil
+        checkFailed = false
+        window += 1
+    }
+
     private func put(_ place: PlaceSummary, into folderId: Int, included: Bool) async -> Bool {
+        let opened = window
         let ok = await run { token in
             try await self.api.setFolderPlace(folderId: folderId, placeId: place.id, included: included, token: token)
         }
+        if ok && opened == window { confirmed[folderId] = included }
         if ok && included { onPlaceSaved() }
         return ok
     }
@@ -157,6 +206,7 @@ public final class FolderModel {
         message = nil
         do {
             try await withToken(call)
+            onChanged()
             return true
         } catch APIError.loginRequired, APIError.authExpired {
             reset()
@@ -170,12 +220,12 @@ public final class FolderModel {
 
     private static func message(for errorCode: String?) -> String {
         switch errorCode {
-        case "PLACE_FOLDER_NAME_DUPLICATE": "같은 이름의 폴더가 있어요"
-        case "PLACE_FOLDER_LIMIT": "폴더는 50개까지 만들 수 있어요"
-        case "PLACE_FOLDER_PLACE_LIMIT": "한 폴더에는 500곳까지 넣을 수 있어요"
+        case "PLACE_FOLDER_NAME_DUPLICATE": "같은 이름의 리스트가 있어요"
+        case "PLACE_FOLDER_LIMIT": "리스트는 50개까지 만들 수 있어요"
+        case "PLACE_FOLDER_PLACE_LIMIT": "한 리스트에는 500곳까지 넣을 수 있어요"
         case "PLACE_BOOKMARK_LIMIT": "저장은 500곳까지 할 수 있어요"
-        case "PLACE_INVALID_FOLDER": "폴더 이름이나 그림을 확인해 주세요"
-        case "PLACE_FOLDER_NOT_FOUND": "폴더를 찾을 수 없어요"
+        case "PLACE_INVALID_FOLDER": "리스트 이름이나 그림을 확인해 주세요"
+        case "PLACE_FOLDER_NOT_FOUND": "리스트를 찾을 수 없어요"
         default: failureMessage
         }
     }

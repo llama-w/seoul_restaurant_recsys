@@ -14,6 +14,9 @@ from app.adapter.outbound.persistence.oauth_attempt_repository import (
 from app.adapter.outbound.persistence.refresh_token_repository import (
     SqlRefreshTokenRepository,
 )
+from app.adapter.outbound.persistence.user_deletion_outbox_repository import (
+    SqlUserDeletionOutboxRepository,
+)
 from app.adapter.outbound.persistence.user_identity_repository import (
     SqlUserIdentityRepository,
 )
@@ -22,22 +25,28 @@ from app.adapter.outbound.security.jwt_issuer import JwtTokenIssuer
 from app.adapter.outbound.system_clock import SystemClock
 from app.application.errors import AuthRequiredError
 from app.application.port_in.auth import (
+    DeleteAccountUseCase,
+    FindNicknamesUseCase,
     GetMeUseCase,
     KakaoCallbackUseCase,
     KakaoStartUseCase,
     KakaoTokenUseCase,
     LoginUseCase,
+    LogoutUseCase,
     RefreshUseCase,
     SignupUseCase,
     UpdateNicknameUseCase,
 )
+from app.application.service.delete_account import DeleteAccountService
 from app.application.service.kakao_login import (
     KakaoCallbackService,
     KakaoStartService,
     KakaoTokenService,
 )
 from app.application.service.login import LoginService
+from app.application.service.logout import LogoutService
 from app.application.service.me import GetMeService, UpdateNicknameService
+from app.application.service.nicknames import FindNicknamesService
 from app.application.service.refresh import RefreshService
 from app.application.service.signup import SignupService
 from app.core.config import Settings
@@ -115,6 +124,10 @@ def get_refresh_use_case(
     )
 
 
+def get_logout_use_case(session: SessionDep) -> LogoutUseCase:
+    return LogoutService(SqlRefreshTokenRepository(session), SystemClock())
+
+
 def get_readiness_probe(request: Request) -> Callable[[], Awaitable[bool]]:
     async def probe() -> bool:
         try:
@@ -179,3 +192,15 @@ def get_me_use_case(session: SessionDep) -> GetMeUseCase:
 
 def get_update_nickname_use_case(session: SessionDep) -> UpdateNicknameUseCase:
     return UpdateNicknameService(SqlUserRepository(session))
+
+
+def get_delete_account_use_case(session: SessionDep) -> DeleteAccountUseCase:
+    return DeleteAccountService(
+        SqlUserRepository(session),
+        SqlUserDeletionOutboxRepository(session),
+        SystemClock(),
+    )
+
+
+def get_find_nicknames_use_case(session: SessionDep) -> FindNicknamesUseCase:
+    return FindNicknamesService(SqlUserRepository(session))

@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tastile.local/contracts/events/auth.user-deleted.json",
+  "title": "auth.user-deleted",
+  "description": "auth가 회원 탈퇴 후 아웃박스에서 발행하고 place와 recommend-worker가 소비하는 이벤트. Redis 스트림 auth.user-deleted(MAXLEN 없음), 엔트리 필드 payload = 이 스키마의 JSON(UTF-8). 같은 이벤트가 두 번 올 수 있다. 하위 호환 규칙: 필드 추가만 (소비자는 모르는 필드를 무시한다).",
+  "type": "object",
+  "required": ["eventId", "occurredAt", "userId"],
+  "properties": {
+    "eventId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "탈퇴할 때 생성. 다시 발행해도 같다"
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "탈퇴 시각 (UTC)"
+    },
+    "userId": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "탈퇴한 유저 (auth users.id, 다시 쓰이지 않는다)"
+    },
+    "requestId": {
+      "type": "string",
+      "description": "탈퇴 요청의 X-Request-Id (로그 검색용, 선택)"
+    }
+  },
+  "additionalProperties": true,
+  "examples": [
+    {
+      "eventId": "0f8b2f5e-3c41-4a55-9d0e-6f1f0f6f7a11",
+      "occurredAt": "2026-12-24T01:00:00Z",
+      "userId": 42,
+      "requestId": "gw-1"
+    }
+  ]
+}

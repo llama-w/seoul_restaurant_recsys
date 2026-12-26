@@ -1,5 +1,7 @@
 # recommend-worker: 리뷰 이벤트 소비 → 유저 벡터 갱신 (fold-in)
 
+> 2026-12-25: 일기로 바뀜. 현재 기준은 spec/features/place-visit-diary.md
+
 - 서비스: recommend (`seoul_restaurant_recsys_rc`), 실행 단위 worker
 - 관련 일차: 6일차 (3/4). 계약·compose는 [infra-kafka-events.md](infra-kafka-events.md), 발행은 [place-review-create.md](place-review-create.md)
 - 상태: 승인됨 (2026-11-16)

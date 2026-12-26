@@ -5,8 +5,8 @@ import TastileCore
 /// 이메일은 성공하면 닫히고, 카카오는 성공하면 지도로 돌아간다. 처음이면 그 위에 온보딩이 나온다.
 struct LoginScreen: View {
     let session: SessionModel
-    /// 지도 탭으로 돌아간다 ("로그인 없이 지도 둘러보기", 카카오 로그인 성공)
-    let onShowMap: () -> Void
+    /// 지도 탭으로 돌아간다 ("로그인 없이 둘러보기", 카카오 로그인 성공)
+    let onBrowse: () -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var email = ""
@@ -34,7 +34,7 @@ struct LoginScreen: View {
                         } else {
                             emailToggle
                         }
-                        Button("로그인 없이 지도 둘러보기", action: onShowMap)
+                        Button("로그인 없이 둘러보기", action: onBrowse)
                             .font(.rounded(.footnote, weight: .semibold)).foregroundStyle(DesignTokens.primary)
                     }
                     .padding(DesignTokens.Space.lg)
@@ -77,7 +77,7 @@ struct LoginScreen: View {
             Task {
                 let ok = await session.loginWithKakao()
                 busy = false
-                if ok { onShowMap() }
+                if ok { onBrowse() }
             }
         } label: {
             HStack(spacing: DesignTokens.Space.sm) {

@@ -33,6 +33,18 @@ class RefreshUseCase(Protocol):
     async def execute(self, refresh_token: str) -> TokenPair: ...
 
 
+class LogoutUseCase(Protocol):
+    async def execute(self, refresh_token: str) -> None:
+        """그 토큰만 폐기한다. 없는·만료된·이미 폐기된 토큰도 오류가 아니다."""
+        ...
+
+
+class DeleteAccountUseCase(Protocol):
+    async def execute(self, user_id: int, request_id: str | None) -> None:
+        """없는 유저면 AuthRequiredError."""
+        ...
+
+
 class KakaoStartUseCase(Protocol):
     async def execute(self, challenge: str) -> str:
         """카카오 동의 화면 주소."""
@@ -57,3 +69,9 @@ class GetMeUseCase(Protocol):
 
 class UpdateNicknameUseCase(Protocol):
     async def execute(self, user_id: int, nickname: str) -> Me: ...
+
+
+class FindNicknamesUseCase(Protocol):
+    async def execute(self, user_ids: list[int]) -> list[Me]:
+        """있는 유저의 id 와 닉네임만. 순서는 정하지 않는다."""
+        ...

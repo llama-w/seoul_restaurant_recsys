@@ -73,6 +73,9 @@ class FakeUserRepository:
     async def find_by_id(self, user_id: int) -> User | None:
         return next((u for u in self.users.values() if u.id == user_id), None)
 
+    async def find_by_ids(self, user_ids: list[int]) -> list[User]:
+        return [u for u in self.users.values() if u.id in user_ids]
+
     async def update_nickname(self, user_id: int, nickname: str) -> None:
         if self._nickname_taken(nickname, except_id=user_id):
             raise NicknameTakenError(nickname)

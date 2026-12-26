@@ -16,16 +16,17 @@ from app.adapter.inbound.messaging.wiring import (
     worker_settings,
 )
 
-STREAM = "place.review-created"
+STREAM = "place.visit-rating-changed"
 GROUP = "recommend-worker"
-EXAMPLE = json.loads(
+EXAMPLES = json.loads(
     (
         Path(__file__).resolve().parents[3]
         / "contracts"
         / "events"
-        / "place.review-created.json"
+        / "place.visit-rating-changed.json"
     ).read_text()
-)["examples"][0]
+)["examples"]
+EXAMPLE = EXAMPLES[0]
 
 
 def _payload(n: int = 0) -> bytes:
@@ -214,3 +215,34 @@ def test_trimmed_entry_in_own_pel_is_logged_and_acked(settings, raw_redis, caplo
     assert [
         r.streamId for r in caplog.records if getattr(r, "reason", None) == "trimmed"
     ] == [trimmed]
+
+
+def test_null_rating_is_stored_once_and_removes_the_user_vector(settings, raw_redis):
+    with psycopg.connect(settings.db_url, autocommit=True) as conn:
+        conn.execute(
+            "INSERT INTO model_run (id, trained_at, params) OVERRIDING SYSTEM VALUE "
+            'VALUES (3, now(), \'{"regularization": 0.01, "alpha": 10}\')'
+        )
+    raw_redis.set("rc:model:current", "3")
+    raw_redis.hset("rc:model:3:users", "42", b"\x00\x00\x80?")
+    raw_redis.hset("rc:model:3:items", "913", b"\x00\x00\x80?")
+    deleted = json.dumps(EXAMPLES[1]).encode()
+    raw_redis.xadd(STREAM, {"payload": deleted})
+    raw_redis.xadd(STREAM, {"payload": deleted})
+
+    ok = asyncio.run(
+        _run_until(
+            settings,
+            lambda: (
+                raw_redis.xinfo_groups(STREAM)
+                and raw_redis.xinfo_groups(STREAM)[0]["entries-read"] == 2
+                and _pending(raw_redis) == 0
+            ),
+        )
+    )
+
+    assert ok
+    with psycopg.connect(settings.db_url) as conn:
+        rows = conn.execute("SELECT user_id, rating FROM interaction").fetchall()
+    assert rows == [(42, None)]
+    assert raw_redis.hget("rc:model:3:users", "42") is None

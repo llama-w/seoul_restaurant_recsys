@@ -1,0 +1,281 @@
+# 공개 맛집 리스트 API. 정본 스펙: spec/features/place-public-lists.md
+# place(제공자)와 front(호출자)가 이 파일을 기준으로 맞춘다.
+openapi: 3.1.0
+info:
+  title: place public lists API
+  version: 1.0.0
+  description: |
+    공개(`PUBLIC`) 폴더 둘러보기, 좋아요, 신고, 프로필.
+    gateway 가 액세스 토큰을 검증하고 `X-User-Id`를 넣는다. 조회는 로그인 없이 되고, 좋아요·신고는 로그인이 필요하다.
+    모든 응답은 공통 래퍼 `{code, result}`이고 `code`는 HTTP 상태와 같다 (spec/convention/api.md).
+
+    둘러보기와 프로필에 나오는 리스트: 공개, 영업 중인 가게 1곳 이상, 신고한 사람 3명 미만.
+    상세는 공개 폴더면 열린다. 닉네임은 auth 가 응답하지 않으면 `맛집러`다.
+
+    오류 (`result.errorCode`):
+    - 400 `PLACE_INVALID_USER_ID`, `PLACE_INVALID_FOLDER_ID`: 양의 정수가 아니다
+    - 400 `PLACE_INVALID_SORT`, `PLACE_INVALID_CURSOR`(다른 sort 의 커서 포함)
+    - 400 `PLACE_INVALID_REPORT`: 본문 형식이 다르거나 reason 이 200자를 넘는다
+    - 401 `PLACE_AUTH_REQUIRED`
+    - 404 `PLACE_LIST_NOT_FOUND`: 없거나 비공개인 폴더
+    - 404 `PLACE_PROFILE_NOT_FOUND`: 보이는 공개 리스트가 없는 사람
+    - 409 `PLACE_OWN_LIST_LIKE`: 내 리스트의 좋아요·취소
+servers:
+  - url: http://localhost:9000
+    description: gateway
+paths:
+  /api/v1/places/public-lists:
+    get:
+      operationId: listPublicLists
+      summary: 공개 리스트 20개씩
+      security: [{}, { bearerAuth: [] }]
+      parameters:
+        - name: sort
+          in: query
+          required: false
+          description: '`popular`(기본): 좋아요 많은 순, 같으면 최신순. `recent`: 최신순. 최신은 폴더를 만든 시각이다'
+          schema: { type: string, enum: [popular, recent], default: popular }
+        - name: cursor
+          in: query
+          required: false
+          description: 앞 응답의 `nextCursor`를 그대로 넣는다 (형식은 서버 내부용)
+          schema: { type: string }
+      responses:
+        '200':
+          description: 리스트 카드
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ListPageEnvelope' }
+        '400': { $ref: '#/components/responses/Error' }
+  /api/v1/places/public-lists/{folderId}:
+    get:
+      operationId: getPublicList
+      summary: 리스트와 가게 목록
+      security: [{}, { bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/FolderId'
+      responses:
+        '200':
+          description: 가게는 넣은 순 최근부터, 문 닫은 가게는 뺀다
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ListDetailEnvelope' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/v1/places/public-lists/{folderId}/like:
+    put:
+      operationId: likePublicList
+      summary: 좋아요 (여러 번 불러도 결과가 같다)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/FolderId'
+      responses:
+        '200':
+          description: 좋아요 상태
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LikeEnvelope' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+    delete:
+      operationId: unlikePublicList
+      summary: 좋아요 취소 (여러 번 불러도 결과가 같다)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/FolderId'
+      responses:
+        '200':
+          description: 좋아요 상태
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LikeEnvelope' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/v1/places/public-lists/{folderId}/report:
+    post:
+      operationId: reportPublicList
+      summary: 신고 (같은 사람이 다시 해도 한 건)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/FolderId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: [string, 'null'], maxLength: 200, description: 앞뒤 공백은 지운다. 비면 없는 것과 같다 }
+      responses:
+        '200':
+          description: 접수
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReportEnvelope' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/v1/places/profiles/{userId}:
+    get:
+      operationId: getProfile
+      summary: ○○님의 맛집
+      security: [{}, { bearerAuth: [] }]
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema: { type: integer, format: int64, minimum: 1 }
+      responses:
+        '200':
+          description: 프로필. 리뷰 내용, 리뷰 수, 저장 목록은 주지 않는다
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProfileEnvelope' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    FolderId:
+      name: folderId
+      in: path
+      required: true
+      schema: { type: integer, format: int64, minimum: 1 }
+  responses:
+    Error:
+      description: 오류 (코드는 info.description)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  schemas:
+    Owner:
+      type: object
+      required: [userId, nickname]
+      properties:
+        userId: { type: integer, format: int64 }
+        nickname: { type: string }
+    ListCard:
+      type: object
+      required: [folderId, name, emoji, owner, placeCount, likeCount, categories]
+      properties:
+        folderId: { type: integer, format: int64 }
+        name: { type: string }
+        emoji: { type: string }
+        owner: { $ref: '#/components/schemas/Owner' }
+        placeCount: { type: integer, description: 영업 중인 가게 수 }
+        likeCount: { type: integer }
+        categories:
+          type: array
+          maxItems: 3
+          items: { type: string }
+          description: 최근에 넣은 영업 중 가게 3곳까지의 업종 코드 (카드 그림)
+    ListDetail:
+      type: object
+      required: [folderId, name, emoji, owner, likeCount, liked, mine, places]
+      properties:
+        folderId: { type: integer, format: int64 }
+        name: { type: string }
+        emoji: { type: string }
+        owner: { $ref: '#/components/schemas/Owner' }
+        likeCount: { type: integer }
+        liked: { type: boolean, description: 로그인하지 않으면 false }
+        mine: { type: boolean, description: 로그인하지 않으면 false }
+        places:
+          type: array
+          items: { $ref: '#/components/schemas/Place' }
+    Place:
+      type: object
+      description: 즐겨찾기 목록(GET /api/v1/places/bookmarks)의 항목과 같다
+      required: [id, name, category, lat, lng, reviewCount, ratingAvg, roadAddress]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        category: { type: string }
+        lat: { type: number }
+        lng: { type: number }
+        reviewCount: { type: integer }
+        ratingAvg: { type: [number, 'null'] }
+        roadAddress: { type: [string, 'null'] }
+    Profile:
+      type: object
+      required: [userId, nickname, level, styleTitles, popularTitles, likeCount, lists]
+      properties:
+        userId: { type: integer, format: int64 }
+        nickname: { type: string }
+        level: { type: integer, minimum: 1, maximum: 5, description: '먹 등급 `Lv.N` (front-meok-levels-hero.md)' }
+        styleTitles:
+          type: array
+          maxItems: 2
+          items: { type: string }
+          description: '스타일 칭호 코드. `SOLO`, `GROUP`, `VALUE`, `WAITING` 또는 업종 코드(러버). 앱 `TasteTitle.code`와 같다'
+        popularTitles:
+          type: array
+          items: { type: string, enum: [EVERYONES_GOURMET, WEEKLY_TOP] }
+          description: '`EVERYONES_GOURMET`: ⭐ 모두의 미식가. `WEEKLY_TOP`: 🏆 이번 주 TOP 10'
+        likeCount: { type: integer, description: 보이는 공개 리스트가 받은 좋아요 합계 }
+        lists:
+          type: array
+          description: 최신순
+          items: { $ref: '#/components/schemas/ListCard' }
+    ListPageEnvelope:
+      type: object
+      required: [code, result]
+      properties:
+        code: { type: integer }
+        result:
+          type: object
+          required: [items, nextCursor]
+          properties:
+            items: { type: array, maxItems: 20, items: { $ref: '#/components/schemas/ListCard' } }
+            nextCursor: { type: [string, 'null'], description: 다음 쪽이 없으면 null }
+    ListDetailEnvelope:
+      type: object
+      required: [code, result]
+      properties:
+        code: { type: integer }
+        result: { $ref: '#/components/schemas/ListDetail' }
+    LikeEnvelope:
+      type: object
+      required: [code, result]
+      properties:
+        code: { type: integer }
+        result:
+          type: object
+          required: [folderId, liked, likeCount]
+          properties:
+            folderId: { type: integer, format: int64 }
+            liked: { type: boolean }
+            likeCount: { type: integer }
+    ReportEnvelope:
+      type: object
+      required: [code, result]
+      properties:
+        code: { type: integer }
+        result:
+          type: object
+          required: [folderId, reported]
+          properties:
+            folderId: { type: integer, format: int64 }
+            reported: { type: boolean }
+    ProfileEnvelope:
+      type: object
+      required: [code, result]
+      properties:
+        code: { type: integer }
+        result: { $ref: '#/components/schemas/Profile' }
+    ErrorEnvelope:
+      type: object
+      required: [code, result]
+      properties:
+        code: { type: integer }
+        result:
+          type: object
+          required: [errorCode, message]
+          properties:
+            errorCode: { type: string }
+            message: { type: string }

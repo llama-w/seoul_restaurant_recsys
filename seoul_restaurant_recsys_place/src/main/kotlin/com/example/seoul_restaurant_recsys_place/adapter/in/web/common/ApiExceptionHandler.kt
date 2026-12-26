@@ -4,16 +4,23 @@ import com.example.seoul_restaurant_recsys_place.application.port.`in`.InvalidFo
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.InvalidLimitException
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.InvalidRestaurantIdException
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.MissingUserIdException
+import com.example.seoul_restaurant_recsys_place.application.port.`in`.ProfileNotFoundException
+import com.example.seoul_restaurant_recsys_place.application.port.out.PublicListNotFoundException
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.InvalidUserIdException
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.UnknownCategoryException
 import com.example.seoul_restaurant_recsys_place.application.port.out.BookmarkFolderNotFoundException
+import com.example.seoul_restaurant_recsys_place.application.port.out.DeletedUserException
 import com.example.seoul_restaurant_recsys_place.application.port.out.DuplicateFolderNameException
-import com.example.seoul_restaurant_recsys_place.application.port.out.DuplicateReviewException
 import com.example.seoul_restaurant_recsys_place.application.port.out.RestaurantNotFoundException
+import com.example.seoul_restaurant_recsys_place.application.port.out.ReviewNotFoundException
 import com.example.seoul_restaurant_recsys_place.domain.BookmarkLimitException
 import com.example.seoul_restaurant_recsys_place.domain.FolderLimitException
 import com.example.seoul_restaurant_recsys_place.domain.FolderPlaceLimitException
 import com.example.seoul_restaurant_recsys_place.domain.InvalidBoundingBoxException
+import com.example.seoul_restaurant_recsys_place.domain.InvalidCursorException
+import com.example.seoul_restaurant_recsys_place.domain.InvalidReportException
+import com.example.seoul_restaurant_recsys_place.domain.InvalidSortException
+import com.example.seoul_restaurant_recsys_place.domain.OwnListLikeException
 import com.example.seoul_restaurant_recsys_place.domain.InvalidFolderException
 import com.example.seoul_restaurant_recsys_place.domain.InvalidLocationQueryException
 import com.example.seoul_restaurant_recsys_place.domain.InvalidPreferenceException
@@ -63,6 +70,9 @@ class ApiExceptionHandler : ResponseEntityExceptionHandler() {
     @ExceptionHandler(MissingUserIdException::class)
     fun authRequired(e: MissingUserIdException) = error(HttpStatus.UNAUTHORIZED, "PLACE_AUTH_REQUIRED", e.message)
 
+    @ExceptionHandler(DeletedUserException::class)
+    fun deletedUser(e: DeletedUserException) = error(HttpStatus.UNAUTHORIZED, "PLACE_AUTH_REQUIRED", e.message)
+
     @ExceptionHandler(InvalidRestaurantIdException::class)
     fun invalidRestaurantId(e: InvalidRestaurantIdException) =
         error(HttpStatus.BAD_REQUEST, "PLACE_INVALID_RESTAURANT_ID", e.message)
@@ -74,9 +84,9 @@ class ApiExceptionHandler : ResponseEntityExceptionHandler() {
     fun restaurantNotFound(e: RestaurantNotFoundException) =
         error(HttpStatus.NOT_FOUND, "PLACE_RESTAURANT_NOT_FOUND", "음식점을 찾을 수 없습니다.")
 
-    @ExceptionHandler(DuplicateReviewException::class)
-    fun duplicateReview(e: DuplicateReviewException) =
-        error(HttpStatus.CONFLICT, "PLACE_REVIEW_DUPLICATE", "이미 리뷰를 남긴 음식점입니다.")
+    @ExceptionHandler(ReviewNotFoundException::class)
+    fun reviewNotFound(e: ReviewNotFoundException) =
+        error(HttpStatus.NOT_FOUND, "PLACE_REVIEW_NOT_FOUND", "일기를 찾을 수 없습니다.")
 
     @ExceptionHandler(BookmarkLimitException::class)
     fun bookmarkLimit(e: BookmarkLimitException) = error(HttpStatus.CONFLICT, "PLACE_BOOKMARK_LIMIT", e.message)
@@ -100,6 +110,26 @@ class ApiExceptionHandler : ResponseEntityExceptionHandler() {
 
     @ExceptionHandler(FolderPlaceLimitException::class)
     fun folderPlaceLimit(e: FolderPlaceLimitException) = error(HttpStatus.CONFLICT, "PLACE_FOLDER_PLACE_LIMIT", e.message)
+
+    @ExceptionHandler(InvalidSortException::class)
+    fun invalidSort(e: InvalidSortException) = error(HttpStatus.BAD_REQUEST, "PLACE_INVALID_SORT", e.message)
+
+    @ExceptionHandler(InvalidCursorException::class)
+    fun invalidCursor(e: InvalidCursorException) = error(HttpStatus.BAD_REQUEST, "PLACE_INVALID_CURSOR", e.message)
+
+    @ExceptionHandler(InvalidReportException::class)
+    fun invalidReport(e: InvalidReportException) = error(HttpStatus.BAD_REQUEST, "PLACE_INVALID_REPORT", e.message)
+
+    @ExceptionHandler(PublicListNotFoundException::class)
+    fun publicListNotFound(e: PublicListNotFoundException) =
+        error(HttpStatus.NOT_FOUND, "PLACE_LIST_NOT_FOUND", "리스트를 찾을 수 없습니다.")
+
+    @ExceptionHandler(ProfileNotFoundException::class)
+    fun profileNotFound(e: ProfileNotFoundException) =
+        error(HttpStatus.NOT_FOUND, "PLACE_PROFILE_NOT_FOUND", "프로필을 찾을 수 없습니다.")
+
+    @ExceptionHandler(OwnListLikeException::class)
+    fun ownListLike(e: OwnListLikeException) = error(HttpStatus.CONFLICT, "PLACE_OWN_LIST_LIKE", e.message)
 
     @ExceptionHandler(Exception::class)
     fun unexpected(e: Exception): ResponseEntity<Any> {

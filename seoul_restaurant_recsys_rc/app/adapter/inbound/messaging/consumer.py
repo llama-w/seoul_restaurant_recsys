@@ -4,6 +4,7 @@
 |---|---|
 | 값 없음(MAXLEN 으로 잘린 엔트리) | WARN `reason=trimmed`, 확인, 건너뜀 (복구 불가) |
 | 파싱 실패 | WARN `reason=poison`, 확인, 건너뜀 (독약 메시지가 스트림을 막지 않게) |
+| 탈퇴한 유저 | INFO `reason=deleted-user`, 확인. 저장하지 않는다 |
 | 연결 오류(is_transient) | 확인하지 않고 같은 메시지를 1, 2, 4 … 최대 30초 백오프로 무한 재시도 |
 | 그 외 예외 | 3회 시도 후 WARN(스택), 확인, 건너뜀 |
 """
@@ -18,11 +19,11 @@ from typing import Any, Protocol
 
 from app.adapter.inbound.messaging.messages import (
     InvalidMessageError,
-    parse_review_created,
+    parse_visit_rating_changed,
 )
 from app.application.port_in.apply_review_event import ApplyReviewEventUseCase
 from app.core.logging import REQUEST_ID
-from app.domain.review_event import ReviewCreated
+from app.domain.review_event import VisitRatingChanged
 
 log = logging.getLogger(__name__)
 
@@ -83,7 +84,7 @@ class ReviewEventConsumer:
             await self._source.ack(message)
             return
         try:
-            event = parse_review_created(message.value)
+            event = parse_visit_rating_changed(message.value)
         except InvalidMessageError as e:
             log.warning(
                 "review event skipped",
@@ -104,7 +105,7 @@ class ReviewEventConsumer:
         finally:
             REQUEST_ID.reset(token)
 
-    async def _handle_event(self, message: Message, event: ReviewCreated) -> None:
+    async def _handle_event(self, message: Message, event: VisitRatingChanged) -> None:
         ids = {
             "eventId": str(event.event_id),
             "streamId": message.stream_id,
@@ -146,6 +147,16 @@ class ReviewEventConsumer:
             "userId": event.user_id,
             "inserted": result.inserted,
         }
+        if result.deleted_user:
+            log.info(
+                "review event skipped",
+                extra={
+                    **fields,
+                    "reason": "deleted-user",
+                    "streamId": message.stream_id,
+                },
+            )
+            return
         if not result.model:
             # 학습 전이거나 서빙 모델의 파라미터가 없다: 저장만 했고 다음 학습이 이 행을 포함한다
             log.warning(

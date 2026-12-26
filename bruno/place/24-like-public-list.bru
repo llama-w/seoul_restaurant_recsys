@@ -1,0 +1,25 @@
+meta {
+  name: 24. 좋아요
+  type: http
+  seq: 24
+}
+
+put {
+  url: {{placeUrl}}/api/v1/places/public-lists/{{publicFolderId}}/like
+  body: none
+  auth: none
+}
+
+headers {
+  X-User-Id: 8999999004
+}
+
+docs {
+  여러 번 불러도 같다. 주인(8999999003)이면 409.
+}
+
+tests {
+  test("200", () => {
+    expect(res.status).to.equal(200);
+  });
+}

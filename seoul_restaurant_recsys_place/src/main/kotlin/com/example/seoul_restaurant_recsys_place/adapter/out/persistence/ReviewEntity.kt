@@ -8,6 +8,7 @@ import jakarta.persistence.Id
 import jakarta.persistence.Table
 import org.hibernate.annotations.Generated
 import java.time.Instant
+import java.time.LocalDate
 
 @Entity
 @Table(name = "review")
@@ -19,10 +20,13 @@ class ReviewEntity(
     val userId: Long,
 
     @Column(nullable = false)
-    val rating: Short,
+    var rating: Short,
 
     @Column(columnDefinition = "text")
-    val content: String?,
+    var content: String?,
+
+    @Column(name = "visited_on", nullable = false)
+    var visitedOn: LocalDate,
 ) {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

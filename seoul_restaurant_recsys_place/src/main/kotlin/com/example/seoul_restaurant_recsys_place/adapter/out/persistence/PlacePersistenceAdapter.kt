@@ -21,7 +21,8 @@ class PlacePersistenceAdapter(
 
     // `&&`로 GiST 인덱스를 타는 bbox 후보 검색 후 인기순 정렬. 경계선 위의 점도 포함된다.
     // nearCenterFirst 면 동률을 가운데에서 가까운 순으로 (경도 차에 가운데 위도의 cos 를 곱한 거리의 제곱, 인덱스 없이 top-N 정렬)
-    // spreadOverGrid 면 동률을 칸(SpreadGrid)마다 칸 가운데에서 가까운 순으로 번호를 매겨 번호 순(같으면 칸 순)으로 고른다
+    // spreadOverGrid 면 동률을 칸(SpreadGrid)마다 칸 가운데에서 가까운 순으로 번호를 매겨 번호 순(같으면 칸 순)으로 고른다.
+    // 이때 리뷰 수가 같으면 메뉴 있는 가게가 먼저다: 넓은 화면에서 후보 상한에 잘리지 않게 한다 (spec/features/place-menus.md)
     // 소분류 조건은 쉼표로 이은 문자열을 배열로 바꿔 쓴다 (코드에 쉼표가 없다. 빈 문자열은 빈 배열)
     override fun findActiveInBbox(
         bbox: BoundingBox,
@@ -60,6 +61,7 @@ class PlacePersistenceAdapter(
                     ratingAvg = rs.getBigDecimal("rating_avg")?.toDouble(),
                     roadAddress = rs.getString("road_address"),
                     rawCategory = rs.getString("raw_category"),
+                    hasMenu = spreadOverGrid && rs.getBoolean("has_menu"),
                 )
             }
             .list()
@@ -97,22 +99,23 @@ class PlacePersistenceAdapter(
         val SPREAD_SQL = """
             WITH c AS (
                 SELECT b.*,
+                       EXISTS (SELECT 1 FROM restaurant_menu m WHERE m.restaurant_id = b.id) AS has_menu,
                        LEAST(GREATEST(floor((b.lng - :minLng) / :cellW)::int, 0), :cols - 1) AS col,
                        LEAST(GREATEST(floor((b.lat - :minLat) / :cellH)::int, 0), :rows - 1) AS row
                 FROM ($IN_BBOX) b
             ), ranked AS (
                 SELECT c.*,
                        row_number() OVER (
-                           PARTITION BY review_count, row, col
+                           PARTITION BY review_count, has_menu, row, col
                            ORDER BY power((lng - (:minLng + (col + 0.5) * :cellW)) * :lngScale, 2)
                                   + power(lat - (:minLat + (row + 0.5) * :cellH), 2),
                                     id
                        ) AS n
                 FROM c
             )
-            SELECT id, name, category_code, lat, lng, review_count, rating_avg, road_address, raw_category
+            SELECT id, name, category_code, lat, lng, review_count, rating_avg, road_address, raw_category, has_menu
             FROM ranked
-            ORDER BY review_count DESC, n, row, col
+            ORDER BY review_count DESC, has_menu DESC, n, row, col
             LIMIT :limit
         """.trimIndent()
     }

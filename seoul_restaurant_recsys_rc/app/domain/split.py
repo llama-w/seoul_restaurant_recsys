@@ -61,7 +61,8 @@ def split_events(
         user_tests = bundle_pairs([e for rid in test_ids for e in pairs[rid]])
         test_pairs.extend(user_tests)
         pos = sorted(p.restaurant_id for p in user_tests if is_positive(p))
-        if pos:
+        # 학습 구간의 REVIEW 가 모두 삭제(null)면 학습 행렬에 없는 유저라 평가할 수 없다
+        if pos and bundle_pairs([e for rid in train_ids for e in pairs[rid]]):
             positives[user_id] = pos
 
     return SplitResult(

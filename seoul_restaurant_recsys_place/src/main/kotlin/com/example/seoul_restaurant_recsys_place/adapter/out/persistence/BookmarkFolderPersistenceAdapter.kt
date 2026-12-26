@@ -30,6 +30,7 @@ class BookmarkFolderPersistenceAdapter(
 
     @Transactional
     override fun create(userId: Long, folder: NewBookmarkFolder): BookmarkFolder {
+        jdbc.requireNotDeleted(userId)
         jdbc.lockBookmarks(userId)
         val count = jdbc.sql("SELECT count(*) FROM bookmark_folder WHERE user_id = :u")
             .param("u", userId)
@@ -52,6 +53,7 @@ class BookmarkFolderPersistenceAdapter(
 
     @Transactional
     override fun update(userId: Long, folderId: Long, change: BookmarkFolderChange): BookmarkFolder {
+        jdbc.requireNotDeleted(userId)
         jdbc.lockBookmarks(userId)
         requireOwned(userId, folderId)
         if (change.name != null || change.emoji != null || change.visibility != null) {
@@ -78,6 +80,7 @@ class BookmarkFolderPersistenceAdapter(
 
     @Transactional
     override fun delete(userId: Long, folderId: Long) {
+        jdbc.requireNotDeleted(userId)
         jdbc.lockBookmarks(userId)
         val deleted = jdbc.sql("DELETE FROM bookmark_folder WHERE id = :f AND user_id = :u")
             .param("f", folderId)
@@ -86,35 +89,14 @@ class BookmarkFolderPersistenceAdapter(
         if (deleted == 0) throw BookmarkFolderNotFoundException(folderId)
     }
 
-    // 한 폴더는 500곳까지라 (folder_id, restaurant_id) PK 로 읽고 정렬한다
     override fun findActivePlaces(userId: Long, folderId: Long): List<PlaceSummary> {
         requireOwned(userId, folderId)
-        return jdbc.sql(
-            """
-            SELECT r.id,
-                   r.name,
-                   r.category_code,
-                   ST_Y(r.geom) AS lat,
-                   ST_X(r.geom) AS lng,
-                   COALESCE(s.review_count, 0) AS review_count,
-                   s.rating_avg,
-                   r.road_address,
-                   r.raw_category
-            FROM bookmark_folder_item i
-            JOIN restaurant r ON r.id = i.restaurant_id
-            LEFT JOIN restaurant_stat s ON s.restaurant_id = r.id
-            WHERE i.folder_id = :f
-              AND r.is_active
-            ORDER BY i.created_at DESC, i.restaurant_id DESC
-            """.trimIndent()
-        )
-            .param("f", folderId)
-            .query { rs, _ -> rs.toPlaceSummary() }
-            .list()
+        return jdbc.activeFolderPlaces(folderId)
     }
 
     @Transactional
     override fun addPlace(userId: Long, folderId: Long, restaurantId: Long) {
+        jdbc.requireNotDeleted(userId)
         jdbc.lockBookmarks(userId)
         requireOwned(userId, folderId)
         jdbc.saveBookmark(userId, restaurantId) // 아래에서 상한에 걸리면 함께 롤백된다
@@ -139,6 +121,7 @@ class BookmarkFolderPersistenceAdapter(
 
     @Transactional
     override fun removePlace(userId: Long, folderId: Long, restaurantId: Long) {
+        jdbc.requireNotDeleted(userId)
         jdbc.lockBookmarks(userId)
         requireOwned(userId, folderId)
         val removed = jdbc.sql("DELETE FROM bookmark_folder_item WHERE folder_id = :f AND restaurant_id = :r")

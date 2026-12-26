@@ -7,6 +7,9 @@ struct MapScreen: View {
     enum Route: Hashable {
         case detail(PlaceSummary)
         case review(PlaceSummary)
+        case placeDiaries(PlaceSummary)
+        case diary(MyReviewItem)
+        case edit(MyReviewItem)
     }
 
     let model: MapModel
@@ -15,6 +18,8 @@ struct MapScreen: View {
     let naver: NaverAuth
     let api: TastileAPI
     let bookmarks: BookmarkModel
+    /// 가게 상세의 `내 일기 N편`
+    let myReviews: MyReviewsModel
     /// 로그인 화면을 띄운다 (닫히면 이 스택의 화면 그대로 돌아온다)
     let onLogin: () -> Void
     /// 리뷰를 등록했을 때 (지도 새로고침, 먹 등급)
@@ -39,19 +44,32 @@ struct MapScreen: View {
                 .navigationDestination(for: Route.self) { route in
                     switch route {
                     case .detail(let place):
-                        PlaceDetailScreen(place: place, api: api, showsMap: naver.showsMap, bookmarks: bookmarks, onLogin: onLogin) {
-                            writeReview(place)
-                        }
+                        PlaceDetailScreen(place: place, api: api, bookmarks: bookmarks, onLogin: onLogin,
+                                          onWriteReview: { writeReview(place) },
+                                          myDiaryCount: myReviews.visitCount(placeId: place.id),
+                                          onMyDiaries: { path.append(.placeDiaries(place)) })
                     case .review(let place):
-                        ReviewWriteScreen(model: ReviewModel(place: place, api: api, session: session,
-                                                             onReviewed: onReviewed)) { outcome in
-                            switch outcome {
-                            case .reviewed: path = []
-                            case .loginRequired: onLogin()
-                            }
-                        }
+                        write(ReviewModel(place: place, api: api, session: session, onReviewed: { onReviewed() }))
+                    case .placeDiaries(let place):
+                        PlaceDiariesScreen(place: place, model: myReviews, onOpen: { path.append(.diary($0)) },
+                                           onWrite: { writeReview(place) })
+                    case .diary(let item):
+                        DiaryDetailScreen(item: item, model: myReviews, onOpenPlace: { path.append(.detail($0)) },
+                                          onEdit: { path.append(.edit($0)) }, onDeleted: { path.removeLast() })
+                    case .edit(let item):
+                        write(ReviewModel(place: item.place, api: api, session: session, editing: item,
+                                          onReviewed: { onReviewed() }))
                     }
                 }
+        }
+    }
+
+    private func write(_ model: ReviewModel) -> some View {
+        ReviewWriteScreen(model: model) { outcome in
+            switch outcome {
+            case .reviewed: path = []
+            case .loginRequired: onLogin()
+            }
         }
     }
 

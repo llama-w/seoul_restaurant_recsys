@@ -89,18 +89,18 @@ curl -s -X POST localhost:9000/internal/v1/rank                                 
 - `.keys/public.pem`이 없으면 gateway가 기동하지 않습니다(compose `bind source path does not exist` 오류. `generate_dev_keys` 먼저). 키를 다시 만들면 auth와 gateway를 재시작하세요
 
 ## 4. 리뷰 등록 → 추천 변화 (Redis Streams)
-`--profile app`이면 recommend-worker도 함께 뜹니다. place가 리뷰를 커밋한 뒤 Redis 스트림 `place.review-created`에 이벤트를 넣고(`XADD`, 필드 `payload` = 계약 JSON), recommend-worker가 소비자 그룹 `recommend-worker`로 읽어 `rc.interaction`에 저장한 다음 그 유저의 벡터를 아이템 벡터는 고정한 채 다시 계산(fold-in)해 서빙 중인 모델의 Redis에 씁니다. 기본 engine=taste에서는 추천이 place의 리뷰를 바로 읽으므로, 신규 유저는 첫 5점 리뷰로 `popularity`에서 `preference`로 바뀝니다(engine=als면 worker 반영 뒤 `als`).
+`--profile app`이면 recommend-worker도 함께 뜹니다. 반영 별점(가장 최근 방문의 별점)이 바뀌면 place가 커밋 뒤에 Redis 스트림 `place.visit-rating-changed`에 이벤트를 넣고(`XADD`, 필드 `payload` = 계약 JSON), recommend-worker가 소비자 그룹 `recommend-worker`로 읽어 `rc.interaction`에 저장한 다음 그 유저의 벡터를 아이템 벡터는 고정한 채 다시 계산(fold-in)해 서빙 중인 모델의 Redis에 씁니다. 기본 engine=taste에서는 추천이 place의 리뷰를 바로 읽으므로, 신규 유저는 첫 5점 리뷰로 `popularity`에서 `preference`로 바뀝니다(engine=als면 worker 반영 뒤 `als`).
 
 ```bash
-# 위 1·2(음식점 적재)를 마친 뒤. 가입 → 리뷰 3건 → preference 전환·순서 변화 → 409·401 → interaction 3행 → worker 재시작 후에도 3행
+# 위 1·2(음식점 적재)를 마친 뒤. 가입 → 리뷰 3건 → preference 전환·순서 변화 → 같은 가게 옛 날짜 일기(201, 이벤트 없음)·401 → interaction 3행 → worker 재시작 후에도 3행
 #   → worker 정지 중 리뷰는 스트림에 남았다가 재기동 후 반영(10) → 미확인 0(11). 끝나면 만든 계정·리뷰를 지우고 통계를 다시 계산
 sh infra/e2e/review_changes_recommend.sh
 docker compose --env-file .env.dev logs -f recommend-worker    # 기동 로그(stream·group·consumer), 이벤트별 처리 로그
 
 # 스트림 길이(최근 약 1만 건만 보관, MAXLEN ~ 10000)와 소비자 그룹의 미확인(PEL) 수
-docker compose --env-file .env.dev exec redis redis-cli XLEN place.review-created
-docker compose --env-file .env.dev exec redis redis-cli XPENDING place.review-created recommend-worker
-docker compose --env-file .env.dev exec redis redis-cli XINFO GROUPS place.review-created
+docker compose --env-file .env.dev exec redis redis-cli XLEN place.visit-rating-changed
+docker compose --env-file .env.dev exec redis redis-cli XPENDING place.visit-rating-changed recommend-worker
+docker compose --env-file .env.dev exec redis redis-cli XINFO GROUPS place.visit-rating-changed
 ```
 
 - 스트림은 첫 `XADD`가 만들고, 그룹은 worker가 기동 시 `XGROUP CREATE … 0 MKSTREAM`으로 만듭니다(worker보다 먼저 쌓인 이벤트도 처리). worker는 고정 소비자 이름 `worker-1`(`RC_WORKER_CONSUMER`)로 자기 미확인분을 먼저 처리하고, 60초마다 `XAUTOCLAIM`으로 다른 이름에 남은 미확인분을 가져옵니다. 처리 후 `XACK`(최소 한 번 + `eventId` 멱등)
@@ -110,13 +110,21 @@ docker compose --env-file .env.dev exec redis redis-cli XINFO GROUPS place.revie
 - 한계(학습 전환 경합): 학습이 `interaction`을 읽은 뒤부터 `rc:model:current`가 바뀌기 전까지 들어온 이벤트는 이전 run에만 반영되고 새 run의 벡터에서는 빠집니다(그 유저의 다음 이벤트나 다음 학습에서 복구)
 
 - 포트(호스트): gateway 9000(외부 진입점). auth 8000, recommend 8001(내부 API 직접 확인용), place 8080, postgres 5432, redis 6379는 `127.0.0.1`에만 열려 있어 같은 PC에서의 직접 디버깅만 가능합니다(다른 PC에서 DB 클라이언트로 붙을 수 없음. 같은 PC의 `data/` 도구·`uv run pytest`·DB 클라이언트는 `localhost`로 그대로 동작)
-- Redis 영속: 이름 있는 볼륨 `redisdata` + AOF(`appendfsync everysec`)라 `down`/`up`, 컨테이너 재생성, 재부팅 뒤에도 학습 모델(`rc:model:*`)과 fold-in 벡터가 남습니다(잃는 범위 최대 약 1초). 리뷰 이벤트 스트림(`place.review-created`)과 소비자 그룹·미확인분도 같은 이유로 남습니다. 모델 초기화가 필요하면 `docker compose down -v`(모든 볼륨 삭제) 또는 재학습(4)
+- Redis 영속: 이름 있는 볼륨 `redisdata` + AOF(`appendfsync everysec`)라 `down`/`up`, 컨테이너 재생성, 재부팅 뒤에도 학습 모델(`rc:model:*`)과 fold-in 벡터가 남습니다(잃는 범위 최대 약 1초). 리뷰 이벤트 스트림(`place.visit-rating-changed`)과 소비자 그룹·미확인분도 같은 이유로 남습니다. 모델 초기화가 필요하면 `docker compose down -v`(모든 볼륨 삭제) 또는 재학습(4)
 - 로그 로테이션: 모든 서비스가 `json-file` 드라이버에 `max-size 10m`, `max-file 3`(컨테이너당 최대 약 30MB). `docker compose logs`와 Alloy 수집은 그대로입니다
 - compose 정적 검사: `sh infra/compose_check.sh` (Docker 데몬 불필요, compose CLI와 jq만. gateway를 뺀 포트의 `127.0.0.1` 바인딩, Redis 볼륨·AOF, 로그 로테이션을 확인하고 어기면 종료 코드 1). 다른 파일 검사는 `sh infra/compose_check.sh -f <파일>`. CI(`ci-python.yml`의 `compose-check` job)에서도 돈다. 검사 자체의 테스트는 `sh infra/compose_check_test.sh`(임시 사본 변이, jq 1.7·1.8 모두 동작)
 - 학습 전에 5를 호출해도 `strategy=popularity`로 200입니다. 학습을 다시 해도 recommend를 재시작할 필요가 없습니다(요청마다 `rc:model:current`를 읽음)
 - 학습 결과 확인: `curl -s -X POST localhost:8001/internal/v1/rank -H 'X-User-Id: 1000000' -H 'Content-Type: application/json' -d '{"candidateIds":[13,17,19]}'` 의 `modelRunId`
 - 합성 유저에게 이벤트가 없으면 `als`가 나오지 않습니다. 그때는 rc DB에서 `SELECT user_id FROM interaction LIMIT 1`로 고르세요.
 - API를 GUI로 확인하려면 [Bruno](https://www.usebruno.com/)에서 `bruno/` 폴더를 컬렉션으로 열고 환경 `local`을 고르세요 (auth 가입→로그인→갱신, place 조회/추천, recommend 내부 API, 헬스체크, gateway 경유). CLI: `cd bruno && npx @usebruno/cli run --env local -r --env-var devToken=$DEV` (`gateway/4`가 개발 토큰을 쓴다. gateway 폴더만: `npx @usebruno/cli run gateway --env local --env-var devToken=$DEV`)
+
+### 회원 탈퇴 (auth.user-deleted)
+탈퇴하면 auth가 계정을 지우면서 아웃박스에 이벤트를 남기고, Redis 스트림 `auth.user-deleted`로 발행합니다. place와 recommend-worker가 각자의 소비자 그룹으로 읽어 그 유저의 데이터를 지웁니다. Redis가 멈춰 있어도 탈퇴는 되고, 돌아오면 발행합니다.
+
+```bash
+# 영업 중인 음식점이 1곳 이상 있어야 합니다. 가입 → 로그아웃 → 리뷰·폴더·취향 → 탈퇴 → 세 DB와 Redis에서 삭제 확인
+sh infra/e2e/account_deletion.sh
+```
 
 ## 5. iOS 앱
 Xcode, `brew install xcodegen`이 필요합니다. 백엔드는 위처럼 로컬 gateway(`localhost:9000`)를 띄워 두고 씁니다.

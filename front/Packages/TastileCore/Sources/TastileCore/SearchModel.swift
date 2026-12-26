@@ -86,8 +86,13 @@ public final class SearchModel {
     private var task: Task<Void, Never>?
     private var lastText: String?
 
-    public init(api: TastileAPI, clock: Clock = SystemClock(), debounce: Duration = .milliseconds(300)) {
+    /// 참이면 가게 결과만 남긴다 (일기 쓰기용 가게 찾기, front-list-first.md 3)
+    private let placesOnly: Bool
+
+    public init(api: TastileAPI, clock: Clock = SystemClock(), debounce: Duration = .milliseconds(300),
+                placesOnly: Bool = false) {
         self.api = api
+        self.placesOnly = placesOnly
         self.clock = clock
         self.debounce = debounce
     }
@@ -123,7 +128,8 @@ public final class SearchModel {
     private func search(_ text: String) async {
         state = .loading
         do {
-            let items = try await api.search(query: text)
+            let all = try await api.search(query: text)
+            let items = placesOnly ? all.filter { $0.type == .place } : all
             guard !Task.isCancelled else { return }
             state = items.isEmpty ? .empty : .results(items)
         } catch is CancellationError {

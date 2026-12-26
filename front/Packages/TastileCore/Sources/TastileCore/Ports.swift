@@ -14,6 +14,8 @@ public protocol TastileAPI: Sendable {
     func createReview(placeId: Int, draft: ReviewDraft, token: String) async throws
     /// 가게의 선택 버튼 개수 (로그인 불필요, 많은 순)
     func reviewTags(placeId: Int) async throws -> [ReviewTagCount]
+    /// 가게 메뉴 (로그인 불필요). 없으면 빈 목록
+    func menus(placeId: Int) async throws -> PlaceMenus
     /// 리프레시 토큰으로 새 토큰 쌍 (rotation: 같은 리프레시 토큰은 한 번만 쓸 수 있다)
     func refresh(refreshToken: String) async throws -> TokenPair
     func me(token: String) async throws -> UserProfile
@@ -25,8 +27,13 @@ public protocol TastileAPI: Sendable {
     func savePreferences(likes: [String], dislikes: [String], token: String) async throws -> FoodPreferences
     /// 내 즐겨찾기 (최근 저장 순, 문 닫은 가게는 빠진다)
     func bookmarks(token: String) async throws -> [PlaceSummary]
-    /// 내가 남긴 리뷰 (최근 순, 최대 100개)
-    func myReviews(token: String) async throws -> [MyReviewItem]
+    /// 내 일기 한 쪽 (간 날짜 최근순 20편). `placeId`가 있으면 그 가게만
+    func myReviews(token: String, placeId: Int?, cursor: String?) async throws -> MyReviewPage
+    /// 다녀온 가게 전부 (가게마다 최근 일기 1편과 방문 수, 최근 1000곳까지)
+    func myVisitedPlaces(token: String) async throws -> [VisitedPlace]
+    /// 내 일기 고치기 (바뀐 필드만)
+    func updateReview(reviewId: Int, patch: DiaryPatch, token: String) async throws
+    func deleteReview(reviewId: Int, token: String) async throws
     /// `saved`면 저장(PUT), 아니면 해제(DELETE). 둘 다 이미 그 상태여도 성공
     func setBookmark(placeId: Int, saved: Bool, token: String) async throws
     /// 내 폴더 (최근 수정 순)
@@ -40,6 +47,14 @@ public protocol TastileAPI: Sendable {
     func setFolderPlace(folderId: Int, placeId: Int, included: Bool, token: String) async throws
     /// 이 가게가 들어 있는 내 폴더 id
     func bookmarkFolderIds(placeId: Int, token: String) async throws -> [Int]
+    /// 공개 리스트 20개씩 (로그인 불필요). `cursor`는 앞 응답의 `nextCursor`
+    func publicLists(sort: PublicListSort, cursor: String?) async throws -> PublicListPage
+    /// 토큰이 있으면 `liked`·`mine`이 채워진다
+    func publicList(folderId: Int, token: String?) async throws -> PublicListDetail
+    /// `liked`면 좋아요(PUT), 아니면 취소(DELETE). 둘 다 이미 그 상태여도 성공
+    func setListLike(folderId: Int, liked: Bool, token: String) async throws -> ListLikeState
+    func reportList(folderId: Int, token: String) async throws
+    func publicProfile(userId: Int) async throws -> PublicProfile
 }
 
 /// 토큰 저장소 포트 (앱에서는 Keychain). `email`은 내 정보 표시용 (개발 토큰·카카오면 nil).
@@ -76,4 +91,10 @@ public protocol Clock: Sendable {
 public struct SystemClock: Clock {
     public init() {}
     public func sleep(for duration: Duration) async throws { try await Task.sleep(for: duration) }
+}
+
+/// 고른 추천 동네를 기억한다 (front-list-first.md 2-2). 앱은 UserDefaults로 만든다.
+public protocol AreaStore: Sendable {
+    func load() -> RecommendArea?
+    func save(_ area: RecommendArea)
 }

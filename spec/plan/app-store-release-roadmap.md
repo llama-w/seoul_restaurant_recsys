@@ -58,7 +58,7 @@ flowchart LR
 ### R1 앱 대응 API (백엔드)
 | 작업 | 서비스 | 내용 |
 |---|---|---|
-| 계정 탈퇴 | auth (+ place, recommend) | `DELETE /api/v1/auth/me` (액세스 토큰 필요, Kong이 `X-User-Id` 주입). auth는 유저 행과 리프레시 토큰을 지우고 같은 트랜잭션에 아웃박스 행을 남긴다 → 릴레이가 Kafka `auth.user-deleted` 발행 → place는 그 유저의 리뷰 삭제 + `restaurant_stat` 재집계 + 타일 무효화, recommend-worker는 `interaction` 행 삭제 + 모든 run의 유저 벡터 `HDEL`. 양쪽 모두 탈퇴 유저 id를 묘비(tombstone) 테이블에 남겨, 남은 액세스 토큰(최대 15분)으로 들어온 리뷰·이벤트를 거부한다 |
+| 계정 탈퇴 | auth (+ place, recommend) | `DELETE /api/v1/auth/me` (액세스 토큰 필요, Kong이 `X-User-Id` 주입). auth는 유저 행과 리프레시 토큰을 지우고 같은 트랜잭션에 아웃박스 행을 남긴다 → 릴레이가 Redis 스트림 `auth.user-deleted` 발행 (2026-12-09 Kafka에서 전환) → place는 그 유저의 리뷰·즐겨찾기·폴더·취향·좋아요·신고 삭제 + `restaurant_stat` 재집계 + 타일 무효화, recommend-worker는 `interaction` 행 삭제 + 모든 run의 유저 벡터 `HDEL`. 상세: [auth-account-deletion.md](../features/auth-account-deletion.md). 양쪽 모두 탈퇴 유저 id를 묘비(tombstone) 테이블에 남겨, 남은 액세스 토큰(최대 15분)으로 들어온 리뷰·이벤트를 거부한다 |
 | 로그아웃 | auth | `POST /api/v1/auth/logout` (리프레시 토큰 폐기). 기기별 세션은 리프레시 토큰 단위로 이미 분리되어 있다 |
 | 리프레시 재사용 감지 | auth | 폐기된 리프레시 토큰이 다시 오면 그 유저의 모든 리프레시 토큰을 폐기 (1일차 비범위였던 항목). 모바일은 리프레시 수명(14일)이 길어 탈취 대응이 필요 |
 | 앱 메타·최소 버전 | gateway | `GET /api/v1/meta/app` → Kong `request-termination`으로 정적 JSON `{code:200,result:{minSupportedVersion,latestVersion}}`. 앱은 모든 요청에 `X-App-Version`, `X-Platform` 헤더를 붙이고 gateway 로그에 남긴다 |
@@ -183,8 +183,8 @@ flowchart LR
 - `auth-signup-login.md` 비범위의 "로그아웃", "재사용 감지 시 전체 세션 폐기"를 R1에서 가져온다
 - `gateway-kong.md`의 호출 제한 비범위(5일차)를 운영 설정에서만 해제한다
 - `api.md`: "모바일 하위 호환" 절, `429 GATEWAY_RATE_LIMITED`, `X-App-Version`/`X-Platform` 헤더 추가
-- `infra-kafka-events.md`: 토픽 `auth.user-deleted` 추가. 6일차 "발행 유실 허용(아웃박스 비범위)"과 달리 탈퇴 이벤트는 아웃박스로 유실을 막는다 (삭제 누락은 개인정보 문제라서)
-- 기획서 §3 "place는 Kafka 발행만": 탈퇴 이벤트 소비자가 된다
+- `infra-redis-streams-events.md`: 스트림 `auth.user-deleted` 추가. 6일차 "발행 유실 허용(아웃박스 비범위)"과 달리 탈퇴 이벤트는 아웃박스로 유실을 막는다 (삭제 누락은 개인정보 문제라서)
+- 기획서 §3 "place는 이벤트 발행만": 탈퇴 이벤트 소비자가 된다
 - `CLAUDE.md` 서비스 표: 앱 폴더 추가 (앱은 서비스가 아니라 클라이언트라 4개 상한과 무관)
 
 ## 근거가 약한 부분
@@ -201,7 +201,7 @@ flowchart LR
 2. **서버**: AWS Lightsail 서울 8GB(월 약 6만 원) 추천. 대안 Oracle Free Tier(0원, 확보·ARM 위험). 월 비용 상한도 함께 정한다
 3. **도메인** 구입 (또는 보유 도메인 사용)
 4. **배포 방식**: 단일 VM + compose로 출시, k8s는 출시 후(R5)
-5. **탈퇴 시 데이터 처리**: 리뷰·`interaction`·유저 벡터 실제 삭제, auth 아웃박스 → Kafka `auth.user-deleted`, place·worker 묘비 테이블. 로그·백업은 7일 보관 후 삭제
+5. **탈퇴 시 데이터 처리**: 리뷰·즐겨찾기·폴더·취향·좋아요·신고·`interaction`·유저 벡터 실제 삭제, auth 아웃박스 → Redis 스트림 `auth.user-deleted`, place·worker 묘비 테이블. 로그·백업은 7일 보관 후 삭제
 6. **리프레시 재사용 감지 시 전체 세션 폐기**와 로그아웃 API 추가
 7. **v1에서 기기 위치 미사용** (위치정보법 검토 전)
 8. **리뷰 본문을 다른 사용자에게 보여 주지 않음** (UGC 신고·차단 요건 회피, 별점 집계만)

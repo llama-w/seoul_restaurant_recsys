@@ -1,6 +1,6 @@
 import XCTest
 
-/// 지도 홈 레이아웃 (front-map-home-redesign.md). 서버 데이터가 필요한 첫 카드 테스트는 compose 서버(:9000)가 떠 있어야 한다.
+/// 지도 탭 레이아웃 (front-map-home-redesign.md, front-trip-look.md 4절: 두 번째 탭으로 되살림). 서버 데이터가 필요한 첫 카드 테스트는 compose 서버(:9000)가 떠 있어야 한다.
 final class MapHomeUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
@@ -9,6 +9,9 @@ final class MapHomeUITests: XCTestCase {
         if offline { app.launchEnvironment["TASTILE_API_BASE_URL"] = "http://127.0.0.1:1" }
         app.disableHeroAnimation()
         app.launch()
+        let map = app.buttons["tab.map"]
+        XCTAssertTrue(map.waitForExistence(timeout: 10))
+        map.tap()
         return app
     }
 
@@ -69,5 +72,21 @@ final class MapHomeUITests: XCTestCase {
         XCTAssertLessThanOrEqual(write.frame.maxY, app.buttons["tab.map"].frame.minY)
         write.tap()
         XCTAssertTrue(element(app, "login.kakao").waitForExistence(timeout: 10))
+    }
+
+    /// 위치 권한은 지도 탭이 처음 보일 때만 묻는다 (front-trip-look.md 인수 조건 10)
+    func testNoLocationPromptUntilMapTab() {
+        let app = XCUIApplication()
+        app.resetAuthorizationStatus(for: .location)
+        app.launchEnvironment["TASTILE_API_BASE_URL"] = "http://127.0.0.1:1"
+        app.disableHeroAnimation()
+        app.launch()
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        XCTAssertTrue(app.buttons["tab.lists"].waitForExistence(timeout: 10))
+        XCTAssertFalse(springboard.alerts.firstMatch.waitForExistence(timeout: 5), "맛집 리스트 탭에서 위치를 물었다")
+        app.buttons["tab.map"].tap()
+        let alert = springboard.alerts.firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: 10), "지도 탭에서 위치를 묻지 않았다")
+        alert.buttons.element(boundBy: alert.buttons.count - 1).tap()
     }
 }

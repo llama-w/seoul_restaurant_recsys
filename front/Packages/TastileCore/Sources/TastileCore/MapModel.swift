@@ -241,7 +241,7 @@ public final class MapModel {
 
     /// 리뷰를 등록했을 때: 토스트를 켜고 바로 다시 부른다 (worker fold-in이 비동기라 바로 als가 아닐 수 있다).
     public func reviewed() {
-        toast = "리뷰를 남겼어요"
+        toast = "일기를 남겼어요"
         reload()
     }
 

@@ -45,7 +45,7 @@ struct CustomTabBar: View {
                         Image(systemName: selected ? item.selectedIcon : item.icon)
                             .font(.system(size: DesignTokens.Size.tabIcon, weight: .semibold))
                             .symbolEffect(.bounce, value: bounceCounts[item.id, default: 0])
-                        Text(item.title).font(.rounded(.caption2))
+                        Text(item.title).font(.rounded(.caption2)).lineLimit(1).minimumScaleFactor(0.8)
                     }
                     .foregroundStyle(selected ? DesignTokens.warmOrange : DesignTokens.onSurfaceVariant)
                     .frame(maxWidth: .infinity, minHeight: DesignTokens.Size.tabBar)
@@ -59,6 +59,8 @@ struct CustomTabBar: View {
             }
         }
         .padding(.horizontal, DesignTokens.Space.md).padding(.vertical, DesignTokens.Space.xs)
+        // 시스템 탭 막대처럼 글꼴을 끝없이 키우지 않는다: 좁은 화면에서도 세 탭이 한 줄에 남는다
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .background(DesignTokens.surfaceLowest.ignoresSafeArea(edges: .bottom))
         .softShadow()
         .onChange(of: selectedID) { _, newID in

@@ -71,7 +71,7 @@ struct SearchModelTests {
 
     @Test func newInputCancelsInFlightRequestAndIgnoresItsLateResult() async {
         let rig = Rig()
-        let gate = MapModelTests.Gate()
+        let gate = CancelGate()
         rig.api.searchHandler = { q in
             if q == "을지로" { await gate.wait(); return [SearchItem(type: .area, title: "늦은 결과", subtitle: nil, lat: 0, lng: 0, place: nil)] }
             return [SearchItem(type: .area, title: q, subtitle: nil, lat: 0, lng: 0, place: nil)]
@@ -181,5 +181,38 @@ struct PlaceRankTests {
         #expect(try decodeRecommend(Data(json.utf8)).items[0].hasRank)
         let fromSearch = PlaceSummary(id: 7, name: "명동교자", category: "KOREAN", lat: 37.56, lng: 126.98, reviewCount: 0, ratingAvg: nil)
         #expect(!fromSearch.hasRank)
+    }
+
+}
+
+@MainActor
+struct SearchPlacesOnlyTests {
+    @Test func placesOnlyKeepsOnlyPlaceResults() async {
+        let api = FakeAPI()
+        let clock = ManualClock()
+        let model = SearchModel(api: api, clock: clock, placesOnly: true)
+        let p = PlaceSummary(id: 7, name: "비진도", category: "KOREAN", lat: 37.5, lng: 127, reviewCount: 1, ratingAvg: 4, rank: 1)
+        api.searchHandler = { _ in [
+            SearchItem(type: .station, title: "강남역", subtitle: nil, lat: 0, lng: 0, place: nil),
+            SearchItem(type: .area, title: "강남구", subtitle: nil, lat: 0, lng: 0, place: nil),
+            SearchItem(type: .place, title: "비진도", subtitle: nil, lat: 37.5, lng: 127, place: p),
+        ] }
+        model.update(query: "비진")
+        await waitUntil { clock.pendingSleepers == 1 }
+        clock.advance(by: .milliseconds(300))
+        await waitUntil { !model.state.items.isEmpty }
+        #expect(model.state.items.map(\.type) == [.place])
+    }
+
+    @Test func placesOnlyWithNoPlaceResultIsEmpty() async {
+        let api = FakeAPI()
+        let clock = ManualClock()
+        let model = SearchModel(api: api, clock: clock, placesOnly: true)
+        api.searchHandler = { _ in [SearchItem(type: .area, title: "강남구", subtitle: nil, lat: 0, lng: 0, place: nil)] }
+        model.update(query: "강남")
+        await waitUntil { clock.pendingSleepers == 1 }
+        clock.advance(by: .milliseconds(300))
+        await waitUntil { model.state == .empty }
+        #expect(model.state == .empty)
     }
 }

@@ -24,8 +24,8 @@ public enum Requests {
     }
 
     public static func createReview(base: URL, placeId: Int, draft: ReviewDraft, token: String) -> URLRequest {
-        struct Body: Encodable { let rating: Int; let content: String?; let tags: [String] }
-        let body = Body(rating: draft.rating, content: draft.content, tags: draft.tags.map(\.rawValue))
+        struct Body: Encodable { let rating: Int; let content: String?; let tags: [String]; let visitedOn: String? }
+        let body = Body(rating: draft.rating, content: draft.content, tags: draft.tags.map(\.rawValue), visitedOn: draft.visitedOn)
         var r = post(base, "/api/v1/places/\(placeId)/reviews", body)
         authorize(&r, token)
         return r
@@ -34,6 +34,13 @@ public enum Requests {
     /// 가게의 선택 버튼 개수 (로그인 불필요)
     public static func reviewTags(base: URL, placeId: Int) -> URLRequest {
         var r = URLRequest(url: URL(string: base.absoluteString + "/api/v1/places/\(placeId)/review-tags")!)
+        r.httpMethod = "GET"
+        return r
+    }
+
+    /// 가게 상세와 메뉴 (로그인 불필요)
+    public static func place(base: URL, placeId: Int) -> URLRequest {
+        var r = URLRequest(url: URL(string: base.absoluteString + "/api/v1/places/\(placeId)")!)
         r.httpMethod = "GET"
         return r
     }
@@ -95,11 +102,34 @@ public enum Requests {
         return r
     }
 
-    public static func myReviews(base: URL, token: String) -> URLRequest {
-        var r = URLRequest(url: URL(string: base.absoluteString + "/api/v1/places/reviews/mine")!)
+    /// 내 일기 한 쪽. `placeId`가 있으면 그 가게의 일기만 (front-visit-diary.md 6절)
+    public static func myReviews(base: URL, token: String, placeId: Int?, cursor: String?) -> URLRequest {
+        var c = URLComponents(string: base.absoluteString + "/api/v1/places/reviews/mine")!
+        var query: [URLQueryItem] = []
+        if let placeId { query.append(URLQueryItem(name: "placeId", value: String(placeId))) }
+        if let cursor { query.append(URLQueryItem(name: "cursor", value: cursor)) }
+        if !query.isEmpty { c.queryItems = query }
+        var r = URLRequest(url: c.url!)
         r.httpMethod = "GET"
         authorize(&r, token)
         return r
+    }
+
+    /// 다녀온 가게 전부와 가게마다 최근 일기 1편
+    public static func myVisitedPlaces(base: URL, token: String) -> URLRequest {
+        bare(base, "/api/v1/places/reviews/mine/places", "GET", token)
+    }
+
+    /// 바뀐 필드만 보낸다
+    public static func updateReview(base: URL, reviewId: Int, patch: DiaryPatch, token: String) -> URLRequest {
+        var r = post(base, "/api/v1/places/reviews/\(reviewId)", patch)
+        r.httpMethod = "PATCH"
+        authorize(&r, token)
+        return r
+    }
+
+    public static func deleteReview(base: URL, reviewId: Int, token: String) -> URLRequest {
+        bare(base, "/api/v1/places/reviews/\(reviewId)", "DELETE", token)
     }
 
     /// 본문 없음. 저장은 PUT, 해제는 DELETE
@@ -145,6 +175,33 @@ public enum Requests {
 
     public static func bookmarkFolderIds(base: URL, placeId: Int, token: String) -> URLRequest {
         bare(base, "/api/v1/places/\(placeId)/bookmark-folders", "GET", token)
+    }
+
+    private static let publicListsPath = "/api/v1/places/public-lists"
+
+    public static func publicLists(base: URL, sort: PublicListSort, cursor: String?) -> URLRequest {
+        var c = URLComponents(string: base.absoluteString + publicListsPath)!
+        c.queryItems = [URLQueryItem(name: "sort", value: sort.rawValue)]
+            + (cursor.map { [URLQueryItem(name: "cursor", value: $0)] } ?? [])
+        return URLRequest(url: c.url!)
+    }
+
+    public static func publicList(base: URL, folderId: Int, token: String?) -> URLRequest {
+        var r = URLRequest(url: URL(string: base.absoluteString + "\(publicListsPath)/\(folderId)")!)
+        authorize(&r, token)
+        return r
+    }
+
+    public static func setListLike(base: URL, folderId: Int, liked: Bool, token: String) -> URLRequest {
+        bare(base, "\(publicListsPath)/\(folderId)/like", liked ? "PUT" : "DELETE", token)
+    }
+
+    public static func reportList(base: URL, folderId: Int, token: String) -> URLRequest {
+        bare(base, "\(publicListsPath)/\(folderId)/report", "POST", token)
+    }
+
+    public static func publicProfile(base: URL, userId: Int) -> URLRequest {
+        URLRequest(url: URL(string: base.absoluteString + "/api/v1/places/profiles/\(userId)")!)
     }
 
     /// 본문 없는 인증 요청

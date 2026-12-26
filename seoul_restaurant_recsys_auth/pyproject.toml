@@ -1,7 +1,7 @@
 [project]
 name = "seoul-restaurant-recsys-auth"
 version = "0.1.0"
-description = "Add your description here"
+description = "회원 가입, 로그인, 토큰 발급, 카카오 로그인 인증 서비스"
 readme = "README.md"
 authors = [
     { name = "llama-w", email = "tmdqja96@gmail.com" }
@@ -15,15 +15,17 @@ dependencies = [
     "httpx>=0.28.1",
     "pydantic-settings>=2.15.0",
     "pyjwt[crypto]>=2.15.1",
+    "redis>=8.1.0",
     "sqlalchemy[asyncio]>=2.1.3",
 ]
 
 [dependency-groups]
 dev = [
+    "jsonschema[format]>=4.26.0",
     "pytest>=9.1.1",
     "pytest-asyncio>=1.4.0",
     "ruff>=0.16.10",
-    "testcontainers[postgres]>=4.15.0",
+    "testcontainers[postgres,redis]>=4.15.0",
 ]
 
 [tool.pytest.ini_options]

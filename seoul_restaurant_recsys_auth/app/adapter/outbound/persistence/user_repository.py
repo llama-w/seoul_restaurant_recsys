@@ -1,9 +1,13 @@
-from sqlalchemy import exists, select, update
+from sqlalchemy import delete, exists, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.adapter.outbound.persistence.models import UserModel
+from app.adapter.outbound.persistence.models import (
+    OAuthAttemptModel,
+    RefreshTokenModel,
+    UserModel,
+)
 from app.application.errors import EmailTakenError, NicknameTakenError
 from app.domain.user import User
 
@@ -65,6 +69,14 @@ class SqlUserRepository:
         model = await self._session.get(UserModel, user_id)
         return to_user(model) if model else None
 
+    async def find_by_ids(self, user_ids: list[int]) -> list[User]:
+        if not user_ids:
+            return []
+        models = await self._session.scalars(
+            select(UserModel).where(UserModel.id.in_(user_ids))
+        )
+        return [to_user(model) for model in models]
+
     async def update_nickname(self, user_id: int, nickname: str) -> None:
         # 동시에 같은 닉네임으로 바꾸면 유니크 인덱스가 뒤쪽을 기다리게 했다가 거절한다
         statement = (
@@ -77,6 +89,16 @@ class SqlUserRepository:
             if NICKNAME_INDEX in str(error.orig):
                 raise NicknameTakenError(nickname) from error
             raise
+
+    async def delete(self, user_id: int) -> bool:
+        # 갱신과 카카오 토큰 교환은 자기 행을 잠근 뒤 users 를 FK 로 확인한다. users 부터 지우면 교착되므로 그 행들을 먼저 지운다.
+        # user_identity 와 그 사이 새로 생긴 토큰은 FK CASCADE 가 지운다
+        for model in (RefreshTokenModel, OAuthAttemptModel):
+            await self._session.execute(delete(model).where(model.user_id == user_id))
+        deleted = await self._session.scalar(
+            delete(UserModel).where(UserModel.id == user_id).returning(UserModel.id)
+        )
+        return deleted is not None
 
     async def _email_exists(self, email: str) -> bool:
         return bool(

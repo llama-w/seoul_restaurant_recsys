@@ -10,6 +10,8 @@ extension AppLanguage {
 /// 진짜 캐릭터 그림이 생기면 `character`만 바꾼다.
 struct HeroView<Caption: View>: View {
     let emoji: String
+    /// 둘레의 음식 그림이 떠다니는지 (내 기록만)
+    var floating = true
     @ViewBuilder let caption: () -> Caption
 
     var body: some View {
@@ -22,7 +24,7 @@ struct HeroView<Caption: View>: View {
         .padding(.horizontal, DesignTokens.Space.md)
         .padding(.bottom, DesignTokens.Space.md)
         .frame(maxWidth: .infinity, minHeight: DesignTokens.Size.hero)
-        .background { FloatingSnacks() }
+        .background { FloatingSnacks(enabled: floating) }
         .background(LinearGradient(colors: [DesignTokens.heroTop, DesignTokens.heroBottom],
                                    startPoint: .top, endPoint: .bottom))
     }
@@ -42,10 +44,11 @@ struct HeroView<Caption: View>: View {
 
 /// 둘레의 작은 음식 그림. 저마다 다른 박자로 위아래로 떠다닌다
 private struct FloatingSnacks: View {
+    let enabled: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var floats: Bool {
-        TasteLevel.heroFloats(reduceMotion: reduceMotion,
+        enabled && TasteLevel.heroFloats(reduceMotion: reduceMotion,
                               disabled: UserDefaults.standard.bool(forKey: "DisableHeroAnimation"))
     }
 
@@ -73,25 +76,38 @@ private struct FloatingSnacks: View {
     }
 }
 
-/// 레벨 카드: `Lv.N`, 등급과 리뷰 수, 다음 등급까지 진행 막대
+/// 칭호 알약
+struct TitlePill: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.rounded(.footnote, weight: .semibold)).foregroundStyle(DesignTokens.primary)
+            .padding(.horizontal, DesignTokens.Space.md).padding(.vertical, DesignTokens.Space.xs)
+            .background(DesignTokens.surfaceLowest, in: Capsule())
+            .softShadow()
+    }
+}
+
+/// 레벨 카드: `Lv.N`, 등급과 다녀온 가게 수, 다음 등급까지 진행 막대 (front-visit-diary.md 5절)
 struct LevelCard: View {
-    let reviewCount: Int
+    let placeCount: Int
 
     var body: some View {
         let language = AppLanguage.device
-        let level = TasteLevel.level(reviewCount: reviewCount)
+        let level = TasteLevel.level(reviewCount: placeCount)
         VStack(alignment: .leading, spacing: DesignTokens.Space.sm) {
             HStack(spacing: DesignTokens.Space.sm) {
                 Text("Lv.\(level.number)")
                     .font(.rounded(.footnote)).foregroundStyle(.white)
                     .padding(.horizontal, DesignTokens.Space.sm).padding(.vertical, DesignTokens.Space.xs)
                     .background(DesignTokens.warmOrange, in: Capsule())
-                Text("\(level.name(language)) · 리뷰 \(reviewCount)개")
+                Text("\(level.name(language)) · \(placeCount)곳")
                     .font(.rounded(.headline)).foregroundStyle(DesignTokens.onSurface)
             }
-            if let progress = TasteLevel.progress(reviewCount: reviewCount) {
+            if let progress = TasteLevel.progress(reviewCount: placeCount) {
                 bar(progress.fraction)
-                Text("\(progress.next.name(language))까지 \(progress.remaining)개")
+                Text("\(progress.next.name(language))까지 \(progress.remaining)곳")
                     .font(.caption).foregroundStyle(DesignTokens.onSurfaceVariant)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             } else {

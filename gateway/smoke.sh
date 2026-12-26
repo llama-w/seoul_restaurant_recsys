@@ -152,6 +152,10 @@ check "no token + spoofed X-User-Id -> popularity" jq_is spoof_rec .result.strat
 req spoof_login_rec "$RECOMMEND" -H "Authorization: Bearer $TOKEN" -H "X-User-Id: $ALS_USER"
 check "login token + spoofed X-User-Id -> token user (popularity)" jq_is spoof_login_rec .result.strategy popularity
 
+# --- 로그아웃 (spec/features/auth-logout-session.md): 액세스 토큰 없이 된다 ---
+req logout -X POST "$GW/api/v1/auth/logout" -H 'Content-Type: application/json' -d '{"refreshToken":"unknown"}'
+check "logout without access token -> 200" jq_is logout .result.loggedOut true
+
 # --- 내 정보 /api/v1/auth/me (spec/features/user-onboarding.md): 선택 JWT 검증, X-User-Id 위조 불가 ---
 MY_ID=$(jq -r .result.id "$WORK/gw_signup.body")
 ME="$GW/api/v1/auth/me"

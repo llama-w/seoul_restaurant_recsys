@@ -11,6 +11,7 @@ struct FolderForm: View {
     @State private var emoji: String
     @State private var isPublic: Bool
     @State private var saving = false
+    @State private var saved = false
 
     init(model: FolderModel, folder: BookmarkFolder?, onDone: @escaping () -> Void) {
         self.model = model
@@ -24,7 +25,7 @@ struct FolderForm: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: DesignTokens.Space.md) {
-                TextField("폴더 이름 (\(FolderModel.maxNameLength)자까지)", text: $name)
+                TextField("리스트 이름 (\(FolderModel.maxNameLength)자까지)", text: $name)
                     .font(.rounded(.body))
                     .padding(DesignTokens.Space.md)
                     .whiteCard()
@@ -34,7 +35,7 @@ struct FolderForm: View {
                     Toggle("공개", isOn: $isPublic)
                         .font(.rounded(.body)).tint(DesignTokens.warmOrange)
                         .accessibilityIdentifier("folder.visibility")
-                    Text(isPublic ? "곧 다른 사람도 볼 수 있어요" : "나만 봐요")
+                    Text(isPublic ? "다른 사람이 닉네임과 함께 볼 수 있어요" : "나만 봐요")
                         .font(.footnote).foregroundStyle(DesignTokens.onSurfaceVariant)
                 }
                 .padding(DesignTokens.Space.md)
@@ -48,9 +49,10 @@ struct FolderForm: View {
             .padding(DesignTokens.Space.md)
         }
         .background(DesignTokens.background.ignoresSafeArea())
-        .navigationTitle(folder == nil ? "새 폴더" : "폴더 고치기")
+        .navigationTitle(folder == nil ? "새 리스트" : "리스트 고치기")
         .navigationBarTitleDisplayMode(.inline)
-        .onDisappear { model.dismissMessage() }
+        // 저장 없이 나가면 폼의 오류를 지운다. 저장한 뒤의 문구(가게 넣기 실패)는 고르기 창이 보인다
+        .onDisappear { if !saved { model.dismissMessage() } }
     }
 
     private var canSave: Bool { FolderModel.canSave(name: name) && !saving }
@@ -84,6 +86,7 @@ struct FolderForm: View {
                 ok = await model.create(name: name, emoji: emoji, visibility: visibility)
             }
             saving = false
+            saved = ok
             if ok { onDone() }
         }
     }
