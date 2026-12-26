@@ -107,9 +107,7 @@ class PlacePersistenceAdapter(
                 SELECT c.*,
                        row_number() OVER (
                            PARTITION BY review_count, has_menu, row, col
-                           ORDER BY power((lng - (:minLng + (col + 0.5) * :cellW)) * :lngScale, 2)
-                                  + power(lat - (:minLat + (row + 0.5) * :cellH), 2),
-                                    id
+                           ORDER BY (id::bigint * 2654435761) % 4294967296, id
                        ) AS n
                 FROM c
             )

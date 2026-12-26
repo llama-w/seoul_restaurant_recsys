@@ -1,6 +1,5 @@
 package com.example.seoul_restaurant_recsys_place.domain
 
-import kotlin.math.cos
 import kotlin.math.floor
 
 /** 내가 쓴 리뷰 한 건 (취향 계산용). [rawCategory]는 그 가게의 소분류코드. */
@@ -86,29 +85,26 @@ object SpreadGrid {
     /** 칸 번호 row * COLS + col (row 는 남→북, col 은 서→동). bbox 밖은 가장 가까운 칸이다. */
     fun cellOf(place: PlaceSummary, bbox: BoundingBox): Int = rowOf(place, bbox) * COLS + colOf(place, bbox)
 
+    /**
+     * 칸 안에서 뽑는 순서. 가게 id 를 섞은 값(곱셈 해시, 0 ~ 2^32-1)이라 같은 화면이면 늘 같은 가게가 나오고,
+     * 칸 가운데에 몰려 바둑판처럼 보이지 않는다 (front-map-dots.md 2026-12-26 변경). 후보 조회 SQL 도 같은 식을 쓴다.
+     */
+    fun scatterKey(id: Long): Long = Math.floorMod(id * SCATTER_MULTIPLIER, SCATTER_MODULUS)
+
+    const val SCATTER_MULTIPLIER = 2654435761L
+    const val SCATTER_MODULUS = 4294967296L
+
     fun cellWidth(bbox: BoundingBox) = (bbox.maxLng - bbox.minLng) / COLS
     fun cellHeight(bbox: BoundingBox) = (bbox.maxLat - bbox.minLat) / ROWS
 
     private fun colOf(place: PlaceSummary, bbox: BoundingBox) = floor((place.lng - bbox.minLng) / cellWidth(bbox)).toInt().coerceIn(0, COLS - 1)
     private fun rowOf(place: PlaceSummary, bbox: BoundingBox) = floor((place.lat - bbox.minLat) / cellHeight(bbox)).toInt().coerceIn(0, ROWS - 1)
 
-    /**
-     * 칸을 번호 순으로 돌아가며 한 곳씩 놓는다. 칸 안은 칸 가운데에서 가까운 순, 같으면 id 순이다.
-     * 경도 1도는 위도 1도보다 짧으므로 경도 차에 가운데 위도의 cos 를 곱한다.
-     */
+    /** 칸을 번호 순으로 돌아가며 한 곳씩 놓는다. 칸 안은 [scatterKey] 순, 같으면 id 순이다. */
     fun spread(places: List<PlaceSummary>, bbox: BoundingBox): List<PlaceSummary> {
         if (places.size <= 1) return places
-        val k = cos(Math.toRadians((bbox.minLat + bbox.maxLat) / 2))
         val queues = places.groupBy { cellOf(it, bbox) }.toSortedMap().values.map { inCell ->
-            val first = inCell.first()
-            val centerLng = bbox.minLng + (colOf(first, bbox) + 0.5) * cellWidth(bbox)
-            val centerLat = bbox.minLat + (rowOf(first, bbox) + 0.5) * cellHeight(bbox)
-            fun distance(p: PlaceSummary): Double {
-                val dx = (p.lng - centerLng) * k
-                val dy = p.lat - centerLat
-                return dx * dx + dy * dy
-            }
-            inCell.sortedWith(compareBy<PlaceSummary>({ distance(it) }, { it.id })).iterator()
+            inCell.sortedWith(compareBy<PlaceSummary>({ scatterKey(it.id) }, { it.id })).iterator()
         }
         val result = ArrayList<PlaceSummary>(places.size)
         while (result.size < places.size) {
