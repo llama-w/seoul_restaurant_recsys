@@ -7,12 +7,15 @@ import com.example.seoul_restaurant_recsys_place.application.port.`in`.Recommend
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.RecommendPlacesUseCase
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.SearchPlacesQuery
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.SearchPlacesUseCase
-import com.example.seoul_restaurant_recsys_place.application.port.out.DuplicateReviewException
+import com.example.seoul_restaurant_recsys_place.application.port.`in`.EditReviewUseCase
+import com.example.seoul_restaurant_recsys_place.application.port.out.ReviewNotFoundException
 import com.example.seoul_restaurant_recsys_place.application.port.out.RestaurantNotFoundException
 import com.example.seoul_restaurant_recsys_place.domain.PlaceSummary
 import com.example.seoul_restaurant_recsys_place.domain.RankingStrategy
 import com.example.seoul_restaurant_recsys_place.domain.Review
+import com.example.seoul_restaurant_recsys_place.domain.ReviewPatch
 import com.example.seoul_restaurant_recsys_place.domain.ReviewTag
+import com.example.seoul_restaurant_recsys_place.domain.VisitDates
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
@@ -21,8 +24,12 @@ import org.springframework.context.annotation.Import
 import org.springframework.http.MediaType
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
+import org.springframework.test.web.servlet.delete
+import org.springframework.test.web.servlet.patch
 import org.springframework.test.web.servlet.post
+import java.time.Clock
 import java.time.Instant
+import java.time.LocalDate
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -48,7 +55,27 @@ class ReviewControllerTest {
                 createdAt = Instant.parse("2026-11-16T03:12:45Z"),
                 lng = 126.978,
                 lat = 37.5665,
+                visitedOn = command.review.visitedOn,
+                tags = command.review.tags.sorted(),
             )
+        }
+    }
+
+    class FakeEditReview : EditReviewUseCase {
+        var lastPatch: ReviewPatch? = null
+        var deleted: Long? = null
+        var failure: RuntimeException? = null
+
+        override fun update(userId: Long, reviewId: Long, patch: ReviewPatch): Review {
+            lastPatch = patch
+            failure?.let { throw it }
+            return Review(reviewId, 913, userId, patch.rating ?: 4, null, Instant.parse("2026-11-16T03:12:45Z"), 126.978, 37.5665,
+                patch.visitedOn ?: LocalDate.of(2026, 12, 1), emptyList())
+        }
+
+        override fun delete(userId: Long, reviewId: Long) {
+            failure?.let { throw it }
+            deleted = reviewId
         }
     }
 
@@ -56,6 +83,12 @@ class ReviewControllerTest {
     class FakeConfig {
         @Bean
         fun fakeCreateReview() = FakeCreateReview()
+
+        @Bean
+        fun fakeEditReview() = FakeEditReview()
+
+        @Bean
+        fun clock(): Clock = Clock.fixed(Instant.parse("2026-12-25T03:00:00Z"), VisitDates.ZONE)
 
         @Bean
         fun fakeSearch() = object : SearchPlacesUseCase {
@@ -74,10 +107,16 @@ class ReviewControllerTest {
     @Autowired
     lateinit var useCase: FakeCreateReview
 
+    @Autowired
+    lateinit var edit: FakeEditReview
+
     @BeforeTest
     fun reset() {
         useCase.lastCommand = null
         useCase.failure = null
+        edit.lastPatch = null
+        edit.deleted = null
+        edit.failure = null
     }
 
     private fun postReview(id: String = "913", userId: String? = "42", body: String? = """{"rating":5,"content":"맛있어요"}""") =
@@ -220,26 +259,108 @@ class ReviewControllerTest {
     }
 
     @Test
-    fun `음식점 없음은 404, 중복 리뷰는 409`() {
+    fun `음식점 없음은 404 PLACE_RESTAURANT_NOT_FOUND`() {
         useCase.failure = RestaurantNotFoundException(913)
         postReview().andExpect {
             status { isNotFound() }
             jsonPath("$.code") { value(404) }
             jsonPath("$.result.errorCode") { value("PLACE_RESTAURANT_NOT_FOUND") }
         }
-        useCase.failure = DuplicateReviewException(42, 913)
-        postReview().andExpect {
-            status { isConflict() }
-            jsonPath("$.code") { value(409) }
-            jsonPath("$.result.errorCode") { value("PLACE_REVIEW_DUPLICATE") }
+    }
+
+    @Test
+    fun `간 날짜를 생략하면 오늘(서울)로 201`() {
+        postReview(body = """{"rating":4}""").andExpect {
+            status { isCreated() }
+            jsonPath("$.result.visitedOn") { value("2026-12-25") }
+            jsonPath("$.result.tags") { isArray() }
         }
     }
 
     @Test
-    fun `리뷰 조회 GET은 405 PLACE_METHOD_NOT_ALLOWED`() {
-        mockMvc.get("/api/v1/places/1/reviews").andExpect {
-            status { isMethodNotAllowed() }
-            jsonPath("$.result.errorCode") { value("PLACE_METHOD_NOT_ALLOWED") }
+    fun `내일 날짜는 400 PLACE_INVALID_REVIEW`() {
+        listOf("""{"rating":4,"visitedOn":"2026-12-26"}""").forEach { body ->
+            postReview(body = body).andExpect {
+                status { isBadRequest() }
+                jsonPath("$.code") { value(400) }
+                jsonPath("$.result.errorCode") { value("PLACE_INVALID_REVIEW") }
+            }
+        }
+    }
+
+    private fun patchReview(id: String = "17", userId: String? = "42", body: String = """{"rating":2}""") =
+        mockMvc.patch("/api/v1/places/reviews/$id") {
+            userId?.let { header("X-User-Id", it) }
+            contentType = MediaType.APPLICATION_JSON
+            content = body
+        }
+
+    private fun deleteReview(id: String = "17", userId: String? = "42") =
+        mockMvc.delete("/api/v1/places/reviews/$id") { userId?.let { header("X-User-Id", it) } }
+
+    @Test
+    fun `가게 일기 GET은 405`() {
+        mockMvc.get("/api/v1/places/913/reviews").andExpect { status { isMethodNotAllowed() } }
+    }
+
+    @Test
+    fun `고치기는 200과 고친 일기`() {
+        patchReview(body = """{"rating":2,"visitedOn":"2026-11-01"}""").andExpect {
+            status { isOk() }
+            jsonPath("$.code") { value(200) }
+            jsonPath("$.result.id") { value(17) }
+            jsonPath("$.result.rating") { value(2) }
+            jsonPath("$.result.visitedOn") { value("2026-11-01") }
+        }
+        assertEquals(LocalDate.of(2026, 11, 1), edit.lastPatch!!.visitedOn)
+    }
+
+    @Test
+    fun `지우기는 200과 id, deleted true`() {
+        deleteReview().andExpect {
+            status { isOk() }
+            jsonPath("$.code") { value(200) }
+            jsonPath("$.result.id") { value(17) }
+            jsonPath("$.result.deleted") { value(true) }
+        }
+        assertEquals(17, edit.deleted)
+    }
+
+    @Test
+    fun `고치기와 지우기는 헤더가 없으면 401 PLACE_AUTH_REQUIRED`() {
+        listOf(patchReview(userId = null), deleteReview(userId = null)).forEach {
+            it.andExpect {
+                status { isUnauthorized() }
+                jsonPath("$.code") { value(401) }
+                jsonPath("$.result.errorCode") { value("PLACE_AUTH_REQUIRED") }
+            }
+        }
+    }
+
+    @Test
+    fun `없거나 남의 일기, 잘못된 일기 번호는 404 PLACE_REVIEW_NOT_FOUND`() {
+        edit.failure = ReviewNotFoundException(17)
+        listOf(patchReview(), deleteReview()).forEach {
+            it.andExpect {
+                status { isNotFound() }
+                jsonPath("$.code") { value(404) }
+                jsonPath("$.result.errorCode") { value("PLACE_REVIEW_NOT_FOUND") }
+            }
+        }
+        edit.failure = null
+        listOf(patchReview(id = "abc"), deleteReview(id = "0")).forEach {
+            it.andExpect {
+                status { isNotFound() }
+                jsonPath("$.result.errorCode") { value("PLACE_REVIEW_NOT_FOUND") }
+            }
+        }
+    }
+
+    @Test
+    fun `고치기 본문 오류는 400 PLACE_INVALID_REVIEW`() {
+        patchReview(body = """{"rating":"5"}""").andExpect {
+            status { isBadRequest() }
+            jsonPath("$.result.errorCode") { value("PLACE_INVALID_REVIEW") }
         }
     }
 

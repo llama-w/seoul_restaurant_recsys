@@ -1,6 +1,6 @@
 from datetime import timedelta
 
-from app.application.errors import InvalidRefreshTokenError
+from app.application.errors import InvalidRefreshTokenError, UserNotFoundError
 from app.application.port_in.auth import TokenPair
 from app.application.port_out.clock import ClockPort
 from app.application.port_out.refresh_token_repository import RefreshTokenRepositoryPort
@@ -31,9 +31,12 @@ class RefreshService:
         await self._tokens.delete_expired(stored.user_id, now)
         access = self._issuer.issue_access_token(stored.user_id)
         new_refresh = self._issuer.generate_refresh_token()
-        await self._tokens.add(
-            stored.user_id, hash_refresh_token(new_refresh), now + self._refresh_ttl
-        )
+        try:
+            await self._tokens.add(
+                stored.user_id, hash_refresh_token(new_refresh), now + self._refresh_ttl
+            )
+        except UserNotFoundError as error:
+            raise InvalidRefreshTokenError from error
         return TokenPair(
             access_token=access.token,
             refresh_token=new_refresh,

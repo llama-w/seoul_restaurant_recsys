@@ -12,7 +12,7 @@ struct TasteEditScreen: View {
             VStack(alignment: .leading, spacing: DesignTokens.Space.md) {
                 Text("좋아하는 음식을 골라 주세요 😋").font(.rounded(.title3)).foregroundStyle(DesignTokens.onSurface)
                 if let types = model.foodTypes, loaded {
-                    section("좋아하는 음식", caption: "추천 위쪽에 더 자주 나와요 (리뷰 5개 전까지)") {
+                    section("좋아하는 음식", caption: "추천 위쪽에 더 자주 나와요 (일기 5편 전까지)") {
                         FoodButtonGroups(groups: types.groups, picker: model.likes, idPrefix: "like") { model.toggleLike($0) }
                     }
                     section("싫어하는 음식", caption: "추천에서 빼요. 검색에는 그대로 나와요") {

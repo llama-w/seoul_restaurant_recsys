@@ -51,6 +51,8 @@ services:
     environment:
       AUTH_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/auth
       AUTH_JWT_PRIVATE_KEY_PATH: /app/.keys/private.pem
+      # 탈퇴 이벤트 스트림 auth.user-deleted. redis 에 depends_on 을 걸지 않는다: 멈춰 있어도 로그인·탈퇴는 되고 나중에 발행한다
+      AUTH_REDIS_URL: redis://redis:6379/0
       # 카카오 로그인 (spec/features/auth-kakao-login.md). 값은 .env.dev 에만. 비어 있으면 auth 는 뜨고 start 만 503
       AUTH_KAKAO_REST_API_KEY: ${KAKAO_REST_API_KEY:-}
       AUTH_KAKAO_CLIENT_SECRET: ${KAKAO_CLIENT_SECRET:-}
@@ -88,7 +90,7 @@ services:
       retries: 10
 
   recommend-worker:
-    # recommend와 같은 이미지. Redis 스트림 place.review-created(소비자 그룹 recommend-worker) → interaction → 유저 벡터 fold-in → Redis
+    # recommend와 같은 이미지. Redis 스트림 place.visit-rating-changed(소비자 그룹 recommend-worker) → interaction → 유저 벡터 fold-in → Redis
     build: ./seoul_restaurant_recsys_rc
     logging: *default-logging
     profiles: ["app"]
@@ -123,7 +125,7 @@ services:
       RECOMMEND_BASE_URL: http://recommend:8000
       # 공개 리스트의 닉네임. auth 에 depends_on 을 걸지 않는다: auth 가 없어도 리스트는 보인다
       AUTH_BASE_URL: http://auth:8000
-      # 타일 캐시(키 접두사 place:)와 리뷰 이벤트 스트림 place.review-created
+      # 타일 캐시(키 접두사 place:)와 별점 변경 이벤트 스트림 place.visit-rating-changed
       PLACE_REDIS_URL: redis://redis:6379/0
       # 가상 스레드 끔/켬 비교용 (spec/features/infra-loadtest-k6.md). 기본 false
       PLACE_VIRTUAL_THREADS: ${PLACE_VIRTUAL_THREADS:-false}

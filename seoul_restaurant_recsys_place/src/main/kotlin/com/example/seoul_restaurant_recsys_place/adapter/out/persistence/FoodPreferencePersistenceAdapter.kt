@@ -9,6 +9,7 @@ import com.example.seoul_restaurant_recsys_place.domain.MyReview
 import org.slf4j.LoggerFactory
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
+import org.springframework.transaction.annotation.Transactional
 import java.sql.ResultSet
 
 /** user_food_preference (text[] 두 개). 배열은 쉼표로 이은 문자열로 넘긴다 (음식 코드에 쉼표가 없다). */
@@ -26,7 +27,9 @@ class FoodPreferencePersistenceAdapter(
             .optional()
             .orElse(null)
 
+    @Transactional
     override fun save(userId: Long, preference: FoodPreference) {
+        jdbc.requireNotDeleted(userId)
         jdbc.sql(
             """
             INSERT INTO user_food_preference (user_id, likes, dislikes, updated_at)
@@ -41,13 +44,13 @@ class FoodPreferencePersistenceAdapter(
             .update()
     }
 
-    // 추천마다 부르므로 한 번에 읽는다. 리뷰는 upTo 건까지만 센다 (idx_review_user_created)
+    // 추천마다 부르므로 한 번에 읽는다. 다녀온 가게를 upTo 곳까지만 센다 (idx_review_user_restaurant_visit)
     override fun findWithReviewCount(userId: Long, reviewCountUpTo: Int): StoredTaste = try {
         jdbc.sql(
             """
             SELECT p.likes,
                    p.dislikes,
-                   (SELECT count(*) FROM (SELECT 1 FROM review WHERE user_id = :id LIMIT :upTo) mine) AS review_count
+                   (SELECT count(*) FROM (SELECT DISTINCT restaurant_id FROM review WHERE user_id = :id LIMIT :upTo) mine) AS review_count
             FROM (SELECT 1) one
             LEFT JOIN user_food_preference p ON p.user_id = :id
             """.trimIndent()
@@ -61,16 +64,17 @@ class FoodPreferencePersistenceAdapter(
         throw e
     }
 
-    // 추천마다 부른다. 내 리뷰는 uq_review_user_restaurant (user_id, restaurant_id), 즐겨찾기는 PK (user_id, restaurant_id) 로 찾고
+    // 추천마다 부른다. 내 일기는 가게마다 가장 최근 1개만 쓴다 (idx_review_user_restaurant_visit). 즐겨찾기는 PK (user_id, restaurant_id) 로 찾고
     // 가게는 PK 로 붙인다. 문 닫은 가게의 즐겨찾기도 취향에는 넣는다 (행은 남고 목록에서만 뺀다)
     override fun findTasteSignals(userId: Long): TasteSignals = try {
         val preference = find(userId)
         val reviews = jdbc.sql(
             """
             SELECT v.restaurant_id, r.raw_category, v.rating
-            FROM review v
+            FROM (SELECT DISTINCT ON (restaurant_id) restaurant_id, rating
+                    FROM review WHERE user_id = :id
+                   ORDER BY restaurant_id, visited_on DESC, id DESC) v
             JOIN restaurant r ON r.id = v.restaurant_id
-            WHERE v.user_id = :id
             """.trimIndent()
         )
             .param("id", userId)

@@ -9,6 +9,7 @@ from app.application.errors import (
     InvalidKakaoStateError,
     KakaoLoginFailedError,
     KakaoNotConfiguredError,
+    UserNotFoundError,
 )
 from app.application.port_in.auth import TokenPair
 from app.application.port_out.clock import ClockPort
@@ -147,9 +148,12 @@ class KakaoTokenService:
 
         access = self._issuer.issue_access_token(attempt.user_id)
         refresh = self._issuer.generate_refresh_token()
-        await self._tokens.add(
-            attempt.user_id, hash_refresh_token(refresh), now + self._refresh_ttl
-        )
+        try:
+            await self._tokens.add(
+                attempt.user_id, hash_refresh_token(refresh), now + self._refresh_ttl
+            )
+        except UserNotFoundError as error:
+            raise InvalidKakaoCodeError from error
         return TokenPair(
             access_token=access.token,
             refresh_token=refresh,

@@ -38,6 +38,11 @@ public enum CategoryLabel {
     public static let allEmoji = "🍽"
 
     /// 업종 그림 문자. 모르는 코드는 `기타`의 🍴.
+    /// 업종 코드면 그대로, 음식 취향 코드면 속한 업종, 둘 다 아니면 `ETC`
+    public static func category(of code: String) -> String {
+        codes.contains(code) ? code : (foodCategories[code] ?? "ETC")
+    }
+
     public static func emoji(for code: String) -> String { emojis[code] ?? "🍴" }
 
     /// 모르는 코드는 `기타`.

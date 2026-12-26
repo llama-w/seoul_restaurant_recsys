@@ -47,6 +47,10 @@ public actor APIClient: TastileAPI {
         try decode(ReviewTagCounts.self, try await send(Requests.reviewTags(base: baseURL, placeId: placeId))).items
     }
 
+    public func menus(placeId: Int) async throws -> PlaceMenus {
+        try decode(PlaceDetail.self, try await send(Requests.place(base: baseURL, placeId: placeId))).menus
+    }
+
     public func refresh(refreshToken: String) async throws -> TokenPair {
         let data = try await send(Requests.refresh(base: baseURL, refreshToken: refreshToken))
         return try decode(TokenPair.self, data)
@@ -77,8 +81,20 @@ public actor APIClient: TastileAPI {
         try decode(PlaceList.self, try await send(Requests.bookmarks(base: baseURL, token: token))).items
     }
 
-    public func myReviews(token: String) async throws -> [MyReviewItem] {
-        try decode(MyReviewList.self, try await send(Requests.myReviews(base: baseURL, token: token))).items
+    public func myReviews(token: String, placeId: Int?, cursor: String?) async throws -> MyReviewPage {
+        try decode(MyReviewPage.self, try await send(Requests.myReviews(base: baseURL, token: token, placeId: placeId, cursor: cursor)))
+    }
+
+    public func myVisitedPlaces(token: String) async throws -> [VisitedPlace] {
+        try decode(VisitedPlaceList.self, try await send(Requests.myVisitedPlaces(base: baseURL, token: token))).items
+    }
+
+    public func updateReview(reviewId: Int, patch: DiaryPatch, token: String) async throws {
+        _ = try await send(Requests.updateReview(base: baseURL, reviewId: reviewId, patch: patch, token: token))
+    }
+
+    public func deleteReview(reviewId: Int, token: String) async throws {
+        _ = try await send(Requests.deleteReview(base: baseURL, reviewId: reviewId, token: token))
     }
 
     public func setBookmark(placeId: Int, saved: Bool, token: String) async throws {
@@ -118,6 +134,29 @@ public actor APIClient: TastileAPI {
     public func bookmarkFolderIds(placeId: Int, token: String) async throws -> [Int] {
         let request = Requests.bookmarkFolderIds(base: baseURL, placeId: placeId, token: token)
         return try decode(BookmarkFolderIds.self, try await send(request)).folderIds
+    }
+
+    public func publicLists(sort: PublicListSort, cursor: String?) async throws -> PublicListPage {
+        let request = Requests.publicLists(base: baseURL, sort: sort, cursor: cursor)
+        return try decode(PublicListPage.self, try await send(request))
+    }
+
+    public func publicList(folderId: Int, token: String?) async throws -> PublicListDetail {
+        let request = Requests.publicList(base: baseURL, folderId: folderId, token: token)
+        return try decode(PublicListDetail.self, try await send(request))
+    }
+
+    public func setListLike(folderId: Int, liked: Bool, token: String) async throws -> ListLikeState {
+        let request = Requests.setListLike(base: baseURL, folderId: folderId, liked: liked, token: token)
+        return try decode(ListLikeState.self, try await send(request))
+    }
+
+    public func reportList(folderId: Int, token: String) async throws {
+        _ = try await send(Requests.reportList(base: baseURL, folderId: folderId, token: token))
+    }
+
+    public func publicProfile(userId: Int) async throws -> PublicProfile {
+        try decode(PublicProfile.self, try await send(Requests.publicProfile(base: baseURL, userId: userId)))
     }
 
     private func decode<T: Decodable>(_ type: T.Type, _ data: Data) throws -> T {

@@ -2,6 +2,7 @@
 
 - 서비스: front (iOS)
 - 상태: **승인** (2026-12-19 승인. 사용자와 정리: 로그인 전 화면 개선, 즐겨찾기와 내 리뷰 합치기, 리뷰 수에 따라 새싹에서 나무로 자라기)
+- **2026-12-25 변경:** `내 기록` 탭은 `일기장`이 된다. 탭 안 구성, 일기 카드, 즐겨찾기 자리는 [front-visit-diary.md](front-visit-diary.md)를 따른다
 - 기준 디자인: [front-restyle-screens.md](front-restyle-screens.md). 새 색은 만들지 않는다
 - 서버 API는 바꾸지 않는다. 즐겨찾기 목록과 `GET /api/v1/places/reviews/mine`(최근 100개)을 그대로 쓴다
 

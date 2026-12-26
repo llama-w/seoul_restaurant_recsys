@@ -154,10 +154,46 @@ final class FakeAPI: TastileAPI, @unchecked Sendable {
 
     var myReviewsResult: Result<[MyReviewItem], APIError> = .success([])
     private(set) var myReviewsTokens: [String] = []
+    /// 쪽마다 따로 돌려줄 때 (cursor → 결과). 없으면 `myReviewsResult`를 한 쪽으로 준다
+    var myReviewPages: [String?: MyReviewPage] = [:]
+    /// (placeId, cursor) 호출 기록
+    private(set) var myReviewsCalls: [(placeId: Int?, cursor: String?)] = []
+    var myReviewsHandler: (@Sendable (Int?, String?) async throws -> MyReviewPage)?
 
-    func myReviews(token: String) async throws -> [MyReviewItem] {
-        lock.withLock { myReviewsTokens.append(token) }
-        return try myReviewsResult.get()
+    func myReviews(token: String, placeId: Int?, cursor: String?) async throws -> MyReviewPage {
+        lock.withLock {
+            myReviewsTokens.append(token)
+            myReviewsCalls.append((placeId, cursor))
+        }
+        if let h = myReviewsHandler { return try await h(placeId, cursor) }
+        if let page = lock.withLock({ myReviewPages[cursor] }) { return page }
+        return MyReviewPage(items: try myReviewsResult.get(), nextCursor: nil)
+    }
+
+    var visitedResult: Result<[VisitedPlace], APIError> = .success([])
+    private(set) var visitedCalls = 0
+    var visitedHandler: (@Sendable () async throws -> [VisitedPlace])?
+
+    func myVisitedPlaces(token: String) async throws -> [VisitedPlace] {
+        lock.withLock { visitedCalls += 1 }
+        if let h = visitedHandler { return try await h() }
+        return try visitedResult.get()
+    }
+
+    private(set) var updateCalls: [(reviewId: Int, patch: DiaryPatch)] = []
+    var updateResult: Result<Void, APIError> = .success(())
+
+    func updateReview(reviewId: Int, patch: DiaryPatch, token: String) async throws {
+        lock.withLock { updateCalls.append((reviewId, patch)) }
+        try updateResult.get()
+    }
+
+    private(set) var deleteCalls: [Int] = []
+    var deleteResult: Result<Void, APIError> = .success(())
+
+    func deleteReview(reviewId: Int, token: String) async throws {
+        lock.withLock { deleteCalls.append(reviewId) }
+        try deleteResult.get()
     }
 
     // MARK: 리뷰 선택 버튼 (place-review-tags.md)
@@ -168,6 +204,16 @@ final class FakeAPI: TastileAPI, @unchecked Sendable {
     func reviewTags(placeId: Int) async throws -> [ReviewTagCount] {
         lock.withLock { reviewTagsCalls.append(placeId) }
         return try reviewTagsResult.get()
+    }
+
+    // MARK: 메뉴 (place-menus.md)
+
+    var menusResult: Result<PlaceMenus, APIError> = .success(.none)
+    private(set) var menusCalls: [Int] = []
+
+    func menus(placeId: Int) async throws -> PlaceMenus {
+        lock.withLock { menusCalls.append(placeId) }
+        return try menusResult.get()
     }
 
     // MARK: 즐겨찾기 폴더 (place-bookmark-folders.md)
@@ -222,6 +268,44 @@ final class FakeAPI: TastileAPI, @unchecked Sendable {
     func bookmarkFolderIds(placeId: Int, token: String) async throws -> [Int] {
         if let h = folderIdsHandler { return try await h() }
         return try folderIdsResult.get()
+    }
+
+    // MARK: 공개 맛집 리스트 (place-public-lists.md)
+
+    var listPageHandler: (@Sendable (PublicListSort, String?) async throws -> PublicListPage)?
+    private(set) var listPageCalls: [(sort: PublicListSort, cursor: String?)] = []
+    var listDetailHandler: (@Sendable (Int, String?) async throws -> PublicListDetail)?
+    private(set) var listDetailTokens: [String?] = []
+    var listLikeHandler: (@Sendable (Int, Bool) async throws -> ListLikeState)?
+    private(set) var listLikeCalls: [(folderId: Int, liked: Bool, token: String)] = []
+    var reportError: APIError?
+    private(set) var reportCalls: [Int] = []
+    var profileResult: Result<PublicProfile, APIError> = .failure(.network("x"))
+
+    func publicLists(sort: PublicListSort, cursor: String?) async throws -> PublicListPage {
+        lock.withLock { listPageCalls.append((sort, cursor)) }
+        return try await listPageHandler?(sort, cursor) ?? PublicListPage(items: [], nextCursor: nil)
+    }
+
+    func publicList(folderId: Int, token: String?) async throws -> PublicListDetail {
+        lock.withLock { listDetailTokens.append(token) }
+        guard let h = listDetailHandler else { throw APIError.network("x") }
+        return try await h(folderId, token)
+    }
+
+    func setListLike(folderId: Int, liked: Bool, token: String) async throws -> ListLikeState {
+        lock.withLock { listLikeCalls.append((folderId, liked, token)) }
+        return try await listLikeHandler?(folderId, liked)
+            ?? ListLikeState(folderId: folderId, liked: liked, likeCount: liked ? 1 : 0)
+    }
+
+    func reportList(folderId: Int, token: String) async throws {
+        lock.withLock { reportCalls.append(folderId) }
+        if let reportError { throw reportError }
+    }
+
+    func publicProfile(userId: Int) async throws -> PublicProfile {
+        try profileResult.get()
     }
 
     /// 종류 2개, 음식 5개, 먼저 보일 3개
@@ -298,4 +382,25 @@ final class FakeWebAuth: WebAuthenticator {
         calls.append((url, callbackScheme))
         return try result.get()
     }
+}
+
+final class FakeAreaStore: AreaStore, @unchecked Sendable {
+    private let lock = NSLock()
+    private var saved: RecommendArea?
+    init(_ area: RecommendArea? = nil) { saved = area }
+    func load() -> RecommendArea? { lock.withLock { saved } }
+    func save(_ area: RecommendArea) { lock.withLock { saved = area } }
+}
+
+/// 첫 요청을 붙잡아 두고 취소를 관찰한다 (늦은 응답을 버리는지 볼 때)
+final class CancelGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cont: CheckedContinuation<Void, Never>?
+    private(set) var firstCancelled = false
+    func wait() async {
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { c in lock.withLock { cont = c } }
+        } onCancel: { lock.withLock { firstCancelled = true } }
+    }
+    func open() { lock.withLock { let c = cont; cont = nil; return c }?.resume() }
 }

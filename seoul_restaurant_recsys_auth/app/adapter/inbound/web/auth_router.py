@@ -1,22 +1,27 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import RedirectResponse
 
 from app.adapter.inbound.web.dependencies import (
     get_current_user_id,
+    get_delete_account_use_case,
     get_kakao_callback_use_case,
     get_kakao_start_use_case,
     get_kakao_token_use_case,
     get_login_use_case,
+    get_logout_use_case,
     get_me_use_case,
     get_refresh_use_case,
     get_signup_use_case,
     get_update_nickname_use_case,
 )
+from app.adapter.inbound.web.request_id import request_id_of
 from app.adapter.inbound.web.schemas import (
+    AccountDeletedResponse,
     ApiResponse,
     KakaoTokenRequest,
+    LoggedOutResponse,
     LoginRequest,
     MeResponse,
     RefreshRequest,
@@ -26,11 +31,13 @@ from app.adapter.inbound.web.schemas import (
     UpdateMeRequest,
 )
 from app.application.port_in.auth import (
+    DeleteAccountUseCase,
     GetMeUseCase,
     KakaoCallbackUseCase,
     KakaoStartUseCase,
     KakaoTokenUseCase,
     LoginUseCase,
+    LogoutUseCase,
     RefreshUseCase,
     SignupUseCase,
     TokenPair,
@@ -42,6 +49,7 @@ router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 SignupDep = Annotated[SignupUseCase, Depends(get_signup_use_case)]
 LoginDep = Annotated[LoginUseCase, Depends(get_login_use_case)]
 RefreshDep = Annotated[RefreshUseCase, Depends(get_refresh_use_case)]
+LogoutDep = Annotated[LogoutUseCase, Depends(get_logout_use_case)]
 KakaoStartDep = Annotated[KakaoStartUseCase, Depends(get_kakao_start_use_case)]
 KakaoCallbackDep = Annotated[KakaoCallbackUseCase, Depends(get_kakao_callback_use_case)]
 KakaoTokenDep = Annotated[KakaoTokenUseCase, Depends(get_kakao_token_use_case)]
@@ -49,6 +57,7 @@ GetMeDep = Annotated[GetMeUseCase, Depends(get_me_use_case)]
 UpdateNicknameDep = Annotated[
     UpdateNicknameUseCase, Depends(get_update_nickname_use_case)
 ]
+DeleteAccountDep = Annotated[DeleteAccountUseCase, Depends(get_delete_account_use_case)]
 UserIdDep = Annotated[int, Depends(get_current_user_id)]
 
 
@@ -88,6 +97,14 @@ async def refresh(
     return to_response(await use_case.execute(body.refreshToken))
 
 
+@router.post("/logout")
+async def logout(
+    body: RefreshRequest, use_case: LogoutDep
+) -> ApiResponse[LoggedOutResponse]:
+    await use_case.execute(body.refreshToken)
+    return ApiResponse(code=OK, result=LoggedOutResponse())
+
+
 @router.get("/kakao/start", status_code=FOUND)
 async def kakao_start(use_case: KakaoStartDep, challenge: str = "") -> RedirectResponse:
     return RedirectResponse(await use_case.execute(challenge), status_code=FOUND)
@@ -125,3 +142,11 @@ async def update_me(
 ) -> ApiResponse[MeResponse]:
     me = await use_case.execute(user_id, body.nickname)
     return ApiResponse(code=OK, result=MeResponse.from_me(me))
+
+
+@router.delete("/me")
+async def delete_me(
+    request: Request, user_id: UserIdDep, use_case: DeleteAccountDep
+) -> ApiResponse[AccountDeletedResponse]:
+    await use_case.execute(user_id, request_id_of(request))
+    return ApiResponse(code=OK, result=AccountDeletedResponse(id=user_id))

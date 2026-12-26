@@ -31,6 +31,12 @@ extension XCUIApplication {
 }
 
 extension XCUIApplication {
+    /// 일기장의 `즐겨찾기` 칸 (폴더와 즐겨찾기)
+    func openSaved() {
+        let saved = segmentedControls.buttons["즐겨찾기"]
+        if saved.waitForExistence(timeout: 10) { saved.tap() }
+    }
+
     /// `-ShowDeveloperSection YES` 로 띄운 앱(로그인 전에도 프로필이 열린다)에서 개발 토큰을 붙여넣고 프로필을 닫는다
     func pasteDevToken(_ token: String) {
         element("records.profile").tap()

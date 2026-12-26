@@ -6,6 +6,9 @@ import com.example.seoul_restaurant_recsys_place.application.port.out.NicknamePo
 import com.example.seoul_restaurant_recsys_place.application.port.out.PublicListPort
 import com.example.seoul_restaurant_recsys_place.application.service.PublicListService
 import com.example.seoul_restaurant_recsys_place.domain.MyReviewItem
+import com.example.seoul_restaurant_recsys_place.domain.ReviewCursor
+import com.example.seoul_restaurant_recsys_place.domain.TasteLevel
+import com.example.seoul_restaurant_recsys_place.domain.VisitedPlace
 import com.example.seoul_restaurant_recsys_place.domain.PlaceSummary
 import com.example.seoul_restaurant_recsys_place.domain.PopularTitle
 import com.example.seoul_restaurant_recsys_place.domain.PublicList
@@ -54,7 +57,9 @@ class PublicListServiceTest {
     }
 
     private val noReviews = object : MyReviewPort {
-        override fun findMine(userId: Long, limit: Int) = emptyList<MyReviewItem>()
+        override fun findMine(userId: Long, restaurantId: Long?, cursor: ReviewCursor?, limit: Int) = emptyList<MyReviewItem>()
+        override fun findVisitedPlaces(userId: Long, limit: Int): List<VisitedPlace> = error("unused")
+        override fun countPlaces(userId: Long) = 0
     }
 
     @Test
@@ -97,12 +102,32 @@ class PublicListServiceTest {
     }
 
     @Test
+    fun `프로필의 먹 등급은 일기 수가 아니라 다녀온 가게 수로 센다`() {
+        val lists = FakeLists(listOf(list(1, 7, likes = 0)), weeklyTop = false)
+        val tenDiaries = object : MyReviewPort {
+            override fun findMine(userId: Long, restaurantId: Long?, cursor: ReviewCursor?, limit: Int) = List(10) {
+                MyReviewItem(it.toLong(), 4, emptyList(), Instant.EPOCH, PlaceSummary(1, "a", "CAFE", 37.5, 127.0, 0, null),
+                    null, java.time.LocalDate.of(2026, 12, 1))
+            }
+            override fun findVisitedPlaces(userId: Long, limit: Int): List<VisitedPlace> = error("unused")
+            override fun countPlaces(userId: Long) = 2
+        }
+
+        val profile = PublicListService(lists, FakeNicknames(emptyMap()), tenDiaries).profile(7)
+
+        assertEquals(TasteLevel.of(2), profile.level)
+    }
+
+    @Test
     fun `프로필은 좋아요를 더하고 칭호를 붙인다`() {
         val lists = FakeLists(listOf(list(1, 7, likes = 30), list(2, 7, likes = 20)), weeklyTop = true)
         val reviews = object : MyReviewPort {
-            override fun findMine(userId: Long, limit: Int) = List(5) {
-                MyReviewItem(it.toLong(), 4, emptyList(), Instant.EPOCH, PlaceSummary(1, "a", "CAFE", 37.5, 127.0, 0, null))
+            override fun findMine(userId: Long, restaurantId: Long?, cursor: ReviewCursor?, limit: Int) = List(5) {
+                MyReviewItem(it.toLong(), 4, emptyList(), Instant.EPOCH, PlaceSummary(it.toLong() % 3, "a", "CAFE", 37.5, 127.0, 0, null),
+                    null, java.time.LocalDate.of(2026, 12, 1))
             }
+            override fun findVisitedPlaces(userId: Long, limit: Int): List<VisitedPlace> = error("unused")
+            override fun countPlaces(userId: Long) = 3
         }
 
         val profile = PublicListService(lists, FakeNicknames(mapOf(7L to "판다")), reviews).profile(7)

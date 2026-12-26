@@ -1,5 +1,7 @@
 # 지도 점 표시와 추천 퍼뜨리기 (place + front)
 
+> **2026-12-26**: 앱에서 지도를 없앴다 ([front-list-first.md](front-list-first.md)). 이 문서의 iOS 지도 동작은 더 이상 쓰지 않는다.
+
 상태: 승인 (2026-12-11)
 
 [place-taste-recommend.md](place-taste-recommend.md)의 점수 식·동점 순서와 [front-ios-mvp.md](front-ios-mvp.md)의 번호 핀·표시 전용 칩·별점 기본값(선택 없음)은 이 문서로 바뀐다.

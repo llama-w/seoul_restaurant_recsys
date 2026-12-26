@@ -10,7 +10,7 @@ Tastile은 지도에 보이는 영역 안의 음식점을 내 취향 순서로 �
 |---|---|
 | 하는 일 | 지도 화면 안 음식점을 취향·평판 순으로 추천한다. 리뷰를 쓰면 다음 추천이 바뀐다 |
 | 백엔드 | auth(FastAPI), place(Kotlin·Spring Boot·PostGIS), recommend(FastAPI·ALS), gateway(Kong) |
-| 이벤트 | 리뷰 등록 이벤트를 Redis Streams로 보낸다 |
+| 이벤트 | 리뷰 등록과 회원 탈퇴 이벤트를 Redis Streams로 보낸다 |
 | 클라이언트 | iOS 앱(SwiftUI, 네이버 지도), 웹 지도 페이지(네이버 지도 JS) |
 | 데이터 | 음식점은 공공데이터(소상공인 상가정보)만 쓴다. 가짜 리뷰·가짜 이용자는 넣지 않는다 |
 | 검증 | 백엔드는 PR마다 GitHub Actions로 테스트한다. iOS는 로컬 테스트 결과를 PR에 붙인다 |
@@ -24,7 +24,7 @@ Tastile은 지도에 보이는 영역 안의 음식점을 내 취향 순서로 �
 | auth | `seoul_restaurant_recsys_auth` | Python, FastAPI | 가입, 로그인(이메일·카카오), JWT 발급 |
 | place | `seoul_restaurant_recsys_place` | Kotlin, Spring Boot 4.1, PostGIS | 음식점 조회, 지도 영역 검색, 추천 순서, 리뷰, 즐겨찾기 |
 | recommend | `seoul_restaurant_recsys_rc` | Python, FastAPI, implicit(ALS), Redis | ALS 학습, 후보 재정렬 (선택 엔진) |
-| recommend-worker | `seoul_restaurant_recsys_rc` | Python, Redis Streams | 리뷰 이벤트를 받아 유저 벡터를 바로 고친다 |
+| recommend-worker | `seoul_restaurant_recsys_rc` | Python, Redis Streams | 리뷰 이벤트를 받아 유저 벡터를 바로 고치고, 탈퇴 이벤트를 받아 데이터를 지운다 |
 | gateway | `gateway/` | Kong | 경로 연결, JWT 확인 |
 | iOS 앱 | `front/` | Swift, SwiftUI, 네이버 지도 iOS SDK | 지도 홈, 검색, 로그인, 상세, 리뷰, 내 기록 |
 | 웹 지도 | `web/` | HTML/JS, 네이버 지도 JS v3, nginx | 지도 위 추천·타일 시연 (`/map`) |
@@ -70,7 +70,7 @@ NOTE: 기본 엔진(`taste`)은 recommend를 부르지 않는다. 그래서 이�
 
 1. 앱이 `POST /api/v1/places/{id}/reviews`를 보낸다.
 2. place가 리뷰, 가게 통계, 태그를 한 트랜잭션으로 저장한다. (`CreateReviewService.kt:create`)
-3. place가 커밋 뒤에 Redis 스트림 `place.review-created`에 이벤트를 넣는다. 발행이 실패해도 리뷰 등록은 성공한다. (`ReviewStreamPublisher.kt:publish`)
+3. 그 가게의 반영 별점(가장 최근 방문의 별점)이 바뀌면 place가 커밋 뒤에 Redis 스트림 `place.visit-rating-changed`에 이벤트를 넣는다. 발행이 실패해도 리뷰 등록은 성공한다. (`VisitRatingStreamPublisher.kt:publish`)
 4. place가 그 가게가 들어 있는 지도 타일 캐시를 지운다.
 5. recommend-worker가 소비자 그룹으로 이벤트를 읽는다. (`consumer.py:handle`)
 6. recommend-worker가 이벤트를 `interaction` 테이블에 저장하고, 그 유저 벡터만 다시 계산한다. 아이템 벡터는 그대로 둔다(fold-in). (`apply_review_event.py:apply`, `fold_in.py:fold_in`)
@@ -88,8 +88,11 @@ flowchart LR
   GW --> AUTH[auth<br/>FastAPI]
   GW --> PLACE[place<br/>Kotlin / Spring]
   PLACE -->|후보 재정렬 요청| REC[recommend-api<br/>FastAPI]
-  PLACE -.->|리뷰 이벤트| EV{{Redis Streams<br/>place.review-created}}
+  PLACE -.->|리뷰 이벤트| EV{{Redis Streams<br/>place.visit-rating-changed}}
   EV -.-> W[recommend-worker]
+  AUTH -.->|탈퇴 이벤트| EV2{{Redis Streams<br/>auth.user-deleted}}
+  EV2 -.-> W
+  EV2 -.-> PLACE
   AUTH --> DB1[(DB: auth)]
   PLACE --> DB2[(DB: place<br/>PostGIS)]
   W --> DB3[(DB: rc)]
@@ -102,6 +105,7 @@ flowchart LR
 - Postgres 하나에 서비스별 데이터베이스(`auth`, `place`, `rc`)를 따로 만든다. 서비스는 다른 서비스의 DB를 읽지 않는다.
 - gateway가 JWT를 확인한다. 내부 서비스는 `X-User-Id` 헤더로만 유저를 안다.
 - 리뷰 이벤트는 처음에 Kafka로 보냈다. 2026-12에 메모리 예산 때문에 Redis Streams로 바꿨다.
+- 회원 탈퇴는 auth가 계정을 지우고, 아웃박스를 거쳐 이벤트를 보내 place와 recommend의 데이터까지 지운다 ([스펙](spec/features/auth-account-deletion.md)).
 
 각 서비스는 헥사고날 구조를 따른다. domain은 프레임워크를 import하지 않는다. adapter끼리 서로 부르지 않는다.
 

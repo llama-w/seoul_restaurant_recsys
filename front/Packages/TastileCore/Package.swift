@@ -7,7 +7,7 @@ let package = Package(
     platforms: [.iOS(.v17), .macOS(.v14)],
     products: [.library(name: "TastileCore", targets: ["TastileCore"])],
     targets: [
-        .target(name: "TastileCore"),
+        .target(name: "TastileCore", resources: [.process("Resources")]),
         .testTarget(name: "TastileCoreTests", dependencies: ["TastileCore"]),
     ]
 )

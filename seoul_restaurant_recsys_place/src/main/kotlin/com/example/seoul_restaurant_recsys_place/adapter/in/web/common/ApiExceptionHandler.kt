@@ -9,9 +9,10 @@ import com.example.seoul_restaurant_recsys_place.application.port.out.PublicList
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.InvalidUserIdException
 import com.example.seoul_restaurant_recsys_place.application.port.`in`.UnknownCategoryException
 import com.example.seoul_restaurant_recsys_place.application.port.out.BookmarkFolderNotFoundException
+import com.example.seoul_restaurant_recsys_place.application.port.out.DeletedUserException
 import com.example.seoul_restaurant_recsys_place.application.port.out.DuplicateFolderNameException
-import com.example.seoul_restaurant_recsys_place.application.port.out.DuplicateReviewException
 import com.example.seoul_restaurant_recsys_place.application.port.out.RestaurantNotFoundException
+import com.example.seoul_restaurant_recsys_place.application.port.out.ReviewNotFoundException
 import com.example.seoul_restaurant_recsys_place.domain.BookmarkLimitException
 import com.example.seoul_restaurant_recsys_place.domain.FolderLimitException
 import com.example.seoul_restaurant_recsys_place.domain.FolderPlaceLimitException
@@ -69,6 +70,9 @@ class ApiExceptionHandler : ResponseEntityExceptionHandler() {
     @ExceptionHandler(MissingUserIdException::class)
     fun authRequired(e: MissingUserIdException) = error(HttpStatus.UNAUTHORIZED, "PLACE_AUTH_REQUIRED", e.message)
 
+    @ExceptionHandler(DeletedUserException::class)
+    fun deletedUser(e: DeletedUserException) = error(HttpStatus.UNAUTHORIZED, "PLACE_AUTH_REQUIRED", e.message)
+
     @ExceptionHandler(InvalidRestaurantIdException::class)
     fun invalidRestaurantId(e: InvalidRestaurantIdException) =
         error(HttpStatus.BAD_REQUEST, "PLACE_INVALID_RESTAURANT_ID", e.message)
@@ -80,9 +84,9 @@ class ApiExceptionHandler : ResponseEntityExceptionHandler() {
     fun restaurantNotFound(e: RestaurantNotFoundException) =
         error(HttpStatus.NOT_FOUND, "PLACE_RESTAURANT_NOT_FOUND", "음식점을 찾을 수 없습니다.")
 
-    @ExceptionHandler(DuplicateReviewException::class)
-    fun duplicateReview(e: DuplicateReviewException) =
-        error(HttpStatus.CONFLICT, "PLACE_REVIEW_DUPLICATE", "이미 리뷰를 남긴 음식점입니다.")
+    @ExceptionHandler(ReviewNotFoundException::class)
+    fun reviewNotFound(e: ReviewNotFoundException) =
+        error(HttpStatus.NOT_FOUND, "PLACE_REVIEW_NOT_FOUND", "일기를 찾을 수 없습니다.")
 
     @ExceptionHandler(BookmarkLimitException::class)
     fun bookmarkLimit(e: BookmarkLimitException) = error(HttpStatus.CONFLICT, "PLACE_BOOKMARK_LIMIT", e.message)

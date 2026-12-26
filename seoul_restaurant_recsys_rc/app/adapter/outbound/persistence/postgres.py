@@ -4,7 +4,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 from app.application.port_out.model_params_reader import FoldInParams
-from app.domain.review_event import ReviewCreated
+from app.domain.review_event import VisitRatingChanged
 from app.domain.signals import InteractionEvent
 
 HINT = "`alembic upgrade head` 먼저 실행할 것"
@@ -21,7 +21,7 @@ class SchemaNotMigratedError(Exception):
 def require_tables(dsn: str) -> None:
     """rc 테이블은 Alembic 이 만든다. 긴 학습을 시작하기 전에 없으면 안내하고 멈춘다."""
     with psycopg.connect(dsn) as conn:
-        for table in ("interaction", "model_run"):
+        for table in ("interaction", "model_run", "deleted_user"):
             if (
                 conn.execute("SELECT to_regclass(%s)", (f"public.{table}",)).fetchone()[
                     0
@@ -39,7 +39,7 @@ class PgInteractionReader:
         try:
             with psycopg.connect(self._dsn) as conn:
                 rows = conn.execute(
-                    "SELECT user_id, restaurant_id, event_type, rating, occurred_at "
+                    "SELECT user_id, restaurant_id, event_type, rating, occurred_at, id "
                     "FROM interaction"
                 ).fetchall()
         except psycopg.errors.UndefinedTable as e:
@@ -77,7 +77,7 @@ class PgInteractionWriter:
     def __init__(self, dsn: str):
         self._dsn = dsn
 
-    def insert_review(self, event: ReviewCreated) -> bool:
+    def insert_review(self, event: VisitRatingChanged) -> bool:
         with psycopg.connect(self._dsn, autocommit=True) as conn:
             row = conn.execute(
                 "INSERT INTO interaction "
@@ -102,7 +102,7 @@ class PgUserHistoryReader:
     def read_user(self, user_id: int) -> list[InteractionEvent]:
         with psycopg.connect(self._dsn) as conn:
             rows = conn.execute(
-                "SELECT user_id, restaurant_id, event_type, rating, occurred_at "
+                "SELECT user_id, restaurant_id, event_type, rating, occurred_at, id "
                 "FROM interaction WHERE user_id = %s",
                 (user_id,),
             ).fetchall()
@@ -123,3 +123,27 @@ class PgModelParamsReader:
         if row is None or row[0] is None or row[1] is None:
             return None
         return FoldInParams(regularization=float(row[0]), alpha=float(row[1]))
+
+
+class PgDeletedUsers:
+    def __init__(self, dsn: str):
+        self._dsn = dsn
+
+    def delete_user(self, user_id: int) -> None:
+        with psycopg.connect(self._dsn) as conn:  # 블록이 한 트랜잭션
+            conn.execute(
+                "INSERT INTO deleted_user (user_id) VALUES (%s) ON CONFLICT DO NOTHING",
+                (user_id,),
+            )
+            conn.execute("DELETE FROM interaction WHERE user_id = %s", (user_id,))
+
+    def is_deleted(self, user_id: int) -> bool:
+        with psycopg.connect(self._dsn) as conn:
+            return conn.execute(
+                "SELECT EXISTS (SELECT 1 FROM deleted_user WHERE user_id = %s)",
+                (user_id,),
+            ).fetchone()[0]
+
+    def read_all_deleted(self) -> set[int]:
+        with psycopg.connect(self._dsn) as conn:
+            return {r[0] for r in conn.execute("SELECT user_id FROM deleted_user")}

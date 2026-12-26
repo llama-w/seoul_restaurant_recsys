@@ -79,7 +79,7 @@ class FoodPreferenceIntegrationTest {
     /** 그 유저가 한식 k{n} 들에 리뷰를 남긴다. */
     private fun reviews(userId: Long, restaurants: IntRange) {
         restaurants.forEach {
-            jdbc.sql("INSERT INTO review (restaurant_id, user_id, rating) VALUES (:r, :u, 5)")
+            jdbc.sql("INSERT INTO review (restaurant_id, user_id, rating, visited_on) VALUES (:r, :u, 5, CURRENT_DATE)")
                 .param("r", ids.getValue("k$it")).param("u", userId).update()
         }
     }

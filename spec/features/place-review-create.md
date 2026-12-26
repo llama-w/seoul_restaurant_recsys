@@ -1,5 +1,7 @@
 # 리뷰 등록 + 리뷰 이벤트 발행
 
+> 2026-12-25: 일기로 바뀜. 현재 기준은 spec/features/place-visit-diary.md
+
 - 서비스: place
 - 관련 일차: 6일차 (2/4). 이벤트 계약·Kafka는 [infra-kafka-events.md](infra-kafka-events.md), 소비는 [recommend-worker-review-events.md](recommend-worker-review-events.md)
 - 상태: 승인됨 (2026-11-16)

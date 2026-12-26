@@ -46,14 +46,14 @@ class PublicListService(
 
     override fun profile(userId: Long): Profile {
         val lists = listPort.findByOwner(userId).ifEmpty { throw ProfileNotFoundException(userId) }
-        // 앱의 내 리뷰 목록과 같은 입력이라 등급·칭호가 앱과 같다
-        val reviews = myReviewPort.findMine(userId, MyReviewItem.MAX_LIST)
+        // 등급은 일기를 쓴 가게 수, 칭호는 최근 일기 100편으로 센다
+        val reviews = myReviewPort.findMine(userId, null, null, MyReviewItem.MAX_LIST)
         val likes = lists.sumOf { it.likeCount }
         val cards = cards(lists)
         return Profile(
             userId = userId,
             nickname = cards.first().nickname,
-            level = TasteLevel.of(reviews.size),
+            level = TasteLevel.of(myReviewPort.countPlaces(userId)),
             styleTitles = TasteTitles.of(reviews),
             popularTitles = PopularTitle.of(likes, listPort.isWeeklyTop(userId)),
             likeCount = likes,

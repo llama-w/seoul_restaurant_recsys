@@ -4,12 +4,13 @@ from uuid import uuid4
 import psycopg
 
 from app.adapter.outbound.persistence.postgres import (
+    PgInteractionReader,
     PgInteractionWriter,
     PgModelParamsReader,
     PgUserHistoryReader,
 )
 from app.application.port_out.model_params_reader import FoldInParams
-from app.domain.review_event import ReviewCreated
+from app.domain.review_event import VisitRatingChanged
 from app.domain.signals import InteractionEvent
 from tests.integration.test_alembic import LEGACY_DDL, alembic
 
@@ -17,8 +18,8 @@ T = datetime(2026, 11, 16, 3, 12, 45, tzinfo=UTC)
 
 
 def review(user_id=42, restaurant_id=913, rating=5, event_id=None):
-    return ReviewCreated(
-        event_id or uuid4(), T, 17, user_id, restaurant_id, rating, "gw-1"
+    return VisitRatingChanged(
+        event_id or uuid4(), T, user_id, restaurant_id, rating, "gw-1"
     )
 
 
@@ -84,7 +85,23 @@ def test_user_history_reads_only_that_user(rc_tables):
 
     history = PgUserHistoryReader(rc_tables).read_user(42)
 
-    assert history == [InteractionEvent(42, 1, "REVIEW", 4, T)]
+    assert history == [InteractionEvent(42, 1, "REVIEW", 4, T, 1)]
+
+
+def test_null_rating_is_stored_as_null_and_read_back_with_id(rc_tables):
+    writer = PgInteractionWriter(rc_tables)
+    event = review(rating=None)
+
+    assert writer.insert_review(event) is True
+    assert writer.insert_review(event) is False
+
+    with psycopg.connect(rc_tables) as conn:
+        rows = conn.execute("SELECT id, rating FROM interaction").fetchall()
+    [(row_id, rating)] = rows
+    assert rating is None
+    expected = [InteractionEvent(42, 913, "REVIEW", None, T, row_id)]
+    assert PgUserHistoryReader(rc_tables).read_user(42) == expected
+    assert PgInteractionReader(rc_tables).read_all() == expected
 
 
 def test_model_params_reader(rc_tables):

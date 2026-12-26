@@ -4,17 +4,16 @@ from uuid import UUID
 
 import pytest
 
-from app.domain.review_event import ReviewCreated
+from app.domain.review_event import VisitRatingChanged
 
 
-def test_review_created_is_immutable_value():
-    event = ReviewCreated(
+def test_visit_rating_changed_is_immutable_value():
+    event = VisitRatingChanged(
         event_id=UUID("5b0c6a2e-8f1d-4c3a-9b7e-2d4f6a8c1e30"),
-        occurred_at=datetime(2026, 11, 16, 3, 12, 45, tzinfo=UTC),
-        review_id=17,
+        occurred_at=datetime(2026, 12, 25, 3, 12, 45, tzinfo=UTC),
         user_id=42,
         restaurant_id=913,
-        rating=5,
+        rating=None,
         request_id="gw-1",
     )
 

@@ -49,7 +49,7 @@ struct ReviewTagTests {
         m.toggle(.clean)
         m.toggle(.solo)
         #expect(await m.submit() == .reviewed)
-        #expect(api.reviewCalls.map(\.1) == [ReviewDraft(rating: 3, content: nil, tags: [.solo, .clean])])
+        #expect(api.reviewCalls.map(\.1.tags) == [[.solo, .clean]])
     }
 
     @Test func sendsEmptyTagsWhenNothingPicked() async {

@@ -5,7 +5,7 @@ import logging
 import time
 from collections import deque
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 import psycopg
@@ -16,19 +16,23 @@ from redis.exceptions import ResponseError
 from redis.exceptions import TimeoutError as RedisTimeoutError
 
 from app.adapter.inbound.messaging.consumer import Message, ReviewEventConsumer
+from app.adapter.inbound.messaging.user_deleted_consumer import UserDeletedConsumer
 from app.adapter.outbound.cache.redis_store import RedisVectorStore
 from app.adapter.outbound.persistence.postgres import (
+    PgDeletedUsers,
     PgInteractionWriter,
     PgModelParamsReader,
     PgUserHistoryReader,
 )
 from app.application.port_out.vector_reader import VectorStoreUnavailableError
 from app.application.service.apply_review_event import ApplyReviewEventService
+from app.application.service.delete_user_data import DeleteUserDataService
 from app.core.config import resolve_db_url, resolve_redis_url
 
 log = logging.getLogger(__name__)
 
-STREAM = "place.review-created"
+STREAM = "place.visit-rating-changed"
+USER_DELETED_STREAM = "auth.user-deleted"
 GROUP = "recommend-worker"
 CONSUMER = "worker-1"
 # XREADGROUP 블록 시간과 그보다 긴 소스 연결 소켓 타임아웃
@@ -61,6 +65,7 @@ class WorkerSettings:
     stream: str = STREAM
     group: str = GROUP
     claim_min_idle_ms: int = CLAIM_MIN_IDLE_MS
+    claim_interval_seconds: float = CLAIM_INTERVAL_SECONDS
 
 
 def worker_settings(env: Mapping[str, str]) -> WorkerSettings:
@@ -71,18 +76,24 @@ def worker_settings(env: Mapping[str, str]) -> WorkerSettings:
     )
 
 
-def build_service(settings: WorkerSettings) -> ApplyReviewEventService:
+def build_services(
+    settings: WorkerSettings,
+) -> tuple[ApplyReviewEventService, DeleteUserDataService]:
     store = RedisVectorStore(
         Redis.from_url(settings.redis_url, socket_timeout=5, socket_connect_timeout=5)
     )
-    return ApplyReviewEventService(
+    deleted = PgDeletedUsers(settings.db_url)
+    apply_review = ApplyReviewEventService(
         interactions=PgInteractionWriter(settings.db_url),
         history=PgUserHistoryReader(settings.db_url),
         current=store,
         items=store,
         params=PgModelParamsReader(settings.db_url),
         vectors=store,
+        deleted=deleted,
+        deleter=store,
     )
+    return apply_review, DeleteUserDataService(deleted, store)
 
 
 _REDIS_ERRORS = (RedisConnectionError, RedisTimeoutError, OSError)
@@ -158,7 +169,7 @@ class RedisStreamMessageSource:
             return self._claimed.popleft()
         if self._clock() >= self._next_claim:
             await self._claim()
-            self._next_claim = self._clock() + CLAIM_INTERVAL_SECONDS
+            self._next_claim = self._clock() + self._s.claim_interval_seconds
             if self._claimed:
                 return self._claimed.popleft()
         return await self._read_one(">", block=BLOCK_MS)
@@ -212,6 +223,7 @@ class RedisStreamMessageSource:
         log.warning(
             "review stream unavailable",
             extra={
+                "stream": self._s.stream,
                 "operation": operation,
                 "backoffSeconds": backoff,
                 "reason": f"{type(error).__name__}: {error}",
@@ -231,7 +243,8 @@ def _message(entry_id: bytes | str, fields: dict | None) -> Message:
 
 
 async def run_worker(settings: WorkerSettings, stop: asyncio.Event) -> None:
-    service = build_service(settings)
+    apply_review, delete_user_data = build_services(settings)
+    deletion_settings = replace(settings, stream=USER_DELETED_STREAM)
     redis = aioredis.Redis.from_url(
         settings.redis_url,
         socket_timeout=SOURCE_SOCKET_TIMEOUT,
@@ -243,13 +256,32 @@ async def run_worker(settings: WorkerSettings, stop: asyncio.Event) -> None:
         settings.group,
         settings.consumer,
     )
+    # 두 스트림의 처리는 겹치지 않게 한다: 리뷰의 "탈퇴 확인 → 저장 → 벡터 쓰기" 사이에 탈퇴 삭제가 끼면 벡터가 남는다
+    lock = asyncio.Lock()
+
+    async def run_exclusively(function: Callable[..., Any], *args: Any) -> Any:
+        async with lock:
+            return await asyncio.to_thread(function, *args)
+
+    reviews = ReviewEventConsumer(
+        RedisStreamMessageSource(redis, settings, stop),
+        apply_review,
+        is_transient=is_transient,
+        run_sync=run_exclusively,
+        should_stop=stop.is_set,
+    )
+    deletions = UserDeletedConsumer(
+        RedisStreamMessageSource(redis, deletion_settings, stop),
+        delete_user_data,
+        is_transient=is_transient,
+        run_sync=run_exclusively,
+        should_stop=stop.is_set,
+    )
     try:
-        await ReviewEventConsumer(
-            RedisStreamMessageSource(redis, settings, stop),
-            service,
-            is_transient=is_transient,
-            should_stop=stop.is_set,
-        ).run()
+        # 한쪽이 예외로 끝나면 프로세스도 끝내 컨테이너가 다시 띄운다
+        async with asyncio.TaskGroup() as tasks:
+            tasks.create_task(reviews.run())
+            tasks.create_task(deletions.run())
     finally:
         await redis.aclose()
         log.info("recommend-worker stopped")

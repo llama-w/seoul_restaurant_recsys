@@ -1,4 +1,4 @@
-from collections.abc import Iterator, Sequence
+from collections.abc import Collection, Iterator, Sequence
 from contextlib import contextmanager
 
 import numpy as np
@@ -64,6 +64,12 @@ class RedisVectorStore:
     def write_user_vector(self, run_id: int, user_id: int, vector: np.ndarray) -> None:
         with _unavailable_on_connection_error():
             self._r.hset(_users_key(run_id), str(user_id), encode_vector(vector))
+
+    def delete_users(self, run_id: int, user_ids: Collection[int]) -> None:
+        if not user_ids:
+            return
+        with _unavailable_on_connection_error():
+            self._r.hdel(_users_key(run_id), *(str(i) for i in user_ids))
 
     def _write_hash(self, key: str, ids: list[int], vectors: np.ndarray) -> None:
         for start in range(0, len(ids), BATCH):

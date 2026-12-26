@@ -1,3 +1,4 @@
+from collections.abc import Collection
 from typing import Protocol
 
 import numpy as np
@@ -18,6 +19,8 @@ class VectorStore(Protocol):
     def counts(self, run_id: int) -> tuple[int, int]:
         """(유저 hash 크기, 음식점 hash 크기)"""
         ...
+
+    def delete_users(self, run_id: int, user_ids: Collection[int]) -> None: ...
 
     def switch_current(self, run_id: int) -> None: ...
 

@@ -35,7 +35,7 @@ def test_other_errors_are_not_transient(error):
 
 def test_worker_settings_defaults_and_env():
     defaults = worker_settings({})
-    assert defaults.stream == "place.review-created"
+    assert defaults.stream == "place.visit-rating-changed"
     assert defaults.group == "recommend-worker"
     assert defaults.consumer == "worker-1"
     assert defaults.claim_min_idle_ms == 60_000

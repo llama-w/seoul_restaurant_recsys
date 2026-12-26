@@ -101,8 +101,10 @@ object PublicLists {
 
     fun reportReason(raw: String?): String? {
         val reason = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        // DB varchar 처럼 코드 포인트로 센다. NUL 은 Postgres 가 저장하지 못한다
-        if (reason.codePointCount(0, reason.length) > MAX_REPORT_REASON_LENGTH || '\u0000' in reason) {
+        // NUL 은 Postgres 가 저장하지 못한다
+        if ('\u0000' in reason) throw InvalidReportException("reason에 쓸 수 없는 문자가 있습니다.")
+        // DB varchar 처럼 코드 포인트로 센다
+        if (reason.codePointCount(0, reason.length) > MAX_REPORT_REASON_LENGTH) {
             throw InvalidReportException("reason은 ${MAX_REPORT_REASON_LENGTH}자까지입니다.")
         }
         return reason

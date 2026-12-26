@@ -1,11 +1,11 @@
 import SwiftUI
 import TastileCore
 
-/// 리뷰 쓰기: 음식 별점(1~5, 3점에서 시작) + 선택 버튼(0~5개, place-review-tags.md) + 선택 본문.
+/// 일기 쓰기·고치기 (front-visit-diary.md 3절): 간 날짜 + 음식 별점(1~5, 3점에서 시작) + 한 줄 평가 + 선택 버튼(0~5개).
+/// 일기는 항상 나만 본다.
 /// 별점마다 추천에 생기는 일을 보여 주고, 5점은 등록 전에 한 번 묻는다 (front-map-dots.md "별점 기본 3점").
 struct ReviewWriteScreen: View {
     @State private var model: ReviewModel
-    @State private var showsContent = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// 별을 누를 때마다 올라가 고른 별이 한 번 통 튄다
     @State private var starBounce = 0
@@ -21,10 +21,11 @@ struct ReviewWriteScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: DesignTokens.Space.md) {
                 header
+                dateCard
                 ratingCard
-                tagsCard
                 contentSection
-                Text("작성자는 표시되지 않아요")
+                tagsCard
+                Text(ReviewModel.notice)
                     .font(.footnote).foregroundStyle(DesignTokens.onSurfaceVariant)
                     .accessibilityIdentifier("review.anonymousNote")
                 if let message = model.message {
@@ -37,7 +38,7 @@ struct ReviewWriteScreen: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .background(DesignTokens.background.ignoresSafeArea())
-        .navigationTitle("리뷰 쓰기")
+        .navigationTitle(model.editing == nil ? "일기 쓰기" : "일기 고치기")
         .navigationBarTitleDisplayMode(.inline)
         // 화면이 길어 탭 막대가 등록 버튼을 가린다. 쓰는 동안만 숨기고 뒤로 가면 다시 보인다 (place-review-tags.md)
         .toolbar(.hidden, for: .tabBar)
@@ -70,6 +71,16 @@ struct ReviewWriteScreen: View {
         let category = CategoryLabel.label(for: model.place.category)
         guard let address = model.place.roadAddress else { return category }
         return "\(category) · \(address)"
+    }
+
+    private var dateCard: some View {
+        DatePicker("간 날짜", selection: $model.visitedOn, in: model.dateRange, displayedComponents: .date)
+            .font(.rounded(.headline)).foregroundStyle(DesignTokens.onSurface)
+            .tint(DesignTokens.primary)
+            .environment(\.locale, Locale(identifier: "ko_KR"))
+            .environment(\.timeZone, TimeZone(identifier: "Asia/Seoul")!)
+            .accessibilityIdentifier("diary.date")
+            .modifier(Panel())
     }
 
     private var ratingCard: some View {
@@ -145,44 +156,29 @@ struct ReviewWriteScreen: View {
 
     private var contentSection: some View {
         VStack(alignment: .leading, spacing: DesignTokens.Space.sm) {
-            Button {
-                withAnimation(.easeOut(duration: DesignTokens.Motion.fast)) { showsContent.toggle() }
-            } label: {
-                HStack {
-                    Text("상세 리뷰 더 쓰기 (선택)").font(.rounded(.subheadline))
-                    Spacer()
-                    Image(systemName: showsContent ? "chevron.up" : "chevron.down")
+            Text("한 줄 평가").font(.rounded(.subheadline)).foregroundStyle(DesignTokens.onSurface)
+            ZStack(alignment: .topLeading) {
+                if model.content.isEmpty {
+                    Text(ReviewModel.placeholder)
+                        .font(.body).foregroundStyle(DesignTokens.onSurfaceVariant)
+                        .padding(.horizontal, DesignTokens.Size.editorInset).padding(.vertical, DesignTokens.Space.sm)
+                        .allowsHitTesting(false)
                 }
-                .foregroundStyle(DesignTokens.onSurface)
-                .frame(minHeight: DesignTokens.Size.selectablePill)
-                .contentShape(Rectangle())
+                TextEditor(text: $model.content)
+                    .font(.body).foregroundStyle(DesignTokens.onSurface)
+                    .scrollContentBackground(.hidden)
+                    .frame(minHeight: DesignTokens.Size.editorMin)
+                    .accessibilityIdentifier("review.content")
             }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("review.toggleContent")
-            if showsContent {
-                ZStack(alignment: .topLeading) {
-                    if model.content.isEmpty {
-                        Text("원하시면 음식이나 분위기에 대한 한줄평을 남겨주세요.")
-                            .font(.body).foregroundStyle(DesignTokens.onSurfaceVariant)
-                            .padding(.horizontal, DesignTokens.Size.editorInset).padding(.vertical, DesignTokens.Space.sm)
-                            .allowsHitTesting(false)
-                    }
-                    TextEditor(text: $model.content)
-                        .font(.body).foregroundStyle(DesignTokens.onSurface)
-                        .scrollContentBackground(.hidden)
-                        .frame(minHeight: DesignTokens.Size.editorMin)
-                        .accessibilityIdentifier("review.content")
-                }
-                .padding(DesignTokens.Space.sm)
-                .background(DesignTokens.surfaceLow, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
-                .overlay(RoundedRectangle(cornerRadius: DesignTokens.Radius.card)
-                    .stroke(model.isOverLimit ? DesignTokens.error : Color.clear))
-                Text(model.countText)
-                    .font(.system(.caption, design: .monospaced))
-                    .foregroundStyle(model.isOverLimit ? DesignTokens.error : DesignTokens.onSurfaceVariant)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                    .accessibilityIdentifier("review.count")
-            }
+            .padding(DesignTokens.Space.sm)
+            .background(DesignTokens.surfaceLow, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
+            .overlay(RoundedRectangle(cornerRadius: DesignTokens.Radius.card)
+                .stroke(model.isOverLimit ? DesignTokens.error : Color.clear))
+            Text(model.countText)
+                .font(.system(.caption, design: .monospaced))
+                .foregroundStyle(model.isOverLimit ? DesignTokens.error : DesignTokens.onSurfaceVariant)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .accessibilityIdentifier("review.count")
         }
         .modifier(Panel())
     }
@@ -193,7 +189,7 @@ struct ReviewWriteScreen: View {
                 if let outcome = await model.submit() { onOutcome(outcome) }
             }
         } label: {
-            Text("평점 등록하기")
+            Text(model.submitTitle)
         }
         .buttonStyle(.primaryAction(enabled: model.canSubmit))
         .disabled(!model.canSubmit)

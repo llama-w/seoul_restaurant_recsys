@@ -12,6 +12,8 @@ class TasteProfileTest {
         rating = 4,
         tags = tags.toList(),
         createdAt = Instant.EPOCH,
+        content = null,
+        visitedOn = java.time.LocalDate.of(2026, 12, 1),
         place = PlaceSummary(1, "가게", category, 37.5, 127.0, 0, null),
     )
 

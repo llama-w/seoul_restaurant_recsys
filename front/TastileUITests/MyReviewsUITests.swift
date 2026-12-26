@@ -19,31 +19,31 @@ final class MyReviewsUITests: XCTestCase {
     func testLoggedInRecordsShowTreeReviewsAndProfile() throws {
         let app = try openRecordsLoggedIn()
         XCTAssertTrue(app.element("records.tree").waitForExistence(timeout: 10))
-        XCTAssertTrue(app.element("records.writeReview").exists)
-        app.element("records.myReviews").tap()
-        XCTAssertTrue(app.element("reviews.list").waitForExistence(timeout: 10))
+        XCTAssertTrue(app.element("records.countLine").exists)
+        XCTAssertTrue(app.element("reviews.list").waitForExistence(timeout: 10)) // 처음 칸은 `일기`
         let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'reviews.card.'")).firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 10))
         card.tap()
+        app.element("diary.detail.place").tap() // 일기 보기 → 가게 상세
         XCTAssertTrue(app.element("detail.name").waitForExistence(timeout: 10))
-        app.navigationBars.buttons.firstMatch.tap() // 상세 → 내 리뷰
-        app.navigationBars.buttons.firstMatch.tap() // 내 리뷰 → 내 기록
+        app.navigationBars.buttons.firstMatch.tap() // 상세 → 일기 보기
+        app.navigationBars.buttons.firstMatch.tap() // 일기 보기 → 일기장
         app.element("records.profile").tap()
         XCTAssertTrue(app.element("myinfo.version").waitForExistence(timeout: 10))
     }
 
-    func testTappingABookmarkSelectsItOnTheMap() throws {
+    func testTappingABookmarkOpensTheDetail() throws {
         let app = try openRecordsLoggedIn()
+        app.openSaved()
         app.element("folders.all").tap()
         let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'bookmarks.row.'")).firstMatch
         try XCTSkipIf(!row.waitForExistence(timeout: 10), "즐겨찾기가 없는 사용자")
         let name = row.label.components(separatedBy: ",")[0]
         row.tap()
-        XCTAssertTrue(app.buttons["tab.map"].isSelected)
-        let selected = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'place.row.' AND selected == true"))
-            .firstMatch
-        XCTAssertTrue(selected.waitForExistence(timeout: 10))
-        XCTAssertTrue(selected.label.contains(name), selected.label)
+        let detail = app.element("detail.name")
+        XCTAssertTrue(detail.waitForExistence(timeout: 10))
+        XCTAssertEqual(detail.label, name)
+        XCTAssertTrue(app.buttons["tab.records"].isSelected)
     }
 
     /// 프로필 동그라미는 주인공 영역 위에 있다: 위로 밀면 함께 올라가 폴더 카드를 가리지 않는다
