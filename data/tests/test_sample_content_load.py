@@ -344,3 +344,90 @@ def test_same_seed_gives_same_report(dbs):
         if "커밋" not in ln and "실행 시각" not in ln and "id 범위" not in ln
     ]
     assert strip(first) == strip(second)
+
+
+def test_purge_commits_even_when_a_read_left_a_transaction_open(
+    dbs, postgis_url, auth_base_url
+):
+    auth, place = dbs
+    add_restaurants(place)
+    run_load(auth, place)
+    scalar(place, "SELECT 1")  # 읽기가 암묵 트랜잭션을 연다
+    scalar(auth, "SELECT 1")
+    loader.purge(auth, place)
+    with psycopg.connect(postgis_url) as p, psycopg.connect(auth_base_url) as a:
+        assert scalar(p, "SELECT count(*) FROM bookmark_folder") == 0
+        assert scalar(a, "SELECT count(*) FROM users") == 0
+
+
+def test_load_commits_even_when_a_read_left_a_transaction_open(dbs, postgis_url):
+    auth, place = dbs
+    add_restaurants(place)
+    places = loader.fetch_places(place)
+    data = generate(places, users=20, lists=30, seed=1)
+    scalar(place, "SELECT 1")
+    scalar(auth, "SELECT 1")
+    loader.load(auth, place, data)
+    with psycopg.connect(postgis_url) as p:
+        assert scalar(p, "SELECT count(*) FROM bookmark_folder") == 30
+
+
+def test_purge_retries_after_auth_delete_failed(dbs, monkeypatch):
+    auth, place = dbs
+    add_restaurants(place)
+    run_load(auth, place)
+    real_delete = loader._delete_auth_users
+
+    def boom(*args):
+        raise psycopg.errors.QueryCanceled("auth 실패")
+
+    monkeypatch.setattr(loader, "_delete_auth_users", boom)
+    with pytest.raises(psycopg.errors.QueryCanceled):
+        loader.purge(auth, place)
+    assert scalar(place, "SELECT count(*) FROM bookmark_folder") == 0
+    monkeypatch.setattr(loader, "_delete_auth_users", real_delete)
+    assert loader.purge(auth, place).users == 60
+    assert scalar(auth, "SELECT count(*) FROM users") == 0
+
+
+def test_place_failure_raises_original_error_even_if_cleanup_fails(dbs, monkeypatch):
+    auth, place = dbs
+    add_restaurants(place)
+    data = generate(loader.fetch_places(place), users=20, lists=30, seed=1)
+
+    def place_boom(*args, **kwargs):
+        raise psycopg.errors.CheckViolation("place 실패")
+
+    def auth_boom(*args):
+        raise psycopg.errors.QueryCanceled("정리 실패")
+
+    monkeypatch.setattr(loader, "_insert_likes", place_boom)
+    monkeypatch.setattr(loader, "_delete_auth_users", auth_boom)
+    with pytest.raises(psycopg.errors.CheckViolation):
+        loader.load(auth, place, data)
+
+
+def test_report_shows_skipped_districts(dbs):
+    auth, place = dbs
+    add_restaurants(place)
+    run_load(auth, place)
+    meta = report.Meta(
+        3, 60, 120, "abc1234", "2026-12-27 10:00 KST", skipped=["익선동", "을지로"]
+    )
+    text = report.render(report.collect(auth, place), meta)
+    assert "| 건너뛴 동네 | 2 (익선동, 을지로) |" in text
+    none = report.render(report.collect(auth, place), report.Meta(3, 60, 120, "a", "t"))
+    assert "| 건너뛴 동네 | 0 |" in none
+
+
+def test_report_has_no_urls_hosts_or_ports(dbs):
+    auth, place = dbs
+    add_restaurants(place)
+    run_load(auth, place)
+    text = report.render(
+        report.collect(auth, place),
+        report.Meta(3, 60, 120, "abc1234", "2026-12-27 10:00 KST"),
+    )
+    assert "://" not in text
+    assert not re.search(r"\b[a-z][a-z0-9.-]*:\d{2,5}\b", text, re.IGNORECASE)
+    assert not re.search(r"\b[0-9a-f]{1,4}(:[0-9a-f]{1,4}){3,}\b", text, re.IGNORECASE)

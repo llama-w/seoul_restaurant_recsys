@@ -61,6 +61,7 @@ class Meta:
     lists: int
     commit: str
     ran_at: str
+    skipped: tuple[str, ...] | list[str] = ()
 
 
 @dataclass(frozen=True)
@@ -114,6 +115,10 @@ def collect(auth: psycopg.Connection, place: psycopg.Connection) -> Stats:
     return stats
 
 
+def _skipped(names) -> str:
+    return f"{len(names)} ({', '.join(names)})" if names else "0"
+
+
 def render(stats: Stats, meta: Meta) -> str:
     gu = {d.name: d.gu for d in DISTRICTS}
     lines = [
@@ -148,6 +153,7 @@ def render(stats: Stats, meta: Meta) -> str:
         f"| 리스트 | {stats.lists:,} |",
         f"| 담은 가게 | {stats.items:,} |",
         f"| 좋아요 | {stats.likes:,} |",
+        f"| 건너뛴 동네 | {_skipped(meta.skipped)} |",
         "",
         "## 분포",
         f"- 리스트당 가게 수: 최소 {stats.places_per_list[0]}, 중앙값 {stats.places_per_list[1]}, 최대 {stats.places_per_list[2]}",

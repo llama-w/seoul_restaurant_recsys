@@ -6,12 +6,17 @@
 - 정리: place 커밋 → auth 커밋. auth 가 실패해도 다시 돌리면 이어서 지운다
 """
 
+import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 
 import psycopg
 
 from sample_content.generator import DISTRICTS, Dataset, Place
 from seed_restaurants.db import connection_url
+
+log = logging.getLogger(__name__)
 
 RADIUS_M = 1500
 _BBOX_DEG = 0.02  # 반경 1.5km 를 덮는 대략의 사각형 (색인 사용)
@@ -57,6 +62,21 @@ def taken_nicknames(auth: psycopg.Connection) -> frozenset[str]:
     return frozenset(r[0] for r in rows)
 
 
+@contextmanager
+def _committed(conn: psycopg.Connection) -> Iterator[None]:
+    """끝나면 커밋하고, 예외면 롤백한다.
+
+    conn.transaction() 은 이미 열린 암묵 트랜잭션 안에서는 savepoint 만 만들고 커밋하지 않는다.
+    그래서 여기서는 연결의 트랜잭션 전체를 직접 커밋한다.
+    """
+    try:
+        yield
+    except BaseException:
+        conn.rollback()
+        raise
+    conn.commit()
+
+
 def synthetic_ids(auth: psycopg.Connection) -> list[int]:
     rows = auth.execute(
         "SELECT id FROM users WHERE is_synthetic ORDER BY id"
@@ -70,7 +90,7 @@ def purge(auth: psycopg.Connection, place: psycopg.Connection) -> Counts | None:
     ids = synthetic_ids(auth)
     if not ids:
         return None
-    with place.transaction():
+    with _committed(place):
         lists = place.execute(
             "SELECT count(*) FROM bookmark_folder WHERE user_id = ANY(%s)", (ids,)
         ).fetchone()[0]
@@ -84,11 +104,16 @@ def purge(auth: psycopg.Connection, place: psycopg.Connection) -> Counts | None:
         ).rowcount
         place.execute("DELETE FROM folder_report WHERE user_id = ANY(%s)", (ids,))
         place.execute("DELETE FROM bookmark_folder WHERE user_id = ANY(%s)", (ids,))
-    with auth.transaction():
-        users = auth.execute(
+    users = _delete_auth_users(auth, ids)
+    return Counts(users, lists, items, likes)
+
+
+def _delete_auth_users(auth: psycopg.Connection, ids: list[int]) -> int:
+    """가짜 표시가 있는 행만 지운다. 실제 사용자 id 가 섞여 와도 지우지 않는다."""
+    with _committed(auth):
+        return auth.execute(
             "DELETE FROM users WHERE is_synthetic AND id = ANY(%s)", (ids,)
         ).rowcount
-    return Counts(users, lists, items, likes)
 
 
 def load(auth: psycopg.Connection, place: psycopg.Connection, data: Dataset) -> Counts:
@@ -96,22 +121,23 @@ def load(auth: psycopg.Connection, place: psycopg.Connection, data: Dataset) -> 
     purge(auth, place)
     user_ids = _insert_users(auth, data)
     try:
-        with place.transaction():
+        with _committed(place):
             folder_ids = _insert_lists(place, data, user_ids)
             items = _insert_items(place, data, folder_ids)
             likes = _insert_likes(place, data, folder_ids, user_ids)
     except Exception:
-        with auth.transaction():
-            auth.execute(
-                "DELETE FROM users WHERE is_synthetic AND id = ANY(%s)", (user_ids,)
-            )
+        try:
+            _delete_auth_users(auth, user_ids)
+        except Exception:
+            # 원래 오류를 가리지 않는다. 남은 가짜 사용자는 --purge 로 지운다
+            log.exception("가짜 사용자 정리 실패. --purge 로 다시 지운다")
         raise
     return Counts(len(user_ids), len(folder_ids), items, likes)
 
 
 def _insert_users(auth: psycopg.Connection, data: Dataset) -> list[int]:
     """data.users 순서대로 받은 id."""
-    with auth.transaction():
+    with _committed(auth):
         rows = auth.execute(
             """
             INSERT INTO users (nickname, is_synthetic, created_at)

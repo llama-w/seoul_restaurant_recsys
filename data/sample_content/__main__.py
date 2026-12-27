@@ -93,6 +93,7 @@ def main(argv: list[str] | None = None) -> int:
                 args.lists,
                 _commit(),
                 datetime.now(KST).strftime("%Y-%m-%d %H:%M KST"),
+                skipped=data.skipped_districts,
             )
             args.report.write_text(
                 report.render(report.collect(auth, place), meta), encoding="utf-8"
