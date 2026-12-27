@@ -14,6 +14,7 @@ import org.springframework.stereotype.Repository
 
 /**
  * 이름·주소 검색. 모든 조건에 `LIKE '%검색어%'`를 두어 trigram GIN 인덱스(V4)로 후보를 줄인 뒤 세부 조건을 건다.
+ * 2글자 검색어는 trigram 을 못 써서 2글자 조각·단어 앞부분 인덱스(V15)로 줄인다 ([nameFilter], [areaFilter]).
  * 주소 형식: 지번 `시·도 [시·군] [구] 동·가·읍·면 [리] 번지`, 도로명 `시·도 [시·군] [구] [읍·면] 도로명 번호`.
  * 묶음·정렬의 문자열 비교는 `COLLATE "C"`: DB 기본 콜레이션(en_US.utf8) 정렬이 수만 행에서 수백 ms 걸린다.
  */
@@ -27,7 +28,7 @@ class LocationSearchPersistenceAdapter(
             """
             WITH c AS (
                 SELECT geom FROM restaurant
-                WHERE is_active AND name LIKE :contains ESCAPE '\'
+                WHERE is_active AND ${nameFilter("name", text)}
             ), med AS (
                 SELECT count(*) AS cnt,
                        percentile_cont(0.5) WITHIN GROUP (ORDER BY ST_Y(geom)) AS lat,
@@ -41,6 +42,7 @@ class LocationSearchPersistenceAdapter(
             FROM med
             """.trimIndent()
         )
+            .param("text", text)
             .param("contains", contains(text))
             .param("radius", STATION_RADIUS_METERS)
             .query { rs, _ ->
@@ -59,7 +61,7 @@ class LocationSearchPersistenceAdapter(
                 SELECT string_to_array(jibun_address, ' ') AS j, string_to_array(road_address, ' ') AS r, geom
                 FROM restaurant
                 WHERE is_active
-                  AND (jibun_address LIKE :contains ESCAPE '\' OR road_address LIKE :contains ESCAPE '\')
+                  AND ${areaFilter(text)}
             ), a AS (
                 SELECT j, r, geom,
                        CASE WHEN right(j[2], 1) IN ('시', '군') THEN j[2] END AS si,
@@ -163,7 +165,7 @@ class LocationSearchPersistenceAdapter(
                    r.road_address
             FROM restaurant r
             LEFT JOIN restaurant_stat s ON s.restaurant_id = r.id
-            WHERE r.is_active AND r.name LIKE :contains ESCAPE '\'
+            WHERE r.is_active AND ${nameFilter("r.name", text)}
             ORDER BY CASE WHEN r.name = :text THEN 0 WHEN r.name LIKE :prefix ESCAPE '\' THEN 1 ELSE 2 END,
                      COALESCE(s.review_count, 0) DESC,
                      r.id
@@ -190,6 +192,29 @@ class LocationSearchPersistenceAdapter(
 
     private fun contains(text: String) = "%" + escapeLike(text) + "%"
 }
+
+/** 검색어가 정확히 2글자(코드 포인트)면 trigram 이 못 쓰여 2글자 조각·단어 앞부분 인덱스(V15)를 쓴다. */
+private fun isTwoChars(text: String) = text.codePointCount(0, text.length) == 2
+
+/**
+ * 가게 이름 조건. 2글자면 `bigrams(이름) @> ARRAY[검색어]`를 더한다 (2글자에서는 LIKE '%검색어%'와 같은 행).
+ * 쿼리에 `:text`, `:contains` 파라미터가 있어야 한다.
+ */
+internal fun nameFilter(column: String, text: String): String {
+    val like = "$column LIKE :contains ESCAPE '\\'"
+    return if (isTwoChars(text)) "bigrams($column) @> ARRAY[CAST(:text AS text)] AND $like" else like
+}
+
+/**
+ * 지역 묶음 후보 조건. 2글자면 주소 단어 앞 2글자로 고른다. 뒤의 SI·GU·DONG·ROAD 조건은 모두 단어 앞부분과
+ * 비교하므로 결과 묶음은 LIKE '%검색어%' 후보와 같다 (spec/features/place-search-bigram.md).
+ */
+internal fun areaFilter(text: String): String =
+    if (isTwoChars(text)) {
+        "(word_prefixes2(jibun_address) @> ARRAY[CAST(:text AS text)] OR word_prefixes2(road_address) @> ARRAY[CAST(:text AS text)])"
+    } else {
+        "(jibun_address LIKE :contains ESCAPE '\\' OR road_address LIKE :contains ESCAPE '\\')"
+    }
 
 /** LIKE 패턴에서 `%`, `_`, `\`를 글자 그대로 찾도록 `\`로 이스케이프한다 (`ESCAPE '\'`와 함께 쓴다). */
 internal fun escapeLike(text: String): String =

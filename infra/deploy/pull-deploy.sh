@@ -22,9 +22,9 @@ is_sha() {
 }
 
 # place 는 healthcheck 가 없어 compose --wait 가 기동 완료를 기다리지 않는다. 마이그레이션이 있으면 기동이 45초를 넘으므로
-# 2분(24회 × 5초)까지 기다린다 (2026-12-27 V14 배포가 25초 안에 못 떠 실패로 기록됨)
+# 5분(60회 × 5초)까지 기다린다 (2026-12-27 V14 배포가 25초 안에 못 떠 실패로 기록됨. V15 인덱스 빌드는 운영에서 약 2.5~4분)
 check_public() {
-  curl -fsS -o /dev/null --retry 24 --retry-delay 5 --retry-all-errors "https://api.$1$PUBLIC_PATH"
+  curl -fsS -o /dev/null --retry 60 --retry-delay 5 --retry-all-errors "https://api.$1$PUBLIC_PATH"
 }
 
 main() {
