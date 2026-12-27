@@ -51,7 +51,7 @@
 | Loki·Grafana·Prometheus·k6 | **운영 서버에 띄우지 않는다** (맥에서 띄운다) | 0 |
 
 - 실측 근거 (2026-12-15, `develop` 00903a7, `--profile app`, 데이터 없음, Windows Docker Desktop): 합계 **872MiB** (place 412, gateway 183, postgres 90, auth 70, recommend 55, worker 47, web 10, redis 4). 34만 곳 적재와 JVM 힙 증가를 더하면 1.3~1.6GB로 예상한다. 그래서 2GB + 스왑 2GB + 컨테이너별 `mem_limit`로 정했다. 1GB는 안 된다
-- `mem_limit`(목표가 아니라 넘으면 안 되는 상한, 2026-12-24 T1에서 정함): place 448m, postgres 256m, gateway·redis 160m, auth·recommend 128m, recommend-worker 96m, caddy 64m, web 32m. 합계 1472MiB이고 T6의 alloy-agent 64m을 더하면 1536MiB(1.5GiB)다. 앱 4개의 값은 실데이터로 재지 않았으므로 T4의 부하 측정에서 조정한다
+- `mem_limit`(목표가 아니라 넘으면 안 되는 상한, 2026-12-24 T1에서 정함): place 448m, postgres 256m, gateway·redis 160m, auth 224m, recommend 128m, recommend-worker 96m, caddy 64m, web 32m. 합계 1568MiB이고 T6의 alloy-agent 64m을 더하면 1632MiB다. (2026-12-27 수정: 운영 서버에서 auth가 시작할 때 최대 170MiB, 평소 117MiB를 써서 128m에서는 강제 종료됐다. auth만 224m으로 올리고 상한 합계도 그만큼 올렸다. 실제 사용량 기준은 아래 인수 조건의 1.5GiB 그대로다) 앱 4개의 값은 실데이터로 재지 않았으므로 T4의 부하 측정에서 조정한다
 - 인수 조건: 부트스트랩 직후와 k6 가벼운 부하(VU 10, 1분) 중 `docker stats` 합계 ≤ 1.5GiB, OOM 재시작 0회. 2GB에서 실패하면 4GB로 올리고 그 측정값을 남긴다. 결과를 "확인 기록"에 남긴다. 기본 개발 compose 값은 바꾸지 않는다 (운영 override에서만)
 
 ### 버린 대안: PaaS (2026-12-08 사용자 질문)
