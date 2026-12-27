@@ -95,6 +95,11 @@ object SpreadGrid {
     const val SCATTER_MULTIPLIER = 1597334677L
     const val SCATTER_MODULUS = 4294967296L
 
+    /** 표본 번호 0~63: [scatterKey] 의 위 6비트. DB 의 restaurant.sample_bucket 생성 컬럼과 같은 식이다 (V14). */
+    fun sampleBucket(id: Long): Int = (scatterKey(id) / SAMPLE_BUCKET_SIZE).toInt()
+
+    private const val SAMPLE_BUCKET_SIZE = 67_108_864L
+
     fun cellWidth(bbox: BoundingBox) = (bbox.maxLng - bbox.minLng) / COLS
     fun cellHeight(bbox: BoundingBox) = (bbox.maxLat - bbox.minLat) / ROWS
 

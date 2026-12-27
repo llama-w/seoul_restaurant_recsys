@@ -35,8 +35,10 @@ variable "blueprint_id" {
 }
 
 variable "operator_cidr" {
-  description = "SSH 포트를 열어 줄 운영자 공인 IPv4 (/32). 예: 203.0.113.7/32"
+  description = "SSH 포트를 열어 줄 운영자 공인 IPv4 (/32). 예: 203.0.113.7/32. terraform.tfvars 또는 환경변수 TF_VAR_operator_cidr 로 넣는다"
   type        = string
+  # 집 IP 가 plan/apply 출력과 화면 공유에 찍히지 않게 가린다
+  sensitive = true
 
   # 운영자 공인 IPv4 한 개(/32)만 받는다. 넓은 대역, IPv6, 사설·루프백 주소는 거부한다
   validation {
@@ -61,9 +63,9 @@ variable "snapshot_time_utc" {
 }
 
 variable "ssh_port" {
-  description = "SSH 포트. 서버 sshd 도 같은 포트로 듣는다 (README 「SSH 포트 바꾸기」). 22 는 쓰지 않는다"
+  description = "SSH 포트. 서버 sshd 도 같은 포트로 듣는다 (README 「SSH 포트 바꾸기」). 22 는 쓰지 않는다. terraform.tfvars 또는 TF_VAR_ssh_port 로만 넣는다 (git 에 남기지 않는다)"
   type        = number
-  default     = 5822
+  sensitive   = true
 
   validation {
     condition     = var.ssh_port >= 1024 && var.ssh_port <= 65535 && floor(var.ssh_port) == var.ssh_port

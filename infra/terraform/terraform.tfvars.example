@@ -1,3 +1,5 @@
 # cp terraform.tfvars.example terraform.tfvars 후 값을 채운다. terraform.tfvars 는 커밋하지 않는다
 # 내 공인 IP 확인: curl -s https://checkip.amazonaws.com
 operator_cidr = "203.0.113.7/32"
+# SSH 포트 (22 말고 1024~65535). 실제 번호는 이 견본이 아니라 terraform.tfvars 에만 쓴다
+ssh_port = 2222

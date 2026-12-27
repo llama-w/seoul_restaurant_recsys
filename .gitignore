@@ -23,3 +23,19 @@ infra/terraform/.terraform/
 *.tfstate.*
 *.tfvars
 crash.log
+crash.*.log
+tfplan
+*.tfplan
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+
+# 개인키·인증서 (Apple .p8 포함). 공개키(.pub)와 테스트 고정값은 따로 둔다
+*.pem
+*.key
+*.p8
+*.p12
+*accessKeys*.csv
