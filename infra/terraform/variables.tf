@@ -63,9 +63,9 @@ variable "snapshot_time_utc" {
 }
 
 variable "ssh_port" {
-  description = "SSH 포트. 서버 sshd 도 같은 포트로 듣는다 (README 「SSH 포트 바꾸기」). 22 는 쓰지 않는다"
+  description = "SSH 포트. 서버 sshd 도 같은 포트로 듣는다 (README 「SSH 포트 바꾸기」). 22 는 쓰지 않는다. terraform.tfvars 또는 TF_VAR_ssh_port 로만 넣는다 (git 에 남기지 않는다)"
   type        = number
-  default     = 5822
+  sensitive   = true
 
   validation {
     condition     = var.ssh_port >= 1024 && var.ssh_port <= 65535 && floor(var.ssh_port) == var.ssh_port
