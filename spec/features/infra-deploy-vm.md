@@ -111,7 +111,7 @@ flowchart LR
 
 ### 1. 서버 준비 (사람이 한 번, README "운영" 절에 절차로)
 - OS: Ubuntu 24.04 LTS x86_64. 설치: Docker Engine + compose 플러그인(v2.24 이상, `!reset` 태그 필요), git, uv, jq
-- SSH: 키 인증만(비밀번호 로그인 끔). 배포용 사용자 `deploy`(docker 그룹). 클라우드 방화벽은 22·80·443만 허용
+- SSH: 키 인증만(비밀번호 로그인 끔). 배포용 사용자 `deploy`(docker 그룹, `sudo loginctl enable-linger deploy`: 배포 타이머는 `deploy`의 systemd user 타이머라 로그아웃 뒤에도 돌아야 한다). 클라우드 방화벽은 22·80·443만 허용
 - Docker는 `ufw` 규칙을 우회해 공개 포트를 연다. 그래서 공개 여부는 **compose 포트 바인딩**(127.0.0.1)과 **클라우드 방화벽** 두 겹으로 막고, `ufw`에 의존하지 않는다
 - 저장소: `/srv/tastile`에 git clone (compose 파일, `gateway/`, `web/`, `infra/` 설정을 bind mount로 쓰므로 체크아웃이 필요하다). 배포 때는 특정 커밋으로 `checkout --detach`
 - DNS: `api.<도메인>` A 레코드 → 서버 고정 공인 IP

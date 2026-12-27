@@ -29,6 +29,10 @@ exit 0
 FAKE
     chmod +x "$bin/$cmd"
   done
+  # loginctl 은 $LINGER(기본 yes)를 돌려준다. systemctl 은 호출만 기록한다
+  printf '#!/bin/sh\necho "loginctl $*" >> "$LOG"\necho "${LINGER:-yes}"\n' > "$bin/loginctl"
+  printf '#!/bin/sh\necho "systemctl $*" >> "$LOG"\nexit 0\n' > "$bin/systemctl"
+  chmod +x "$bin/loginctl" "$bin/systemctl"
   # flock 은 맥에 없다. 잠금은 통과시키고 호출만 기록한다
   printf '#!/bin/sh\necho "flock $*" >> "$LOG"\nexit 0\n' > "$bin/flock"
   chmod +x "$bin/flock"
@@ -78,6 +82,25 @@ pw2=$(sed -n 's/^POSTGRES_PASSWORD=//p' "$R/.env.prod")
 
 n=$((n + 1)); R=$(new_root); fakes "$R/bin"; export LOG="$R/calls.log"; : > "$LOG"; filled_env "$R"
 PATH="$R/bin:$PATH" sh "$R/infra/deploy/bootstrap.sh" secrets > /dev/null 2>&1 && ok "필수 값이 다 차 있으면 비밀값 단계는 종료 0" || fail "필수 값이 다 찬 .env.prod 에서 실패"
+
+n=$((n + 1)); R1=$(new_root); n=$((n + 1)); R2=$(new_root); fakes "$R1/bin"; export LOG="$R1/calls.log"
+PATH="$R1/bin:$PATH" sh "$R1/infra/deploy/bootstrap.sh" secrets > /dev/null 2>&1
+PATH="$R1/bin:$PATH" sh "$R2/infra/deploy/bootstrap.sh" secrets > /dev/null 2>&1
+p1=$(sed -n 's/^POSTGRES_PASSWORD=//p' "$R1/.env.prod"); p2=$(sed -n 's/^POSTGRES_PASSWORD=//p' "$R2/.env.prod")
+[ -n "$p1" ] && [ "$p1" != "$p2" ] && ok "새 서버마다 다른 비밀번호를 만든다" || fail "두 서버의 비밀번호가 같다 ($p1)"
+
+# ---- bootstrap.sh: 타이머 단계 ----
+n=$((n + 1)); R=$(new_root); fakes "$R/bin"; export LOG="$R/calls.log"; : > "$LOG"; filled_env "$R"
+mkdir -p "$R/infra/deploy/systemd"; cp "$SRC"/infra/deploy/systemd/tastile-deploy.* "$R/infra/deploy/systemd/"
+out=$(LINGER=no XDG_CONFIG_HOME="$R/xdg" PATH="$R/bin:$PATH" sh "$R/infra/deploy/bootstrap.sh" timers 2>&1); rc=$?
+if [ "$rc" -eq 1 ] && ! grep -q '^systemctl ' "$LOG" && printf '%s' "$out" | grep -q 'enable-linger'; then
+  ok "linger 가 꺼져 있으면 타이머를 켜지 않고 enable-linger 명령을 보여 주며 종료 1"
+else fail "linger 꺼짐 (rc=$rc): $out / $(cat "$LOG")"; fi
+: > "$LOG"
+LINGER=yes XDG_CONFIG_HOME="$R/xdg" PATH="$R/bin:$PATH" sh "$R/infra/deploy/bootstrap.sh" timers > /dev/null 2>&1; rc=$?
+if [ "$rc" -eq 0 ] && grep -q '^systemctl --user enable --now tastile-deploy.timer' "$LOG" && [ -f "$R/xdg/systemd/user/tastile-deploy.timer" ]; then
+  ok "linger 가 켜져 있으면 user 타이머를 복사하고 켠다"
+else fail "linger 켜짐 (rc=$rc): $(cat "$LOG")"; fi
 
 # ---- bootstrap.sh: JWT 키 단계 ----
 n=$((n + 1)); R=$(new_root); fakes "$R/bin"; export LOG="$R/calls.log"; : > "$LOG"; filled_env "$R"

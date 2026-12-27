@@ -104,6 +104,10 @@ step_load() {
 
 # 5 타이머: deploy 사용자의 systemd user 타이머 (sudo 불필요, 서버 준비에서 linger 를 켠다). 백업 타이머는 T5 에서 더한다
 step_timers() {
+  # linger 가 꺼져 있으면 deploy 가 로그아웃할 때 user manager 가 멈추고 타이머도 같이 멈춘다
+  me=$(id -un)
+  [ "$(loginctl show-user "$me" -p Linger --value 2> /dev/null)" = "yes" ] \
+    || die "linger 가 꺼져 있다. 관리자 계정으로 먼저 실행한다: sudo loginctl enable-linger $me"
   dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
   mkdir -p "$dir"
   cp infra/deploy/systemd/tastile-deploy.service infra/deploy/systemd/tastile-deploy.timer "$dir/"
