@@ -1,4 +1,4 @@
-# infra-deploy-vm.md "Terraform" 절과 인수 조건(고정 IP, 22 제한, 80/443 공개)을 AWS 없이 확인한다 (mock provider: 자격 증명 불필요, 실제 자원 없음)
+# infra-deploy-vm.md "Terraform" 절과 인수 조건(고정 IP, SSH 5822 제한, 80/443 공개)을 AWS 없이 확인한다 (mock provider: 자격 증명 불필요, 실제 자원 없음)
 mock_provider "aws" {}
 
 variables {
@@ -46,11 +46,15 @@ run "firewall_opens_only_ssh_from_operator_and_web_to_all" {
 
   assert {
     condition     = length(aws_lightsail_instance_public_ports.this.port_info) == 3
-    error_message = "열린 포트는 22, 80, 443 셋뿐이다"
+    error_message = "열린 포트는 SSH(5822), 80, 443 셋뿐이다"
   }
   assert {
-    condition     = alltrue([for p in aws_lightsail_instance_public_ports.this.port_info : p.cidrs == toset(["203.0.113.7/32"]) if p.from_port == 22])
-    error_message = "22번은 운영자 IP에만 연다"
+    condition     = length([for p in aws_lightsail_instance_public_ports.this.port_info : p if p.from_port == 5822 && p.to_port == 5822 && p.cidrs == toset(["203.0.113.7/32"]) && length(p.ipv6_cidrs) == 0]) == 1
+    error_message = "SSH 는 5822번 하나를 운영자 IPv4 에만 연다"
+  }
+  assert {
+    condition     = length([for p in aws_lightsail_instance_public_ports.this.port_info : p if p.from_port <= 22 && p.to_port >= 22]) == 0
+    error_message = "22번은 열지 않는다"
   }
   assert {
     condition     = length([for p in aws_lightsail_instance_public_ports.this.port_info : p if contains([80, 443], p.from_port) && contains(p.cidrs, "0.0.0.0/0")]) == 2
@@ -109,4 +113,12 @@ run "ssh_private_address_is_refused" {
   }
 
   expect_failures = [var.operator_cidr]
+}
+
+run "ssh_port_rejects_web_and_low_ports" {
+  command = plan
+  variables {
+    ssh_port = 443
+  }
+  expect_failures = [var.ssh_port]
 }

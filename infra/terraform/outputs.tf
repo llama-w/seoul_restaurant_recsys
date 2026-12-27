@@ -5,5 +5,5 @@ output "static_ip" {
 
 output "ssh_command" {
   description = "서버 접속 명령"
-  value       = "ssh -i ~/.ssh/tastile ubuntu@${aws_lightsail_static_ip.this.ip_address}"
+  value       = "ssh -i ~/.ssh/tastile -p ${var.ssh_port} deploy@${aws_lightsail_static_ip.this.ip_address}"
 }
