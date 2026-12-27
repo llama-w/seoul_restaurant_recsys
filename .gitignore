@@ -16,3 +16,10 @@ __pycache__/
 
 # 부하 테스트 토큰 (실행마다 새로 발급)
 loadtest/.tokens.json
+
+# Terraform (spec/features/infra-deploy-vm.md: 상태 파일과 변수 값은 맥 로컬에만)
+infra/terraform/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+crash.log

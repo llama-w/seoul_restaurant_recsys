@@ -32,6 +32,11 @@ services:
       AUTH_KAKAO_REST_API_KEY: ${KAKAO_REST_API_KEY:?}
       AUTH_KAKAO_CLIENT_SECRET: ${KAKAO_CLIENT_SECRET:?}
       AUTH_KAKAO_REDIRECT_URI: ${KAKAO_REDIRECT_URI:?}
+      # Apple 로그인은 유료 가입 전이라 비어 있어도 기동한다 (Apple 로그인만 503)
+      AUTH_APPLE_BUNDLE_ID: ${APPLE_BUNDLE_ID:-com.llamaw.tastile}
+      AUTH_APPLE_TEAM_ID: ${APPLE_TEAM_ID:-}
+      AUTH_APPLE_KEY_ID: ${APPLE_KEY_ID:-}
+      AUTH_APPLE_PRIVATE_KEY: ${APPLE_PRIVATE_KEY:-}
 
   recommend:
     build: !reset null

@@ -39,6 +39,15 @@ public actor APIClient: TastileAPI {
         return try decode(TokenPair.self, data)
     }
 
+    public func appleToken(identityToken: String, nonce: String) async throws -> TokenPair {
+        let data = try await send(Requests.appleToken(base: baseURL, identityToken: identityToken, nonce: nonce))
+        return try decode(TokenPair.self, data)
+    }
+
+    public func deleteMe(appleAuthorizationCode: String?, token: String) async throws {
+        _ = try await send(Requests.deleteMe(base: baseURL, appleAuthorizationCode: appleAuthorizationCode, token: token))
+    }
+
     public func createReview(placeId: Int, draft: ReviewDraft, token: String) async throws {
         _ = try await send(Requests.createReview(base: baseURL, placeId: placeId, draft: draft, token: token))
     }

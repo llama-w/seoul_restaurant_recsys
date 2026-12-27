@@ -53,6 +53,15 @@ struct RootTabView: View {
             }
             .animation(.spring(response: DesignTokens.Motion.sheet), value: env.myReviews.celebration)
         }
+        // 계정을 지우면 맛집 리스트 탭으로 돌아가 "계정을 삭제했어요" (auth-apple-login.md 흐름: 계정 삭제 6)
+        .onChange(of: env.session.notice) { _, notice in
+            if notice != nil { tab = .lists }
+        }
+        .overlay(alignment: .bottom) {
+            SessionNoticeToast(session: env.session)
+                .padding(.bottom, DesignTokens.Size.tabBarClearance)
+                .animation(.easeOut(duration: DesignTokens.Motion.fast), value: env.session.notice)
+        }
         // 하트 저장·해제 실패 문구 (어느 탭에서든 탭 바 위에)
         .overlay(alignment: .bottom) {
             BookmarkToast(bookmarks: env.bookmarks)
@@ -132,10 +141,32 @@ struct RootTabView: View {
             FolderPickerSheet(model: env.folders)
         }
         .fullScreenCover(isPresented: $showsLogin) {
-            LoginScreen(session: env.session, onBrowse: {
+            LoginScreen(session: env.session, showsApple: env.appleSignInEnabled, onBrowse: {
                 showsLogin = false
                 tab = .lists
             })
+        }
+    }
+}
+
+/// 세션 알림 한 줄 (계정 삭제). 2초 뒤 사라진다
+private struct SessionNoticeToast: View {
+    let session: SessionModel
+
+    var body: some View {
+        if let notice = session.notice {
+            Text(notice)
+                .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                .padding(.horizontal, DesignTokens.Space.md).padding(.vertical, DesignTokens.Space.sm + 2)
+                .background(DesignTokens.onSurface.opacity(0.9), in: Capsule())
+                .accessibilityIdentifier("session.notice")
+                .transition(.opacity)
+                .task(id: notice) {
+                    do {
+                        try await Task.sleep(for: .seconds(2))
+                        session.clearNotice()
+                    } catch {}
+                }
         }
     }
 }

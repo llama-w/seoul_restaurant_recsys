@@ -7,6 +7,7 @@ from app.adapter.inbound.scheduler.user_deletion_relay import run_relay
 from app.adapter.inbound.web import auth_router, health_router, internal_router
 from app.adapter.inbound.web.errors import register_error_handlers
 from app.adapter.inbound.web.request_id import request_id_middleware
+from app.adapter.outbound.apple.http_apple_client import HttpAppleClient
 from app.adapter.outbound.kakao.http_kakao_client import HttpKakaoClient
 from app.adapter.outbound.messaging.user_deleted_publisher import (
     RedisUserDeletedPublisher,
@@ -59,6 +60,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.hasher = Argon2PasswordHasher()
     app.state.token_issuer = None
     app.state.kakao_client = HttpKakaoClient(settings)
+    app.state.apple_client = HttpAppleClient(settings)
 
     app.middleware("http")(request_id_middleware)
     register_error_handlers(app)

@@ -26,6 +26,14 @@ final class StubServer {
     /// 남이 공개한 리스트 수 (id 101부터, 주인은 `맛집러`). 0이면 내 공개 폴더만 보인다
     var seededLists = 0
     var failsLike = false
+    /// 켜면 `DELETE /auth/me`를 500으로 거절한다
+    var failsDeleteMe = false
+    private var appleBodies: [[String: Any]] = []
+    private var deleteCodes: [String?] = []
+    /// 받은 `POST /auth/apple/token` 본문
+    var appleTokenBodies: [[String: Any]] { queue.sync { appleBodies } }
+    /// 받은 `DELETE /auth/me`의 `appleAuthorizationCode` (본문이 없으면 nil)
+    var deleteMeCodes: [String?] { queue.sync { deleteCodes } }
     /// 받은 추천 요청의 쿼리 문자열 (bbox 확인용)
     private var recommendQueries: [String] = []
     var lastRecommendQuery: String? { queue.sync { recommendQueries.last } }
@@ -91,9 +99,9 @@ final class StubServer {
     }
 
     private func respond(_ connection: NWConnection, _ result: [String: Any]) {
-        let status = result["errorCode"] == nil ? 200 : 409
-        let body = (try? JSONSerialization.data(withJSONObject: ["code": status, "result": result])) ?? Data()
-        let head = "HTTP/1.1 \(status) \(status == 200 ? "OK" : "Conflict")\r\nContent-Type: application/json\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n"
+        let status = (result["__status"] as? Int) ?? (result["errorCode"] == nil ? 200 : 409)
+        let body = (try? JSONSerialization.data(withJSONObject: ["code": status, "result": result.filter { $0.key != "__status" }])) ?? Data()
+        let head = "HTTP/1.1 \(status) \(status == 200 ? "OK" : "Error")\r\nContent-Type: application/json\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n"
         connection.send(content: Data(head.utf8) + body, completion: .contentProcessed { _ in connection.cancel() })
     }
 
@@ -115,6 +123,12 @@ final class StubServer {
         case (_, "places", "preferences"): return ["onboarded": true, "likes": [String](), "dislikes": [String]()]
         case (_, "places", "bookmarks"): return ["items": saved ? [Self.place] : []]
         case (_, "places", "bookmark-folders"): return folderResult(method, Array(parts.dropFirst(2)), body)
+        case ("POST", "auth", "apple"):
+            appleBodies.append(body)
+            return ["accessToken": "apple-access", "refreshToken": "apple-refresh", "expiresIn": 900]
+        case ("DELETE", "auth", "me"):
+            deleteCodes.append(body["appleAuthorizationCode"] as? String)
+            return failsDeleteMe ? ["__status": 500, "errorCode": "INTERNAL", "message": "boom"] : [:]
         case (_, "auth", "me"): return ["id": 1, "nickname": "배고픈 고양이 1"]
         case (_, "places", _) where parts.last == "bookmark":
             saved = method == "PUT"

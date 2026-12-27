@@ -7,13 +7,21 @@ import Observation
 public final class SessionModel {
     public static let pastedTokenName = "붙여넣은 토큰"
     public static let kakaoAccountName = "카카오 계정으로 로그인됨"
+    public static let appleAccountName = "Apple 계정으로 로그인됨"
+    public static let appleFailureMessage = "Apple 로그인에 실패했어요. 다시 시도해 주세요"
+    public static let deletedNotice = "계정을 삭제했어요"
+    public static let deletionFailedMessage = "계정을 삭제하지 못했어요. 다시 시도해 주세요"
 
     public private(set) var isLoggedIn: Bool
     public private(set) var displayName: String?
+    /// 어떻게 로그인했는지 (로그아웃이면 `.email`)
+    public private(set) var loginMethod: LoginMethod = .email
     /// 카카오로 로그인했으면 true (내 정보는 이메일 대신 `kakaoAccountName`)
-    public private(set) var isKakao = false
+    public var isKakao: Bool { isLoggedIn && loginMethod == .kakao }
     /// 토큰 만료로 로그아웃된 뒤 "다시 로그인해 주세요" 배너
     public private(set) var reloginRequired = false
+    /// 계정을 지운 뒤 맛집 리스트 탭에 한 번 띄울 문구 (`deletedNotice`)
+    public private(set) var notice: String?
     /// 입력 칸 아래에 보일 고정 한국어 문구
     public private(set) var message: String?
     /// 토큰이 바뀔 때마다(로그인·붙여넣기·로그아웃·만료) 오른다. 지도는 이 값이 바뀌면 다시 불러온다.
@@ -22,13 +30,15 @@ public final class SessionModel {
     private let api: TastileAPI
     private let tokens: TokenStore
     private let webAuth: WebAuthenticator?
+    private let apple: AppleCredentialProvider?
     /// 진행 중인 갱신 (동시 요청이 여럿이어도 하나만). 끝나면 nil
     private var refreshTask: Task<Result<String, Error>, Never>?
 
-    public init(api: TastileAPI, tokens: TokenStore, webAuth: WebAuthenticator? = nil) {
+    public init(api: TastileAPI, tokens: TokenStore, webAuth: WebAuthenticator? = nil, apple: AppleCredentialProvider? = nil) {
         self.api = api
         self.tokens = tokens
         self.webAuth = webAuth
+        self.apple = apple
         self.isLoggedIn = tokens.accessToken() != nil
         self.displayName = nil
         refreshDisplayName()
@@ -105,16 +115,69 @@ public final class SessionModel {
     private func exchangeKakao(code: String, verifier: String) async -> Bool {
         do {
             let pair = try await api.kakaoToken(code: code, verifier: verifier)
-            tokens.save(access: pair.accessToken, refresh: pair.refreshToken, email: nil, kakao: true)
-            reloginRequired = false
-            isLoggedIn = true
-            refreshDisplayName()
-            revision += 1
+            loggedIn(pair, method: .kakao)
             return true
         } catch {
             message = KakaoLogin.failureMessage
             return false
         }
+    }
+
+    /// Apple 로그인: 새 nonce → Apple 창(해시) → 서버(원문). 창을 닫으면 조용히 false
+    @discardableResult
+    public func loginWithApple() async -> Bool {
+        message = nil
+        let nonce = AppleNonce.make()
+        let credential: AppleCredential
+        do {
+            guard let apple else { throw APIError.network("Apple 로그인 창 없음") }
+            guard let got = try await apple.signIn(nonceHash: AppleNonce.sha256Hex(nonce)) else { return false }
+            credential = got
+        } catch {
+            message = Self.appleFailureMessage
+            return false
+        }
+        do {
+            loggedIn(try await api.appleToken(identityToken: credential.identityToken, nonce: nonce), method: .apple)
+            return true
+        } catch {
+            message = Self.appleFailureMessage
+            return false
+        }
+    }
+
+    /// 계정 삭제. Apple 유저는 Apple 창을 다시 띄워 받은 code를 함께 보낸다 (Apple 토큰 취소).
+    /// 성공하면 로그아웃, 실패하면 토큰을 그대로 둔다
+    public func deleteAccount() async -> AccountDeletionResult {
+        var code: String?
+        if loginMethod == .apple {
+            do {
+                guard let apple else { return .failed }
+                guard let credential = try await apple.signIn(nonceHash: AppleNonce.sha256Hex(AppleNonce.make())) else { return .cancelled }
+                code = credential.authorizationCode
+            } catch {
+                return .failed
+            }
+        }
+        do {
+            try await authorized { token in
+                guard let token else { throw APIError.authExpired }
+                try await self.api.deleteMe(appleAuthorizationCode: code, token: token)
+            }
+        } catch {
+            return .failed
+        }
+        logout()
+        notice = Self.deletedNotice
+        return .deleted
+    }
+
+    private func loggedIn(_ pair: TokenPair, method: LoginMethod) {
+        tokens.save(access: pair.accessToken, refresh: pair.refreshToken, email: nil, method: method)
+        reloginRequired = false
+        isLoggedIn = true
+        refreshDisplayName()
+        revision += 1
     }
 
     /// 개발 토큰(디버그 빌드): 액세스 토큰만 저장, 리프레시 없음.
@@ -132,7 +195,7 @@ public final class SessionModel {
         tokens.clear()
         isLoggedIn = false
         displayName = nil
-        isKakao = false
+        loginMethod = .email
         revision += 1
     }
 
@@ -181,7 +244,7 @@ public final class SessionModel {
         do {
             let pair = try await api.refresh(refreshToken: refresh)
             guard revision == started else { return .failure(CancellationError()) }
-            tokens.save(access: pair.accessToken, refresh: pair.refreshToken, email: tokens.email(), kakao: tokens.isKakao())
+            tokens.save(access: pair.accessToken, refresh: pair.refreshToken, email: tokens.email(), method: tokens.loginMethod())
             return .success(pair.accessToken)
         } catch APIError.client {
             guard revision == started else { return .failure(CancellationError()) }
@@ -196,9 +259,16 @@ public final class SessionModel {
 
     public func clearMessage() { message = nil }
 
+    public func clearNotice() { notice = nil }
+
     private func refreshDisplayName() {
-        isKakao = isLoggedIn && tokens.isKakao()
-        displayName = !isLoggedIn ? nil : isKakao ? Self.kakaoAccountName : (tokens.email() ?? Self.pastedTokenName)
+        loginMethod = isLoggedIn ? tokens.loginMethod() : .email
+        switch (isLoggedIn, loginMethod) {
+        case (false, _): displayName = nil
+        case (true, .kakao): displayName = Self.kakaoAccountName
+        case (true, .apple): displayName = Self.appleAccountName
+        case (true, .email): displayName = tokens.email() ?? Self.pastedTokenName
+        }
     }
 
     private static func message(for error: Error) -> String {
