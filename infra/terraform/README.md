@@ -9,6 +9,8 @@ DNS는 DuckDNS 화면에서 `tastile`에 고정 IP를 한 번 넣는다(D2).
 1. AWS 계정, IAM 사용자 `tastile-terraform`(`lightsail:*`만), `aws configure --profile tastile`
 2. SSH 키 `~/.ssh/tastile` (공개키만 서버에 등록된다)
 3. `cp terraform.tfvars.example terraform.tfvars` 후 `operator_cidr`에 내 IP를 넣는다 (`curl -s https://checkip.amazonaws.com`)
+   - 파일 대신 환경변수로 넣어도 된다: `export TF_VAR_operator_cidr="$(curl -s https://checkip.amazonaws.com)/32"`
+   - `operator_cidr`는 `sensitive`라서 plan/apply 출력에 찍히지 않는다
 
 ## 명령
 ```bash
@@ -22,7 +24,15 @@ terraform output static_ip
 
 WARNING: `terraform destroy`는 서버, 고정 IP, **자동 스냅샷까지** 지운다(Lightsail은 인스턴스를 지우면 자동 스냅샷도 지운다). 디스크의 DB도 함께 사라진다. 지우기 전에 콘솔에서 자동 스냅샷을 수동 스냅샷으로 복사하고 맥의 `pg_dump` 사본을 확인한다.
 
-NOTE: 상태 파일(`terraform.tfstate`)은 이 폴더에만 있다. 지우면 Terraform이 서버를 모르게 된다. 커밋하지 않는다.
+NOTE: 상태 파일(`terraform.tfstate`)은 이 폴더에만 있다. 지우면 Terraform이 서버를 모르게 된다. 커밋하지 않는다. `apply` 뒤에는 저장소 밖의 비밀값 폴더에 한 벌 복사해 둔다.
+
+## git에 올리는 것과 올리지 않는 것
+| 올린다 | 올리지 않는다 (`.gitignore`) |
+|---|---|
+| `*.tf`, `.terraform.lock.hcl`, `tests/`, `terraform.tfvars.example`, 이 README | `terraform.tfvars`(집 IP), `*.tfstate*`(서버 상태), `tfplan`, `.terraform/`, `*override.tf`, `crash*.log` |
+
+- AWS 키는 저장소에 두지 않는다. `~/.aws/credentials`의 `tastile` 프로필만 쓴다.
+- 커밋과 PR마다 gitleaks가 비밀값을 검사한다 (`.github/workflows/secret-scan.yml`, 설정 `.gitleaks.toml`). 로컬에서는 `gitleaks git --config .gitleaks.toml .`로 같은 검사를 한다.
 
 - 메모리가 모자라면 `bundle_id = "medium_3_0"`(4GB, US$24)로 바꾼다.
 - 집 IP가 바뀌면 `operator_cidr`를 고치고 `plan`/`apply`한다. 방화벽만 바뀐다.

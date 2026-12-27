@@ -1,0 +1,13 @@
+# gitleaks 설정 (CI secret-scan.yml 과 로컬 pre-commit 훅이 쓴다)
+[extend]
+useDefault = true
+
+[allowlist]
+description = "테스트용 가짜 값"
+paths = [
+  '''infra/terraform/tests/fixtures/test_key\.pub''',
+]
+regexes = [
+  # infra/deploy/deploy_scripts_test.sh 의 가짜 DB 비밀번호
+  '''0123456789abcdef0123456789abcdef''',
+]
