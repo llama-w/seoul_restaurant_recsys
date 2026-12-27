@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
 import org.springframework.jdbc.core.simple.JdbcClient
+import javax.sql.DataSource
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -20,6 +21,9 @@ class LocationSearchPersistenceAdapterTest {
 
     @Autowired
     lateinit var jdbc: JdbcClient
+
+    @Autowired
+    lateinit var dataSource: DataSource
 
     @BeforeEach
     fun cleanUp() {
@@ -283,6 +287,119 @@ class LocationSearchPersistenceAdapterTest {
         assertTrue(adapter.findAreaGroups("역삼동").isEmpty())
         assertTrue(adapter.findAddressGroups("강남대로 396").isEmpty())
         assertEquals(0, adapter.findStationCluster("강남역").count)
+    }
+
+    // ---- 2자 검색어 인덱스 (spec/features/place-search-bigram.md) ----
+
+    private fun textArray(sql: String): List<String> =
+        jdbc.sql(sql).query { rs, _ -> (rs.getArray(1).array as Array<*>).map { it as String } }.single()
+
+    @Test
+    fun `bigrams 는 모든 2글자 조각, 짧은 문자열은 빈 배열`() {
+        assertEquals(listOf("국밥", "밥집"), textArray("SELECT bigrams('국밥집')"))
+        assertEquals(emptyList(), textArray("SELECT bigrams('국')"))
+        assertEquals(emptyList(), textArray("SELECT bigrams('')"))
+    }
+
+    @Test
+    fun `word_prefixes2 는 공백으로 나눈 2글자 이상 단어의 앞 2글자`() {
+        assertEquals(
+            listOf("강남", "서울", "역삼").sorted(),
+            textArray("SELECT word_prefixes2('서울특별시  강남구 역삼동 1')").sorted(),
+        )
+        assertEquals(emptyList(), textArray("SELECT word_prefixes2('')"))
+    }
+
+    @Test
+    fun `Flyway가 2자 검색어 인덱스 3개를 만든다`() {
+        val indexes = jdbc.sql("SELECT indexname FROM pg_indexes WHERE tablename = 'restaurant'")
+            .query(String::class.java).list()
+
+        assertTrue(indexes.containsAll(listOf("idx_restaurant_name_bigram", "idx_restaurant_jibun_prefix2", "idx_restaurant_road_prefix2")), indexes.toString())
+    }
+
+    @Test
+    fun `2자 가게 이름 검색은 가운데 포함도 찾고 순서 규칙은 같다`() {
+        insert("할매순대국밥", reviewCount = 3)
+        insert("국밥집")
+        insert("순대")
+        insert("국밥")
+
+        assertEquals(listOf("국밥", "국밥집", "할매순대국밥"), adapter.findPlacesByName("국밥", 10).map { it.name })
+    }
+
+    @Test
+    fun `2자 검색어의 퍼센트와 밑줄은 글자 그대로 찾는다`() {
+        insert("a%b")
+        insert("axb")
+        insert("a_c")
+
+        assertEquals(listOf("a%b"), adapter.findPlacesByName("a%", 10).map { it.name })
+        assertEquals(listOf("a_c"), adapter.findPlacesByName("a_", 10).map { it.name })
+    }
+
+    @Test
+    fun `2자 역 검색은 이름 2글자 조각으로 가게를 센다`() {
+        repeat(3) { insert("서역 맛집 $it") }
+        insert("남서역")
+
+        assertEquals(4, adapter.findStationCluster("서역").count)
+    }
+
+    @Test
+    fun `2자 지역 검색은 동 구 도로명 묶음을 지금처럼 낸다`() {
+        insert("A", jibun = "서울특별시 강남구 역삼동 1", road = "서울특별시 강남구 테헤란로 1")
+        insert("B", jibun = "서울특별시 중구 명동2가 1", road = "서울특별시 중구 명동길 1")
+        insert("C", jibun = "서울특별시 마포구 서교동 1", road = "서울특별시 마포구 와우산로 1")
+
+        assertTrue(adapter.findAreaGroups("역삼").any { it.kind == AreaKind.DONG && it.title == "강남구 역삼동" })
+        assertTrue(adapter.findAreaGroups("중구").any { it.kind == AreaKind.GU && it.title == "중구" })
+        assertTrue(adapter.findAreaGroups("와우").any { it.kind == AreaKind.ROAD && it.title == "마포구 와우산로" })
+        assertTrue(adapter.findAreaGroups("교동").isEmpty()) // 단어 가운데("서교동")는 지역 묶음이 아니다 (지금과 같음)
+    }
+
+    @Test
+    fun `2자 검색어에 이모지가 있어도 코드 포인트 2개면 2글자 조각으로 찾는다`() {
+        insert("🍜국밥")
+        insert("국🍜")
+
+        assertEquals(listOf("🍜국밥"), adapter.findPlacesByName("🍜국", 10).map { it.name })
+    }
+
+    @Test
+    fun `2자 지역 검색은 시 광역시 읍면 도로명도 지금처럼 낸다`() {
+        insert("A", jibun = "경기도 수원시 팔달구 인계동 1", road = "경기도 수원시 팔달구 효원로 1")
+        insert("B", jibun = "인천광역시 남동구 구월동 1", road = "인천광역시 남동구 인하로 1")
+        insert("C", jibun = "경기도 가평군 가평읍 읍내리 1", road = "경기도 가평군 가평읍 석봉로 1")
+
+        assertTrue(adapter.findAreaGroups("수원").any { it.kind == AreaKind.SI && it.title == "수원시" })
+        assertTrue(adapter.findAreaGroups("남동").any { it.kind == AreaKind.DONG && it.title == "인천 남동구 구월동" })
+        assertTrue(adapter.findAreaGroups("석봉").any { it.kind == AreaKind.ROAD && it.title == "가평군 석봉로" })
+        assertTrue(adapter.findAreaGroups("팔달").any { it.kind == AreaKind.DONG && it.title.startsWith("수원시 팔달구") })
+    }
+
+    /** 순차 스캔을 끈 한 연결에서 실행 계획을 읽는다. 작은 테스트 표에서도 인덱스로 풀 수 있는 조건인지 본다. */
+    private fun planOf(sql: String): String = dataSource.connection.use { c ->
+        c.createStatement().use { st ->
+            st.execute("SET enable_seqscan = off")
+            st.executeQuery("EXPLAIN $sql").use { rs -> generateSequence { if (rs.next()) rs.getString(1) else null }.joinToString("\n") }
+        }
+    }
+
+    @Test
+    fun `2자 이름 조건과 지역 조건은 새 인덱스로 풀린다`() {
+        insert("국밥")
+        val name = planOf("SELECT id FROM restaurant r WHERE r.is_active AND ${nameFilter("r.name", "국밥").replace(":text", "'국밥'").replace(":contains", "'%국밥%'")}")
+        val area = planOf("SELECT 1 FROM restaurant WHERE is_active AND ${areaFilter("역삼").replace(":text", "'역삼'").replace(":contains", "'%역삼%'")}")
+
+        assertTrue("idx_restaurant_name_bigram" in name, name)
+        assertTrue("idx_restaurant_jibun_prefix2" in area && "idx_restaurant_road_prefix2" in area, area)
+    }
+
+    @Test
+    fun `3자 이상 검색어 조건은 지금과 같다`() {
+        assertEquals("r.name LIKE :contains ESCAPE '\\'", nameFilter("r.name", "국밥집"))
+        assertEquals("(jibun_address LIKE :contains ESCAPE '\\' OR road_address LIKE :contains ESCAPE '\\')", areaFilter("역삼동"))
     }
 
     // 2자 검색어의 LIKE '%..%'는 generic plan 이면 trigram GIN 전체 스캔(실측 300ms)을 탄다. 매번 값으로 계획을 세운다
