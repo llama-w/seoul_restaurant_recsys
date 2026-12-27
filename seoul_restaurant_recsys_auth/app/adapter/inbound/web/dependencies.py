@@ -25,6 +25,7 @@ from app.adapter.outbound.security.jwt_issuer import JwtTokenIssuer
 from app.adapter.outbound.system_clock import SystemClock
 from app.application.errors import AuthRequiredError
 from app.application.port_in.auth import (
+    AppleLoginUseCase,
     DeleteAccountUseCase,
     FindNicknamesUseCase,
     GetMeUseCase,
@@ -37,6 +38,7 @@ from app.application.port_in.auth import (
     SignupUseCase,
     UpdateNicknameUseCase,
 )
+from app.application.service.apple_login import AppleLoginService
 from app.application.service.delete_account import DeleteAccountService
 from app.application.service.kakao_login import (
     KakaoCallbackService,
@@ -175,6 +177,23 @@ def get_kakao_token_use_case(
     )
 
 
+def get_apple_login_use_case(
+    request: Request,
+    session: SessionDep,
+    issuer: IssuerDep,
+    settings: SettingsDep,
+) -> AppleLoginUseCase:
+    return AppleLoginService(
+        request.app.state.apple_client,
+        SqlUserIdentityRepository(session),
+        SqlRefreshTokenRepository(session),
+        issuer,
+        SystemClock(),
+        timedelta(days=settings.refresh_token_ttl_days),
+        settings.apple_bundle_id,
+    )
+
+
 _USER_ID_PATTERN = re.compile(r"^[1-9][0-9]{0,18}$")
 
 
@@ -194,9 +213,13 @@ def get_update_nickname_use_case(session: SessionDep) -> UpdateNicknameUseCase:
     return UpdateNicknameService(SqlUserRepository(session))
 
 
-def get_delete_account_use_case(session: SessionDep) -> DeleteAccountUseCase:
+def get_delete_account_use_case(
+    request: Request, session: SessionDep
+) -> DeleteAccountUseCase:
     return DeleteAccountService(
         SqlUserRepository(session),
+        SqlUserIdentityRepository(session),
+        request.app.state.apple_client,
         SqlUserDeletionOutboxRepository(session),
         SystemClock(),
     )

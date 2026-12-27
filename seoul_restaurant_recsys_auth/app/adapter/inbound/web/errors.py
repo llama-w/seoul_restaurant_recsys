@@ -8,8 +8,11 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.adapter.inbound.web.request_id import HEADER, request_id_of
 from app.adapter.inbound.web.schemas import ApiResponse, ErrorResult
 from app.application.errors import (
+    AppleReauthRequiredError,
+    AppleUnavailableError,
     AuthRequiredError,
     EmailTakenError,
+    InvalidAppleCodeError,
     InvalidChallengeError,
     InvalidCredentialsError,
     InvalidKakaoCodeError,
@@ -19,6 +22,7 @@ from app.application.errors import (
     NicknameTakenError,
 )
 from app.domain.errors import (
+    InvalidAppleTokenError,
     InvalidEmailError,
     InvalidNicknameError,
     InvalidPasswordError,
@@ -64,7 +68,30 @@ DOMAIN_ERRORS = {
         "AUTH_KAKAO_INVALID_CODE",
         "로그인 코드가 유효하지 않습니다.",
     ),
+    InvalidAppleTokenError: (
+        401,
+        "AUTH_APPLE_INVALID_TOKEN",
+        "Apple 로그인 정보가 올바르지 않습니다.",
+    ),
+    AppleUnavailableError: (
+        503,
+        "AUTH_APPLE_UNAVAILABLE",
+        "지금은 Apple 로그인을 쓸 수 없습니다.",
+    ),
+    AppleReauthRequiredError: (
+        400,
+        "AUTH_APPLE_REAUTH_REQUIRED",
+        "Apple 로 다시 인증해 주세요.",
+    ),
+    InvalidAppleCodeError: (
+        400,
+        "AUTH_APPLE_INVALID_CODE",
+        "Apple 인증 코드가 유효하지 않습니다.",
+    ),
 }
+
+# 본문 형식 오류를 400 AUTH_INVALID_REQUEST 대신 그 경로의 오류로 답한다
+BODY_ERRORS = {"/api/v1/auth/apple/token": InvalidAppleTokenError}
 
 HTTP_ERRORS = {
     404: ("AUTH_NOT_FOUND", "요청한 경로를 찾을 수 없습니다."),
@@ -94,6 +121,9 @@ def register_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(RequestValidationError)
     async def validation_handler(request: Request, error: RequestValidationError):
+        body_error = BODY_ERRORS.get(request.url.path)
+        if body_error:
+            return domain_handler(request, body_error())
         return error_response(
             request, 400, "AUTH_INVALID_REQUEST", "요청 형식이 올바르지 않습니다."
         )

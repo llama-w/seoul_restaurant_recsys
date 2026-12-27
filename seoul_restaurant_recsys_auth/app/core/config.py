@@ -22,3 +22,11 @@ class Settings(BaseSettings):
     kakao_auth_base_url: str = "https://kauth.kakao.com"
     kakao_api_base_url: str = "https://kapi.kakao.com"
     kakao_timeout_seconds: float = 5.0
+    # Apple 로그인 (spec/features/auth-apple-login.md). 팀 ID·키 ID·개인키 중 하나라도 비면 Apple 로그인만 503
+    apple_bundle_id: str = "com.llamaw.tastile"
+    apple_team_id: str = ""
+    apple_key_id: str = ""
+    apple_private_key: str = ""  # .p8 내용 한 줄, 줄바꿈은 \n
+    # 테스트에서 가짜 Apple 서버로 바꾼다
+    apple_base_url: str = "https://appleid.apple.com"
+    apple_timeout_seconds: float = 5.0

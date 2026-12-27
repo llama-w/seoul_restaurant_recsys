@@ -5,6 +5,8 @@ on:
     branches: [develop, main]
   push:
     branches: [develop, main]
+  # deploy.yml 이 배포 전에 같은 검사를 다시 부른다 (spec/features/infra-deploy-vm.md 4절)
+  workflow_call:
 
 jobs:
   check:
@@ -36,6 +38,8 @@ jobs:
       - run: sh infra/compose_check.sh --prod
       # 검사 자체의 회귀 테스트 (redis command 배열/문자열, 변이 사본은 FAIL). jq 버전 차이로 깨진 적이 있다
       - run: sh infra/compose_check_test.sh
+      # 배포 스크립트 단위 테스트 (spec/features/infra-deploy-vm.md "스크립트 단위"). 외부 명령은 가짜로 바꾼다
+      - run: sh infra/deploy/deploy_scripts_test.sh
 
   # Terraform 정적 검사와 plan 테스트 (spec/features/infra-deploy-vm.md T3). mock provider 라 AWS 자격 증명이 필요 없다
   terraform:

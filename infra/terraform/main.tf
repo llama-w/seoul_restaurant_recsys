@@ -34,10 +34,11 @@ resource "aws_lightsail_instance_public_ports" "this" {
   instance_name = aws_lightsail_instance.this.name
 
   port_info {
-    protocol  = "tcp"
-    from_port = 22
-    to_port   = 22
-    cidrs     = [var.operator_cidr]
+    protocol   = "tcp"
+    from_port  = 22
+    to_port    = 22
+    cidrs      = [var.operator_cidr]
+    ipv6_cidrs = [] # IPv6 로는 SSH 를 열지 않는다
   }
 
   port_info {
