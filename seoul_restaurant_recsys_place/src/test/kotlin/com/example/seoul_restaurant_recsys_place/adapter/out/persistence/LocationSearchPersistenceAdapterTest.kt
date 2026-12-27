@@ -290,6 +290,12 @@ class LocationSearchPersistenceAdapterTest {
     fun `커넥션은 검색어 값으로 매번 실행 계획을 세운다`() {
         assertEquals("force_custom_plan", jdbc.sql("SHOW plan_cache_mode").query(String::class.java).single())
     }
+
+    // 운영(2 vCPU)에서 지도 추천 쿼리의 JIT 컴파일이 1,056ms 중 479ms였다 (끄면 142ms). place 쿼리는 짧은 OLTP 라 JIT 이득이 없다
+    @Test
+    fun `커넥션은 JIT 를 끈다`() {
+        assertEquals("off", jdbc.sql("SHOW jit").query(String::class.java).single())
+    }
 }
 
 class EscapeLikeTest {
