@@ -4,7 +4,9 @@ place 스키마는 Flyway 마이그레이션 원본을 적용한다 (conftest.po
 auth 스키마는 Alembic 0001~0004 결과와 같은 모양을 AUTH_DDL 로 만든다.
 """
 
+import ipaddress
 import re
+from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
 import psycopg
@@ -420,6 +422,38 @@ def test_report_shows_skipped_districts(dbs):
     assert "| 건너뛴 동네 | 0 |" in none
 
 
+def leaks(text: str) -> list[str]:
+    """URL, host:port, IPv4·IPv6 주소(압축형 포함)를 찾는다."""
+    found = re.findall(r"\w+://\S+", text)
+    found += re.findall(r"\b[a-z][a-z0-9.-]*:\d{2,5}\b", text, re.IGNORECASE)
+    for token in re.findall(r"[0-9A-Fa-f:.]*[:.][0-9A-Fa-f:.]*", text):
+        try:
+            ipaddress.ip_address(token.strip(".:") if token.count(":") < 2 else token)
+            found.append(token)
+        except ValueError:
+            pass
+    return found
+
+
+@pytest.mark.parametrize(
+    "sample",
+    [
+        "::1",
+        "2001:db8::1",
+        "fe80::1%",
+        "10.0.0.1",
+        "db.internal:5432",
+        "postgresql://u@h/x",
+    ],
+)
+def test_leak_detector_catches_addresses(sample):
+    assert leaks(f"값 {sample} 끝")
+
+
+def test_leak_detector_ignores_times_and_numbers():
+    assert leaks("2026-12-27 18:30 KST | 1,500m | 20,094 | 34 ~ 1033 | `b59ce98`") == []
+
+
 def test_report_has_no_urls_hosts_or_ports(dbs):
     auth, place = dbs
     add_restaurants(place)
@@ -428,6 +462,15 @@ def test_report_has_no_urls_hosts_or_ports(dbs):
         report.collect(auth, place),
         report.Meta(3, 60, 120, "abc1234", "2026-12-27 10:00 KST"),
     )
-    assert "://" not in text
-    assert not re.search(r"\b[a-z][a-z0-9.-]*:\d{2,5}\b", text, re.IGNORECASE)
-    assert not re.search(r"\b[0-9a-f]{1,4}(:[0-9a-f]{1,4}){3,}\b", text, re.IGNORECASE)
+    assert leaks(text) == []
+
+
+def test_committed_report_has_no_leaks():
+    assert (
+        leaks(
+            (
+                Path(__file__).resolve().parents[1] / "sample_content/REPORT.md"
+            ).read_text()
+        )
+        == []
+    )
