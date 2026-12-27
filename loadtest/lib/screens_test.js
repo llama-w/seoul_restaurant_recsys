@@ -1,6 +1,6 @@
 // k6 없이 Node 로 도는 순수 함수 검사: node loadtest/lib/screens_test.js
 import assert from "node:assert/strict";
-import { SEOUL, hotTiles, isHot, pickTile, rng, screenBbox, tileBbox, tileOf } from "./screens.js";
+import { SEOUL, ZOOM_WIDTH, hotTiles, isHot, pickTile, rng, screenBbox, screenBboxAt, tileBbox, tileOf } from "./screens.js";
 
 const cases = [];
 const test = (name, fn) => cases.push([name, fn]);
@@ -21,6 +21,37 @@ test("같은 시드면 화면 bbox 1000개가 같고, 모두 올바른 순서로
     assert.ok(b.minLng >= SEOUL.minLng && b.maxLng <= SEOUL.maxLng, JSON.stringify(b));
     assert.ok(b.minLat >= SEOUL.minLat && b.maxLat <= SEOUL.maxLat, JSON.stringify(b));
   }
+});
+
+test("줌 15·13·11 화면 가로는 0.02°·0.08°·0.32°, 세로는 가로의 0.6배 (서울 안쪽 중심)", () => {
+  assert.deepEqual(ZOOM_WIDTH, { 15: 0.02, 13: 0.08, 11: 0.32 });
+  for (const zoom of [15, 13]) {
+    const b = screenBboxAt(() => 0.5, zoom); // 가운데 중심점, 흔들림 0
+    assert.ok(Math.abs(b.maxLng - b.minLng - ZOOM_WIDTH[zoom]) < 1e-9, `${zoom} ${JSON.stringify(b)}`);
+    assert.ok(Math.abs(b.maxLat - b.minLat - ZOOM_WIDTH[zoom] * 0.6) < 1e-9, `${zoom} ${JSON.stringify(b)}`);
+  }
+});
+
+test("줌 11 화면은 서울 경계 안으로 잘린다", () => {
+  const r = rng(7);
+  for (let i = 0; i < 500; i++) {
+    const b = screenBboxAt(r, 11);
+    assert.ok(b.minLng >= SEOUL.minLng && b.maxLng <= SEOUL.maxLng, JSON.stringify(b));
+    assert.ok(b.minLat >= SEOUL.minLat && b.maxLat <= SEOUL.maxLat, JSON.stringify(b));
+    assert.ok(b.minLng < b.maxLng && b.minLat < b.maxLat, JSON.stringify(b));
+  }
+});
+
+test("같은 시드면 줌별 화면이 같다", () => {
+  const gen = (zoom) => {
+    const r = rng(3);
+    return Array.from({ length: 50 }, () => screenBboxAt(r, zoom));
+  };
+  for (const zoom of [15, 13, 11]) assert.deepEqual(gen(zoom), gen(zoom));
+});
+
+test("지원하지 않는 줌이면 오류", () => {
+  assert.throws(() => screenBboxAt(() => 0.5, 12), /zoom/);
 });
 
 test("타일 bbox 는 place Tile.toBoundingBox 와 같은 경계 (소수 6자리)", () => {

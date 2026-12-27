@@ -16,6 +16,21 @@ sh loadtest/run.sh recommend 30 vt-on      # testid 에 표시를 붙인다: rec
 - 종료 코드 99는 임계값(에러율 1% 미만, 체크 99% 초과) 실패 표시다. 실행은 끝까지 간다
 - 긴 측정은 잠자기 방지: `caffeinate -dis sh loadtest/run.sh ...` (macOS)
 
+## 운영 서버 측정 (읽기만)
+설계는 [spec/features/infra-loadtest-prod.md](../spec/features/infra-loadtest-prod.md).
+
+```bash
+sh loadtest/run-remote.sh zoom 3            # 줌 15·13·11 추천, 40초씩
+sh loadtest/run-remote.sh lists 3           # 공개 리스트 인기·최신 → 다음 페이지 → 상세 (60초)
+sh loadtest/run-remote.sh search 3          # 키워드 검색 10개 (60초)
+sh loadtest/run-remote.sh journey 5         # 추천 → 상세 → 리스트 → 리스트 상세 → 프로필, 단계 사이 1~3초 (60초)
+sh loadtest/run-remote.sh zoom 3 after      # testid: remote-zoom-after-MMDD-HHMM
+```
+- 대상은 `BASE_URL`(기본 `https://api.tastile.duckdns.org`). k6는 `grafana/k6:1.8.3` 컨테이너로 돌고 compose를 쓰지 않는다
+- **GET만 보낸다. 로그인 토큰도 쓰지 않는다.** VU는 1~20만 받는다 (운영 2GB 보호)
+- 결과 JSON의 `measure`는 첫 구간, `parts`는 구간·API별 값이다. `conditions.target`이 `prod`다
+- 검사: `sh loadtest/run-remote_test.sh` (인자, 컨테이너 호출, `remote/*.js`에 GET 밖의 요청이 없는지)
+
 ## 결과
 - 요약: `loadtest/results/<testid>.json` (커밋). 단위 ms(소수 2자리), 비율 0~1(소수 5자리). `measure`는 warmup을 뺀 구간
 - 같은 testid가 Prometheus에도 있다. Grafana `tastile` 대시보드의 `k6 실행` 변수로 골라 처리량·p95·에러율·VU를 본다 (Prometheus 보관 7일)
@@ -73,8 +88,9 @@ sh loadtest/bbox_index_test.sh     # 인수 조건 검사 (줌 15·13 사용 행
 
 ## 순수 함수 테스트
 ```bash
-node loadtest/lib/screens_test.js     # 화면 bbox, 타일 번호, hot 타일 분포
+node loadtest/lib/screens_test.js     # 화면 bbox, 줌별 화면, 타일 번호, hot 타일 분포
 node loadtest/lib/summary_test.js     # 요약 JSON 반올림 (비율은 소수 5자리)
 sh loadtest/run_test.sh               # run.sh 인자 검증 (가짜 docker, VU 가 1 이상의 정수가 아니면 exit 2)
+sh loadtest/run-remote_test.sh        # run-remote.sh 인자 검증과 GET 전용 검사
 python3 loadtest/readme_metrics_test.py  # 루트 README 수치표: 출처 파일 존재, 부하 값 = 요약 JSON, 문구
 ```
