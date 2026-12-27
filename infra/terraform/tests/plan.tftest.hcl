@@ -1,9 +1,11 @@
-# infra-deploy-vm.md "Terraform" 절과 인수 조건(고정 IP, SSH 5822 제한, 80/443 공개)을 AWS 없이 확인한다 (mock provider: 자격 증명 불필요, 실제 자원 없음)
+# infra-deploy-vm.md "Terraform" 절과 인수 조건(고정 IP, SSH 포트 제한, 80/443 공개)을 AWS 없이 확인한다 (mock provider: 자격 증명 불필요, 실제 자원 없음)
 mock_provider "aws" {}
 
 variables {
   operator_cidr       = "203.0.113.7/32"
   ssh_public_key_path = "tests/fixtures/test_key.pub"
+  # 예시 번호. 실제 포트는 terraform.tfvars 에만 둔다 (git 에 남기지 않는다)
+  ssh_port = 2222
 }
 
 run "server_is_seoul_2gb_with_auto_snapshot" {
@@ -46,11 +48,11 @@ run "firewall_opens_only_ssh_from_operator_and_web_to_all" {
 
   assert {
     condition     = length(aws_lightsail_instance_public_ports.this.port_info) == 3
-    error_message = "열린 포트는 SSH(5822), 80, 443 셋뿐이다"
+    error_message = "열린 포트는 SSH, 80, 443 셋뿐이다"
   }
   assert {
-    condition     = length([for p in aws_lightsail_instance_public_ports.this.port_info : p if p.from_port == 5822 && p.to_port == 5822 && p.cidrs == toset(["203.0.113.7/32"]) && length(p.ipv6_cidrs) == 0]) == 1
-    error_message = "SSH 는 5822번 하나를 운영자 IPv4 에만 연다"
+    condition     = length([for p in aws_lightsail_instance_public_ports.this.port_info : p if p.from_port == var.ssh_port && p.to_port == var.ssh_port && p.cidrs == toset(["203.0.113.7/32"]) && length(p.ipv6_cidrs) == 0]) == 1
+    error_message = "SSH 는 ssh_port 하나를 운영자 IPv4 에만 연다"
   }
   assert {
     condition     = length([for p in aws_lightsail_instance_public_ports.this.port_info : p if p.from_port <= 22 && p.to_port >= 22]) == 0
