@@ -18,6 +18,8 @@ final class AppEnvironment {
     let folders: FolderModel
     let publicLists: PublicListsModel
     let listLikes: PublicLikesModel
+    /// Apple 로그인 버튼을 보일지 (xcconfig `APPLE_SIGN_IN`, auth-apple-login.md 결정 6)
+    let appleSignInEnabled: Bool
 
     init() {
         // XCUITest가 서버가 꺼진 상태를 만들 때 쓴다
@@ -26,7 +28,17 @@ final class AppEnvironment {
         let base = URL(string: raw.isEmpty ? "http://localhost:9000" : raw)!
         api = APIClient(baseURL: base)
         let tokens = KeychainTokenStore()
-        session = SessionModel(api: api, tokens: tokens, webAuth: WebAuthSession())
+        let flag = (Bundle.main.object(forInfoDictionaryKey: "TastileAppleSignIn") as? String) ?? "NO"
+        var apple: AppleCredentialProvider = AppleSignInProvider()
+        var appleFlag = flag
+        #if DEBUG
+        // UI 테스트: 스위치와 Apple 창을 실행 환경으로 바꾼다
+        let environment = ProcessInfo.processInfo.environment
+        appleFlag = environment["TASTILE_APPLE_SIGN_IN"] ?? flag
+        if let mode = environment["TASTILE_UITEST_APPLE"] { apple = UITestAppleProvider(mode: mode) }
+        #endif
+        appleSignInEnabled = appleFlag == "YES"
+        session = SessionModel(api: api, tokens: tokens, webAuth: WebAuthSession(), apple: apple)
         let recommend = RecommendModel(api: api, session: session, store: UserDefaultsAreaStore())
         self.recommend = recommend
         let map = MapModel(api: api, session: session)

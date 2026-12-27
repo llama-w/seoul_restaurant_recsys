@@ -1,2 +1,8 @@
 // 공통 설정. Secrets.xcconfig가 없어도 빌드된다 (키 없음 → 지도 대신 안내 화면).
+// Apple로 로그인 (auth-apple-login.md 결정 6): 권한(entitlement)은 유료 계정에서만 서명된다.
+// 기본은 끔. 유료 가입 뒤 Secrets.xcconfig 에 `APPLE_SIGN_IN = YES` 를 넣는다 (아래 include 가 이 값을 덮는다)
+APPLE_SIGN_IN = NO
 #include? "Secrets.xcconfig"
+TASTILE_ENTITLEMENTS_YES = Tastile/Tastile.entitlements
+TASTILE_ENTITLEMENTS_NO =
+TASTILE_ENTITLEMENTS = $(TASTILE_ENTITLEMENTS_$(APPLE_SIGN_IN))

@@ -20,6 +20,8 @@ public final class SessionModel {
     public var isKakao: Bool { isLoggedIn && loginMethod == .kakao }
     /// 토큰 만료로 로그아웃된 뒤 "다시 로그인해 주세요" 배너
     public private(set) var reloginRequired = false
+    /// 계정을 지운 뒤 맛집 리스트 탭에 한 번 띄울 문구 (`deletedNotice`)
+    public private(set) var notice: String?
     /// 입력 칸 아래에 보일 고정 한국어 문구
     public private(set) var message: String?
     /// 토큰이 바뀔 때마다(로그인·붙여넣기·로그아웃·만료) 오른다. 지도는 이 값이 바뀌면 다시 불러온다.
@@ -166,6 +168,7 @@ public final class SessionModel {
             return .failed
         }
         logout()
+        notice = Self.deletedNotice
         return .deleted
     }
 
@@ -255,6 +258,8 @@ public final class SessionModel {
     public func dismissReloginBanner() { reloginRequired = false }
 
     public func clearMessage() { message = nil }
+
+    public func clearNotice() { notice = nil }
 
     private func refreshDisplayName() {
         loginMethod = isLoggedIn ? tokens.loginMethod() : .email

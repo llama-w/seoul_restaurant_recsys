@@ -23,6 +23,9 @@ struct AccountDeletionTests {
         #expect(apple.nonceHashes.isEmpty)
         #expect(!session.isLoggedIn && store.accessToken() == nil && store.refreshToken() == nil)
         #expect(session.revision == before + 1)
+        #expect(session.notice == "계정을 삭제했어요")
+        session.clearNotice()
+        #expect(session.notice == nil)
     }
 
     @Test func kakaoUserDeleteDoesNotAskApple() async {
@@ -63,6 +66,7 @@ struct AccountDeletionTests {
         #expect(await session.deleteAccount() == .failed)
 
         #expect(session.isLoggedIn && store.accessToken() == "a" && store.refreshToken() == "r")
+        #expect(session.notice == nil)
     }
 
     @Test func deletionFailureMessageIsFixed() {

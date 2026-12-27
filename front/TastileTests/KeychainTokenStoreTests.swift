@@ -42,16 +42,28 @@ final class KeychainTokenStoreTests: XCTestCase {
         XCTAssertNil(store.email())
     }
 
-    func testKakaoFlagPersistsAndIsClearedByLogoutOrEmailLogin() {
+    func testLoginMethodPersistsAndIsClearedByLogoutOrEmailLogin() {
         let store = makeStore()
-        XCTAssertFalse(store.isKakao())
-        store.save(access: "ka", refresh: "kr", email: nil, kakao: true)
-        XCTAssertTrue(makeStore().isKakao())
+        XCTAssertEqual(store.loginMethod(), .email)
+        store.save(access: "ka", refresh: "kr", email: nil, method: .kakao)
+        XCTAssertEqual(makeStore().loginMethod(), .kakao)
         XCTAssertNil(makeStore().email())
+        store.save(access: "aa", refresh: "ar", email: nil, method: .apple)
+        XCTAssertEqual(makeStore().loginMethod(), .apple)
         store.save(access: "a", refresh: "r", email: "a@b.com")
-        XCTAssertFalse(makeStore().isKakao())
-        store.save(access: "ka", refresh: "kr", email: nil, kakao: true)
+        XCTAssertEqual(makeStore().loginMethod(), .email)
+        store.save(access: "ka", refresh: "kr", email: nil, method: .kakao)
         store.clear()
-        XCTAssertFalse(makeStore().isKakao())
+        XCTAssertEqual(makeStore().loginMethod(), .email)
+    }
+
+    /// 앱 업데이트 전 카카오로 로그인한 사용자: 예전 값(카카오 여부)만 있어도 카카오로 보인다
+    func testOldKakaoFlagStillReadsAsKakao() {
+        let store = makeStore()
+        store.save(access: "ka", refresh: "kr", email: nil)
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.set(true, forKey: "tastile.session.kakao")
+        defaults.removeObject(forKey: "tastile.session.method")
+        XCTAssertEqual(makeStore().loginMethod(), .kakao)
     }
 }

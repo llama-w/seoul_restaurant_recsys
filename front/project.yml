@@ -25,12 +25,15 @@ targets:
         excludes:
           - Info.plist
           - Info-Debug.plist
+          - Tastile.entitlements
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.llamaw.tastile
         GENERATE_INFOPLIST_FILE: NO
         # Tastile/Assets.xcassets (원본: tastile-icon-1024.png). 로그인 화면 로고(Logo)와 같은 그림
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # APPLE_SIGN_IN = YES 일 때만 Tastile.entitlements (Config/Base.xcconfig)
+        CODE_SIGN_ENTITLEMENTS: $(TASTILE_ENTITLEMENTS)
       configs:
         Debug:
           INFOPLIST_FILE: Tastile/Info-Debug.plist
