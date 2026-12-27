@@ -2,12 +2,14 @@ import Foundation
 import Security
 import TastileCore
 
-/// 토큰은 Keychain(`kSecClassGenericPassword`, 첫 잠금 해제 후·이 기기만), 표시용 이메일·카카오 여부는 UserDefaults.
+/// 토큰은 Keychain(`kSecClassGenericPassword`, 첫 잠금 해제 후·이 기기만), 표시용 이메일·로그인 방식은 UserDefaults.
 final class KeychainTokenStore: TokenStore, @unchecked Sendable {
     private static let accessAccount = "accessToken"
     private static let refreshAccount = "refreshToken"
     private static let emailKey = "tastile.session.email"
+    /// 예전 저장값 (카카오 여부). 읽기만 하고 `methodKey`로 옮긴다
     private static let kakaoKey = "tastile.session.kakao"
+    private static let methodKey = "tastile.session.method"
 
     private let service: String
     private let defaults: UserDefaults
@@ -20,13 +22,16 @@ final class KeychainTokenStore: TokenStore, @unchecked Sendable {
     func accessToken() -> String? { read(Self.accessAccount) }
     func refreshToken() -> String? { read(Self.refreshAccount) }
     func email() -> String? { defaults.string(forKey: Self.emailKey) }
-    func isKakao() -> Bool { defaults.bool(forKey: Self.kakaoKey) }
+    func loginMethod() -> LoginMethod {
+        LoginMethod.resolve(stored: defaults.string(forKey: Self.methodKey), legacyKakao: defaults.bool(forKey: Self.kakaoKey))
+    }
 
-    func save(access: String, refresh: String?, email: String?, kakao: Bool) {
+    func save(access: String, refresh: String?, email: String?, method: LoginMethod) {
         write(Self.accessAccount, access)
         if let refresh { write(Self.refreshAccount, refresh) } else { delete(Self.refreshAccount) }
         if let email { defaults.set(email, forKey: Self.emailKey) } else { defaults.removeObject(forKey: Self.emailKey) }
-        if kakao { defaults.set(true, forKey: Self.kakaoKey) } else { defaults.removeObject(forKey: Self.kakaoKey) }
+        defaults.set(method.rawValue, forKey: Self.methodKey)
+        defaults.removeObject(forKey: Self.kakaoKey)
     }
 
     func clear() {
@@ -34,6 +39,7 @@ final class KeychainTokenStore: TokenStore, @unchecked Sendable {
         delete(Self.refreshAccount)
         defaults.removeObject(forKey: Self.emailKey)
         defaults.removeObject(forKey: Self.kakaoKey)
+        defaults.removeObject(forKey: Self.methodKey)
     }
 
     private func query(_ account: String) -> [String: Any] {

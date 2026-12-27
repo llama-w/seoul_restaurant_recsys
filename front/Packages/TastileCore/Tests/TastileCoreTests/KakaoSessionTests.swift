@@ -28,7 +28,7 @@ struct KakaoSessionTests {
         #expect(exchanged.code == "login-code-1")
         #expect(PKCE.challenge(for: exchanged.verifier) == challenge)
         #expect(store.accessToken() == "ka" && store.refreshToken() == "kr")
-        #expect(store.email() == nil && store.isKakao())
+        #expect(store.email() == nil && store.loginMethod() == .kakao)
         #expect(session.isLoggedIn)
         #expect(session.displayName == "카카오 계정으로 로그인됨")
         #expect(session.message == nil)

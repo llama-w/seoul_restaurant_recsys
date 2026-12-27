@@ -5,7 +5,7 @@ import UIKit
 #endif
 
 /// 프로필 (내 기록 오른쪽 위 동그라미 → 시트): 맨 위 프로필 카드(닉네임, 로그인 상태 한 줄, 바꾸기),
-/// 아래 카드들(음식 취향 바꾸기, 로그아웃).
+/// 아래 카드들(음식 취향 바꾸기, 로그아웃), 맨 아래 `계정 삭제`(auth-apple-login.md).
 /// 디버그 빌드에서만 맨 아래 버전 줄을 7번 누르면 "개발자" 영역이 나타난다 (앱을 다시 켜면 숨는다).
 struct ProfileScreen: View {
     let session: SessionModel
@@ -20,6 +20,9 @@ struct ProfileScreen: View {
     @Environment(\.dismiss) private var dismiss
     @State private var editingNickname = false
     @State private var nicknameDraft = ""
+    @State private var confirmsDeletion = false
+    @State private var deleting = false
+    @State private var deletionFailed = false
 
     var body: some View {
         NavigationStack {
@@ -34,6 +37,7 @@ struct ProfileScreen: View {
                     if developer.isUnlocked { DeveloperSection(session: session, api: api) }
                     versionLine
                     #endif
+                    if session.isLoggedIn { deleteAccountRow }
                 }
                 .padding(DesignTokens.Space.md)
             }
@@ -55,6 +59,15 @@ struct ProfileScreen: View {
                 Button("취소", role: .cancel) {}
             } message: {
                 Text("실명이나 연락처는 쓰지 마세요")
+            }
+            .alert("계정 삭제", isPresented: $confirmsDeletion) {
+                Button("삭제", role: .destructive) { deleteAccount() }
+                Button("취소", role: .cancel) {}
+            } message: {
+                Text("계정을 삭제하면 일기, 맛집 리스트, 즐겨찾기가 모두 지워지고 되돌릴 수 없어요.")
+            }
+            .alert(SessionModel.deletionFailedMessage, isPresented: $deletionFailed) {
+                Button("확인", role: .cancel) {}
             }
         }
         // 로그아웃하면 닫는다 (로그인 전의 동그라미는 로그인 화면을 연다)
@@ -126,6 +139,27 @@ struct ProfileScreen: View {
         .frame(maxWidth: .infinity, minHeight: DesignTokens.Size.button)
         .whiteCard()
         .contentShape(Rectangle())
+    }
+
+    /// 맨 아래 빨간 글씨. 로그인 방식과 상관없이 보인다 (Apple 유저는 지울 때 Apple 창이 한 번 더 뜬다)
+    private var deleteAccountRow: some View {
+        Button { confirmsDeletion = true } label: {
+            Text("계정 삭제").font(.rounded(.footnote, weight: .semibold)).foregroundStyle(DesignTokens.error)
+                .frame(maxWidth: .infinity, minHeight: DesignTokens.Size.button)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.pressable)
+        .disabled(deleting)
+        .accessibilityIdentifier("myinfo.deleteAccount")
+    }
+
+    private func deleteAccount() {
+        deleting = true
+        Task {
+            let result = await session.deleteAccount()
+            deleting = false
+            if result == .failed { deletionFailed = true } // 성공하면 로그아웃되어 시트가 닫힌다
+        }
     }
 
     private var logoutRow: some View {

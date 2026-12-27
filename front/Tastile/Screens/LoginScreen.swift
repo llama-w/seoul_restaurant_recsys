@@ -1,10 +1,13 @@
+import AuthenticationServices
 import SwiftUI
 import TastileCore
 
-/// 카카오 로그인(맨 위, 크게), 이메일 로그인·가입(`이메일로 계속하기`를 누르면 펼쳐진다).
+/// Apple 로그인(스위치가 켜져 있을 때 맨 위), 카카오 로그인(크게), 이메일 로그인·가입(`이메일로 계속하기`를 누르면 펼쳐진다).
 /// 이메일은 성공하면 닫히고, 카카오는 성공하면 지도로 돌아간다. 처음이면 그 위에 온보딩이 나온다.
 struct LoginScreen: View {
     let session: SessionModel
+    /// Apple 로그인 버튼 (xcconfig `APPLE_SIGN_IN`)
+    var showsApple = false
     /// 지도 탭으로 돌아간다 ("로그인 없이 둘러보기", 카카오 로그인 성공)
     let onBrowse: () -> Void
 
@@ -26,7 +29,12 @@ struct LoginScreen: View {
                 ScrollView {
                     VStack(spacing: DesignTokens.Space.lg) {
                         header
+                        if showsApple { appleButton }
                         kakaoButton
+                        if showsApple, let message = session.message, !showsEmail {
+                            Text(message).font(.footnote).foregroundStyle(DesignTokens.error)
+                                .accessibilityIdentifier("login.message")
+                        }
                         if showsEmail {
                             divider
                             fields
@@ -90,6 +98,21 @@ struct LoginScreen: View {
         .accessibilityIdentifier("login.kakao")
     }
 
+    /// Apple 디자인 지침: 기본 검은 버튼을 카카오 버튼과 같은 크기로, 그 위에 둔다
+    private var appleButton: some View {
+        AppleIDButton {
+            busy = true
+            Task {
+                let ok = await session.loginWithApple()
+                busy = false
+                if ok { onBrowse() }
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: DesignTokens.Size.button, maxHeight: DesignTokens.Size.button)
+        .disabled(busy)
+        .accessibilityIdentifier("login.apple")
+    }
+
     private var emailToggle: some View {
         Button("이메일로 계속하기") { withAnimation { showsEmail = true } }
             .buttonStyle(.secondaryAction)
@@ -150,5 +173,29 @@ private struct InputStyle: ViewModifier {
         content
             .padding(DesignTokens.Space.md)
             .whiteCard()
+    }
+}
+
+/// `ASAuthorizationAppleIDButton` (검은색, "Apple로 계속하기"). 누르면 `action`
+private struct AppleIDButton: UIViewRepresentable {
+    let action: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(action: action) }
+
+    func makeUIView(context: Context) -> ASAuthorizationAppleIDButton {
+        let button = ASAuthorizationAppleIDButton(authorizationButtonType: .continue, authorizationButtonStyle: .black)
+        button.cornerRadius = DesignTokens.Radius.button
+        button.addTarget(context.coordinator, action: #selector(Coordinator.tapped), for: .touchUpInside)
+        return button
+    }
+
+    func updateUIView(_ uiView: ASAuthorizationAppleIDButton, context: Context) {
+        context.coordinator.action = action
+    }
+
+    final class Coordinator: NSObject {
+        var action: () -> Void
+        init(action: @escaping () -> Void) { self.action = action }
+        @objc func tapped() { action() }
     }
 }

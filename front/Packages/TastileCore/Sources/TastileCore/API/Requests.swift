@@ -57,6 +57,23 @@ public enum Requests {
         post(base, "/api/v1/auth/kakao/token", KakaoCode(code: code, verifier: verifier))
     }
 
+    public static func appleToken(base: URL, identityToken: String, nonce: String) -> URLRequest {
+        post(base, "/api/v1/auth/apple/token", AppleToken(identityToken: identityToken, nonce: nonce))
+    }
+
+    /// Apple 유저만 본문 `{"appleAuthorizationCode"}`, 그 밖에는 본문 없음
+    public static func deleteMe(base: URL, appleAuthorizationCode: String?, token: String) -> URLRequest {
+        var r: URLRequest
+        if let code = appleAuthorizationCode {
+            r = post(base, "/api/v1/auth/me", AppleDeleteBody(appleAuthorizationCode: code))
+        } else {
+            r = URLRequest(url: URL(string: base.absoluteString + "/api/v1/auth/me")!)
+        }
+        r.httpMethod = "DELETE"
+        authorize(&r, token)
+        return r
+    }
+
     public static func refresh(base: URL, refreshToken: String) -> URLRequest {
         post(base, "/api/v1/auth/refresh", RefreshBody(refreshToken: refreshToken))
     }
@@ -218,6 +235,8 @@ public enum Requests {
     private struct PreferencesBody: Encodable { let likes: [String]; let dislikes: [String] }
     private struct Credentials: Encodable { let email: String; let password: String }
     private struct KakaoCode: Encodable { let code: String; let verifier: String }
+    private struct AppleToken: Encodable { let identityToken: String; let nonce: String }
+    private struct AppleDeleteBody: Encodable { let appleAuthorizationCode: String }
 
     private static func post<B: Encodable>(_ base: URL, _ path: String, _ body: B) -> URLRequest {
         var r = URLRequest(url: URL(string: base.absoluteString + path)!)
