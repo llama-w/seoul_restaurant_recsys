@@ -4,6 +4,7 @@ import com.example.seoul_restaurant_recsys_place.application.port.out.PlaceQuery
 import com.example.seoul_restaurant_recsys_place.domain.BoundingBox
 import com.example.seoul_restaurant_recsys_place.domain.PlaceSummary
 import com.example.seoul_restaurant_recsys_place.domain.SpreadGrid
+import com.example.seoul_restaurant_recsys_place.domain.SpreadSample
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
 import kotlin.math.cos
@@ -32,15 +33,20 @@ class PlacePersistenceAdapter(
         onlyRawCategories: Set<String>?,
         nearCenterFirst: Boolean,
         spreadOverGrid: Boolean,
-    ): List<PlaceSummary> =
-        jdbc.sql(if (spreadOverGrid) SPREAD_SQL else ORDERED_SQL)
-            .param("minLng", bbox.minLng)
-            .param("minLat", bbox.minLat)
-            .param("maxLng", bbox.maxLng)
-            .param("maxLat", bbox.maxLat)
-            .param("category", categoryCode)
-            .param("excluded", excludedRawCategories.joinToString(","))
-            .param("only", onlyRawCategories?.joinToString(","))
+    ): List<PlaceSummary> {
+        val filter = mapOf(
+            "minLng" to bbox.minLng,
+            "minLat" to bbox.minLat,
+            "maxLng" to bbox.maxLng,
+            "maxLat" to bbox.maxLat,
+            "category" to categoryCode,
+            "excluded" to excludedRawCategories.joinToString(","),
+            "only" to onlyRawCategories?.joinToString(","),
+        )
+        // 넓은 화면은 표본만 계산한다 (spec/features/place-recommend-sample.md)
+        val sql = if (spreadOverGrid) SPREAD_SQL_BY_SAMPLE.getValue(SpreadSample.choose { countUpToCap(it, filter) }) else ORDERED_SQL
+        return jdbc.sql(sql)
+            .params(filter)
             .param("limit", limit)
             .param("nearCenter", nearCenterFirst)
             .param("centerLng", (bbox.minLng + bbox.maxLng) / 2)
@@ -65,10 +71,14 @@ class PlacePersistenceAdapter(
                 )
             }
             .list()
+    }
+
+    private fun countUpToCap(sample: SpreadSample, filter: Map<String, Any?>): Int =
+        jdbc.sql(COUNT_SQL_BY_SAMPLE.getValue(sample)).params(filter).query(Int::class.java).single()
 
     internal companion object {
-        val IN_BBOX = """
-            SELECT r.id,
+        private val COLUMNS = """
+            r.id,
                    r.name,
                    r.category_code,
                    ST_Y(r.geom) AS lat,
@@ -77,14 +87,45 @@ class PlacePersistenceAdapter(
                    s.rating_avg,
                    r.road_address,
                    r.raw_category
-            FROM restaurant r
-            LEFT JOIN restaurant_stat s ON s.restaurant_id = r.id
-            WHERE r.is_active
+        """.trimIndent()
+
+        /** 범위·업종·소분류 조건. `r.is_active` 는 부분 인덱스 조건과 맞춰 상수로 둔다 */
+        private val FILTER = """
+            r.is_active
               AND r.geom && ST_MakeEnvelope(:minLng, :minLat, :maxLng, :maxLat, 4326)
               AND (CAST(:category AS varchar) IS NULL OR r.category_code = :category)
               AND COALESCE(r.raw_category, '') <> ALL (string_to_array(CAST(:excluded AS text), ','))
               AND (CAST(:only AS text) IS NULL OR r.raw_category = ANY (string_to_array(CAST(:only AS text), ',')))
         """.trimIndent()
+
+        val IN_BBOX = """
+            SELECT $COLUMNS
+            FROM restaurant r
+            LEFT JOIN restaurant_stat s ON s.restaurant_id = r.id
+            WHERE $FILTER
+        """.trimIndent()
+
+        /** 표본 단계의 bbox 후보. 리뷰가 있는 가게는 표본 밖이어도 넣는다. 단계 상한은 상수로 써야 부분 인덱스를 탄다 */
+        private fun inBbox(sample: SpreadSample): String =
+            if (sample == SpreadSample.ALL) {
+                IN_BBOX
+            } else {
+                """
+                $IN_BBOX AND r.sample_bucket < ${sample.maxBucket}
+                UNION ALL
+                SELECT $COLUMNS
+                FROM restaurant_stat s
+                JOIN restaurant r ON r.id = s.restaurant_id
+                WHERE $FILTER AND s.review_count > 0 AND r.sample_bucket >= ${sample.maxBucket}
+                """.trimIndent()
+            }
+
+        private fun countSql(sample: SpreadSample): String {
+            val bucket = if (sample == SpreadSample.ALL) "" else " AND r.sample_bucket < ${sample.maxBucket}"
+            return "SELECT count(*) FROM (SELECT 1 FROM restaurant r WHERE $FILTER$bucket LIMIT ${SpreadSample.CAP}) t"
+        }
+
+        val COUNT_SQL_BY_SAMPLE: Map<SpreadSample, String> = SpreadSample.entries.associateWith { countSql(it) }
 
         val ORDERED_SQL = """
             $IN_BBOX
@@ -99,13 +140,13 @@ class PlacePersistenceAdapter(
         /** 칸 안 순서 [SpreadGrid.scatterKey] 의 SQL 판 (컬럼 id 를 쓴다) */
         const val SCATTER_KEY_SQL = "((id::bigint % 4294967296) * 1597334677) % 4294967296"
 
-        val SPREAD_SQL = """
+        private fun spreadSql(sample: SpreadSample) = """
             WITH c AS (
                 SELECT b.*,
                        EXISTS (SELECT 1 FROM restaurant_menu m WHERE m.restaurant_id = b.id) AS has_menu,
                        LEAST(GREATEST(floor((b.lng - :minLng) / :cellW)::int, 0), :cols - 1) AS col,
                        LEAST(GREATEST(floor((b.lat - :minLat) / :cellH)::int, 0), :rows - 1) AS row
-                FROM ($IN_BBOX) b
+                FROM (${inBbox(sample)}) b
             ), ranked AS (
                 SELECT c.*,
                        row_number() OVER (
@@ -119,5 +160,7 @@ class PlacePersistenceAdapter(
             ORDER BY review_count DESC, has_menu DESC, n, row, col
             LIMIT :limit
         """.trimIndent()
+
+        val SPREAD_SQL_BY_SAMPLE: Map<SpreadSample, String> = SpreadSample.entries.associateWith { spreadSql(it) }
     }
 }
