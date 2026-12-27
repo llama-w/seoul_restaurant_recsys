@@ -12,7 +12,8 @@ spring:
     hikari:
       # 드라이버가 5회째부터 서버 prepared statement 를 쓰면 generic plan 이 골라진다.
       # 그러면 2자 검색어의 LIKE '%..%'가 trigram GIN 인덱스 전체를 훑는다(수원 약 300ms, seq scan 은 약 100ms)
-      connection-init-sql: SET plan_cache_mode = force_custom_plan
+      # JIT 를 끈다: 운영(2 vCPU)에서 지도 추천 쿼리 1,056ms 중 JIT 컴파일이 479ms였다 (끄면 142ms, 2026-12-27)
+      connection-init-sql: SET plan_cache_mode = force_custom_plan; SET jit = off
   jpa:
     open-in-view: false
     hibernate:

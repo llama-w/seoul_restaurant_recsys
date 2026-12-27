@@ -57,6 +57,30 @@ export function screenBbox(random) {
   return { minLng: lng - SCREEN_W / 2, minLat: lat - SCREEN_H / 2, maxLng: lng + SCREEN_W / 2, maxLat: lat + SCREEN_H / 2 };
 }
 
+/** 줌별 화면 가로 폭(경도 °). 세로는 가로의 0.6배 (spec/features/infra-loadtest-prod.md) */
+export const ZOOM_WIDTH = { 15: 0.02, 13: 0.08, 11: 0.32 };
+const ZOOM_ASPECT = 0.6;
+
+const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+
+/** 줌 화면 bbox. 중심점은 CENTERS 에서 고르고 흔들림은 screenBbox 와 같다. 서울 경계 안으로 자른다. */
+export function screenBboxAt(random, zoom) {
+  const w = ZOOM_WIDTH[zoom];
+  if (w === undefined) throw new Error(`zoom ${zoom} 은 지원하지 않는다 (15, 13, 11)`);
+  const h = w * ZOOM_ASPECT;
+  const [, lng0, lat0] = CENTERS[Math.floor(random() * CENTERS.length)];
+  const dLat = ((random() * 2 - 1) * JITTER_M) / M_PER_DEG_LAT;
+  const dLng = ((random() * 2 - 1) * JITTER_M) / (M_PER_DEG_LAT * Math.cos((lat0 * Math.PI) / 180));
+  const lng = lng0 + dLng;
+  const lat = lat0 + dLat;
+  return {
+    minLng: clamp(lng - w / 2, SEOUL.minLng, SEOUL.maxLng),
+    minLat: clamp(lat - h / 2, SEOUL.minLat, SEOUL.maxLat),
+    maxLng: clamp(lng + w / 2, SEOUL.minLng, SEOUL.maxLng),
+    maxLat: clamp(lat + h / 2, SEOUL.minLat, SEOUL.maxLat),
+  };
+}
+
 export function bboxParam(b) {
   return [b.minLng, b.minLat, b.maxLng, b.maxLat].map((v) => v.toFixed(6)).join(",");
 }
