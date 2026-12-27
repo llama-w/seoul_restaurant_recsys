@@ -169,7 +169,7 @@ CI는 이미지를 만들고 "원하는 버전"을 git에 적는 데서 끝난�
 1. `git fetch`로 `origin/deploy`의 `release.env`를 읽는다. 지금 버전과 같으면 끝낸다
 2. 그 SHA로 `git checkout --detach` 한다 (compose·gateway·web 설정도 같은 커밋이 된다)
 3. `compose.sh pull` → `compose.sh up -d --no-build --wait` (타임아웃 5분)
-4. 공개 URL을 1회 확인한다
+4. 공개 URL을 확인한다. 5초 간격으로 2분까지 다시 시도한다 (place는 healthcheck가 없어 `--wait`가 기동 완료를 기다리지 않는다. 2026-12-27 V14 마이그레이션으로 place 기동이 45초 걸려 25초 확인이 실패했다)
 5. 성공하면 `.deploy/current`와 `.deploy/previous`를 갱신한다. 실패하면 종료 1과 알림을 남기고, 같은 SHA를 자동으로 반복하지 않는다(`.deploy/failed`)
 
 - 동시에 두 번 돌지 않게 `flock`을 건다
