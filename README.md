@@ -171,6 +171,20 @@ flowchart LR
 - 캐시 자체의 효과는 HIT과 MISS의 p95 차이(8.76 대 10.69ms)다.
 - place 가상 스레드 끔/켬 측정은 [docs/local-run.md](docs/local-run.md#8-부록-place-가상-스레드-끔켬-측정)에 있다.
 
+### 운영 서버 최적화 (2026-12-27)
+
+> **운영 서버 기준** (AWS Lightsail 2GB, 2 vCPU, 실데이터 음식점 344,254곳). k6를 맥에서 돌려 `https://api.tastile.duckdns.org`에 **GET만** 보냈다. VU 3, 같은 시드라 전/후가 같은 요청 순서다. 명령은 [loadtest/README.md](loadtest/README.md#운영-서버-측정-읽기만), 스펙은 [infra-loadtest-prod](spec/features/infra-loadtest-prod.md).
+
+| 대상 | 전 p50 / p95 | 후 p50 / p95 | 원인 → 수정 | 출처 |
+|---|---|---|---|---|
+| 지도 추천, 줌 11 (서울 대부분, 범위 안 112,032곳) | 6,013 / 7,529 ms | **380 / 956 ms** | 칸 퍼뜨리기 SQL이 범위 안 전부에 번호를 매김 → 고정 표본(1/16)만 계산 ([place-recommend-sample](spec/features/place-recommend-sample.md)). 남은 시간의 절반이 PostgreSQL JIT 컴파일 → place 연결에서 JIT 끔 | [전](loadtest/results/remote-zoom-before-1227-1925.json), [표본](loadtest/results/remote-zoom-after-1227-1939.json), [JIT 끔](loadtest/results/remote-zoom-jit-off-1227-2031.json) |
+| 지도 추천, 줌 13 (구) | 479 / 898 ms | 360 / 722 ms | 같음 | 같음 |
+| 검색 (키워드 10개, 절반이 2자) | 220 / 1,662 ms | **31 / 110 ms** | trigram 인덱스는 2자 검색어("국밥")에 못 쓰여 344,254행을 전부 읽음 → 2글자 조각·단어 앞부분 GIN 인덱스 ([place-search-bigram](spec/features/place-search-bigram.md)) | [전](loadtest/results/remote-search-before-1227-1956.json), [후](loadtest/results/remote-search-after-1227-2045.json) |
+
+- 줌 11은 요청 하나로는 1.5초였지만 3명이 동시에 보내자 6초가 됐다. 요청이 줄을 서서 기다린 시간이다. 부하 테스트로만 보이는 문제였다
+- 시간은 층마다 나눠 쟀다: 전체(k6·curl) → 서버 처리(place 요청 로그) → DB(`EXPLAIN ANALYZE`). 두 API 모두 DB가 거의 전부였다
+- JIT: 같은 쿼리가 JIT 켬 1,056ms(컴파일 479ms), 끔 142ms. 운영 CPU가 느려 컴파일이 실제 계산보다 오래 걸렸다
+
 ![k6 부하 중 Grafana 대시보드 (recommend-1203-2201, VU 50)](docs/img/dashboard-k6-recommend-vu50.png)
 *k6 부하 중 대시보드: VU 50 구간의 처리량·p95·에러율과 같은 기간의 로그 집계*
 

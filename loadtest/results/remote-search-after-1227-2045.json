@@ -1,0 +1,33 @@
+{
+  "testid": "remote-search-after-1227-2045",
+  "scenario": "search",
+  "conditions": {
+    "target": "prod",
+    "baseUrl": "https://api.tastile.duckdns.org",
+    "vus": 3,
+    "gitSha": "f87697f",
+    "sameVmAsServices": false,
+    "measureSeconds": 60
+  },
+  "measure": {
+    "reqs": 3720,
+    "rps": 62,
+    "p50": 31.39,
+    "p95": 109.95,
+    "p99": 219.01,
+    "max": 553.31,
+    "failedRate": 0
+  },
+  "parts": {
+    "all": {
+      "reqs": 3720,
+      "rps": 62,
+      "p50": 31.39,
+      "p95": 109.95,
+      "p99": 219.01,
+      "max": 553.31,
+      "failedRate": 0
+    }
+  },
+  "checksRate": 1
+}
