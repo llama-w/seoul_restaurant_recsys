@@ -35,7 +35,7 @@ variable "blueprint_id" {
 }
 
 variable "operator_cidr" {
-  description = "SSH(22)를 열어 줄 운영자 공인 IPv4 (/32). 예: 203.0.113.7/32"
+  description = "SSH 포트를 열어 줄 운영자 공인 IPv4 (/32). 예: 203.0.113.7/32"
   type        = string
 
   # 운영자 공인 IPv4 한 개(/32)만 받는다. 넓은 대역, IPv6, 사설·루프백 주소는 거부한다
@@ -58,4 +58,15 @@ variable "snapshot_time_utc" {
   description = "자동 스냅샷 시각 (UTC, HH:00). 18:00 = 한국 03:00"
   type        = string
   default     = "18:00"
+}
+
+variable "ssh_port" {
+  description = "SSH 포트. 서버 sshd 도 같은 포트로 듣는다 (README 「SSH 포트 바꾸기」). 22 는 쓰지 않는다"
+  type        = number
+  default     = 5822
+
+  validation {
+    condition     = var.ssh_port >= 1024 && var.ssh_port <= 65535 && floor(var.ssh_port) == var.ssh_port
+    error_message = "ssh_port 는 1024~65535 사이의 정수다 (22, 80, 443 같은 낮은 포트는 쓰지 않는다)"
+  }
 }
