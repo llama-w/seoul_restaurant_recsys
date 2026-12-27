@@ -1,6 +1,7 @@
 package com.example.seoul_restaurant_recsys_place.adapter.out.persistence
 
 import com.example.seoul_restaurant_recsys_place.domain.SpreadGrid
+import com.example.seoul_restaurant_recsys_place.domain.SpreadSample
 import com.example.seoul_restaurant_recsys_place.TestcontainersConfig
 import com.example.seoul_restaurant_recsys_place.domain.BoundingBox
 import org.junit.jupiter.api.BeforeEach
@@ -248,5 +249,71 @@ class PlacePersistenceAdapterTest {
         insertRestaurant("서남-모서리", 126.9, 37.5)
 
         assertEquals(setOf("동북-모서리", "서남-모서리"), adapter.findActiveInBbox(bbox, null, 50, spreadOverGrid = true).map { it.name }.toSet())
+    }
+
+    // --- spec/features/place-recommend-sample.md 인수 조건 7~11 ---
+
+    /** 시청 부근 0.2 x 0.1 범위에 count 곳을 격자로 넣는다 (SQL 한 번) */
+    private fun insertMany(count: Int) {
+        jdbc.sql(
+            """
+            INSERT INTO restaurant (source, source_id, name, category_code, geom)
+            SELECT 'bulk', 'b' || g, '가게 ' || g, 'KOREAN',
+                   ST_SetSRID(ST_MakePoint(126.9001 + (g % 200) * 0.000999, 37.5001 + (g / 200) * (0.0998 / ceil(:count / 200.0))), 4326)
+            FROM generate_series(1, :count) g
+            """.trimIndent()
+        ).param("count", count).update()
+    }
+
+    private fun bucketOf(id: Long): Int =
+        jdbc.sql("SELECT sample_bucket FROM restaurant WHERE id = :id").param("id", id).query(Int::class.java).single()
+
+    @Test
+    fun `sample_bucket 컬럼은 Kotlin sampleBucket 과 같다`() {
+        val ids = (1..300).map { insertRestaurant("가게$it", 127.0, 37.55) }
+
+        assertEquals(ids.map { SpreadGrid.sampleBucket(it) }, ids.map { bucketOf(it) })
+    }
+
+    @Test
+    fun `범위 안 가게가 상한보다 적으면 표본 없이 전부에서 고른다`() {
+        insertMany(2_000)
+
+        val spread = adapter.findActiveInBbox(bbox, null, 2_000, spreadOverGrid = true)
+
+        assertEquals(2_000, spread.size)
+        assertTrue(spread.any { SpreadGrid.sampleBucket(it.id) >= 4 })
+    }
+
+    @Test
+    fun `범위 안 가게가 상한 이상이면 리뷰 없는 후보는 sample_bucket 4 미만에서만 나온다`() {
+        insertMany(SpreadSample.CAP + 4_000)
+
+        // limit 을 표본(약 1/16 = 1,250곳)보다 크게 줘야 표본만 계산했는지 드러난다.
+        // limit 이 작으면 전부 계산해도 칸마다 scatterKey 가 작은(= sample_bucket 이 작은) 가게가 먼저라 결과가 같다
+        val spread = adapter.findActiveInBbox(bbox, null, 3_000, spreadOverGrid = true)
+        val sampled = jdbc.sql("SELECT count(*) FROM restaurant WHERE sample_bucket < 4").query(Int::class.java).single()
+
+        assertEquals(sampled, spread.size)
+        assertTrue(spread.all { SpreadGrid.sampleBucket(it.id) < 4 })
+    }
+
+    @Test
+    fun `표본 단계에서도 limit 이 표본보다 작으면 limit 만큼 채운다`() {
+        insertMany(SpreadSample.CAP + 4_000)
+
+        assertEquals(500, adapter.findActiveInBbox(bbox, null, 500, spreadOverGrid = true).size)
+    }
+
+    @Test
+    fun `표본 밖이라도 리뷰가 있는 가게는 후보에 들어간다`() {
+        insertMany(SpreadSample.CAP + 4_000)
+        val outside = jdbc.sql("SELECT id FROM restaurant WHERE sample_bucket >= 4 ORDER BY id LIMIT 1").query(Long::class.java).single()
+        jdbc.sql("INSERT INTO restaurant_stat (restaurant_id, review_count, rating_avg) VALUES (:id, 2, 4.5)").param("id", outside).update()
+
+        val spread = adapter.findActiveInBbox(bbox, null, 3_000, spreadOverGrid = true)
+
+        assertEquals(outside, spread.first().id)
+        assertEquals(1, spread.count { SpreadGrid.sampleBucket(it.id) >= 4 })
     }
 }
