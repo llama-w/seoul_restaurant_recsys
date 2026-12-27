@@ -1,0 +1,51 @@
+{
+  "testid": "remote-zoom-after-1227-1939",
+  "scenario": "zoom",
+  "conditions": {
+    "target": "prod",
+    "baseUrl": "https://api.tastile.duckdns.org",
+    "vus": 3,
+    "gitSha": "625ba77",
+    "sameVmAsServices": false,
+    "measureSeconds": 40
+  },
+  "measure": {
+    "reqs": 1278,
+    "rps": 31.95,
+    "p50": 73.93,
+    "p95": 179.53,
+    "p99": 314.48,
+    "max": 411.53,
+    "failedRate": 0
+  },
+  "parts": {
+    "z15": {
+      "reqs": 1278,
+      "rps": 31.95,
+      "p50": 73.93,
+      "p95": 179.53,
+      "p99": 314.48,
+      "max": 411.53,
+      "failedRate": 0
+    },
+    "z13": {
+      "reqs": 295,
+      "rps": 7.38,
+      "p50": 392.01,
+      "p95": 808.12,
+      "p99": 1056.39,
+      "max": 1427.86,
+      "failedRate": 0
+    },
+    "z11": {
+      "reqs": 62,
+      "rps": 1.55,
+      "p50": 1855.22,
+      "p95": 2743.95,
+      "p99": 4485.36,
+      "max": 5668.92,
+      "failedRate": 0
+    }
+  },
+  "checksRate": 1
+}
