@@ -99,7 +99,9 @@ step_load() {
     [ -f "$f" ] && set -- "$@" --file "raw/${f#data/raw/}"
   done
   [ "$#" -gt 0 ] || die "data/raw/semas_*.csv 가 없다. 맥에서 scp 로 올린다"
-  (cd data && POSTGRES_USER=$user POSTGRES_PASSWORD=$(env_value POSTGRES_PASSWORD) uv run python -m semas "$@")
+  # 비밀번호는 cd 전에 읽는다 (.env.prod 는 저장소 루트에 있다)
+  password=$(env_value POSTGRES_PASSWORD)
+  (cd data && POSTGRES_USER=$user POSTGRES_PASSWORD=$password uv run python -m semas "$@")
 }
 
 # 5 타이머: deploy 사용자의 systemd user 타이머 (sudo 불필요, 서버 준비에서 linger 를 켠다). 백업 타이머는 T5 에서 더한다

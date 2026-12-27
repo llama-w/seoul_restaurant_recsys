@@ -20,8 +20,9 @@ fakes() {
   for cmd in docker uv curl; do
     cat > "$bin/$cmd" <<FAKE
 #!/bin/sh
-echo "$cmd IMAGE_TAG=\${IMAGE_TAG:-} \$*" >> "\$LOG"
+echo "$cmd IMAGE_TAG=\${IMAGE_TAG:-} PGUSER_ENV=\${POSTGRES_USER:-} PGPW_LEN=\${#POSTGRES_PASSWORD} \$*" >> "\$LOG"
 case "$cmd \$*" in
+  "docker compose"*" exec "*) echo "\${RESTAURANTS:-0}"; exit 0 ;;
   "docker compose version"*) echo "2.40.3"; exit 0 ;;
   *" up "*) [ -n "\${FAIL_UP:-}" ] && exit 1 ;;
 esac
@@ -112,6 +113,26 @@ n=$((n + 1)); R=$(new_root); fakes "$R/bin"; export LOG="$R/calls.log"; : > "$LO
 PATH="$R/bin:$PATH" sh "$R/infra/deploy/bootstrap.sh" keys > /dev/null 2>&1
 grep -q '^uv .*scripts.generate_dev_keys' "$LOG" && ok "키 파일이 없으면 generate_dev_keys 를 부른다" || fail "키가 없는데 uv 를 부르지 않았다: $(cat "$LOG")"
 
+# ---- bootstrap.sh: 음식점 적재 단계 ----
+n=$((n + 1)); R=$(new_root); fakes "$R/bin"; export LOG="$R/calls.log"; : > "$LOG"; filled_env "$R"
+mkdir -p "$R/data/raw"; touch "$R/data/raw/semas_seoul_202609.csv" "$R/data/raw/semas_incheon_202609.csv"
+PATH="$R/bin:$PATH" sh "$R/infra/deploy/bootstrap.sh" load > /dev/null 2>&1; rc=$?
+line=$(grep '^uv ' "$LOG")
+if [ "$rc" -eq 0 ] && printf '%s' "$line" | grep -q 'PGUSER_ENV=postgres PGPW_LEN=32 ' \
+   && printf '%s' "$line" | grep -q -- '-m semas' \
+   && printf '%s' "$line" | grep -q -- '--file raw/semas_seoul_202609.csv' && printf '%s' "$line" | grep -q -- '--file raw/semas_incheon_202609.csv'; then
+  ok "음식점이 0곳이면 CSV 전부를 DB 사용자·비밀번호와 함께 semas 로 적재한다"
+else fail "적재 (rc=$rc): $line"; fi
+
+n=$((n + 1)); R=$(new_root); fakes "$R/bin"; export LOG="$R/calls.log"; : > "$LOG"; filled_env "$R"
+mkdir -p "$R/data/raw"; touch "$R/data/raw/semas_seoul_202609.csv"
+out=$(RESTAURANTS=12 PATH="$R/bin:$PATH" sh "$R/infra/deploy/bootstrap.sh" load 2>&1); rc=$?
+if [ "$rc" -eq 0 ] && ! grep -q '^uv ' "$LOG" && printf '%s' "$out" | grep -q '건너뛴다'; then ok "음식점이 이미 있으면 적재를 건너뛴다"; else fail "이미 있음 (rc=$rc): $out"; fi
+
+n=$((n + 1)); R=$(new_root); fakes "$R/bin"; export LOG="$R/calls.log"; : > "$LOG"; filled_env "$R"
+PATH="$R/bin:$PATH" sh "$R/infra/deploy/bootstrap.sh" load > /dev/null 2>&1; rc=$?
+if [ "$rc" -eq 1 ] && ! grep -q '^uv ' "$LOG"; then ok "CSV 가 없으면 종료 1"; else fail "CSV 없음 (rc=$rc)"; fi
+
 # ---- pull-deploy.sh ----
 # origin 에 main 커밋 2개와 deploy 브랜치(release.env)를 만들고, 서버 사본은 그것을 clone 한 것이다
 make_repo() {
@@ -156,8 +177,8 @@ PATH="$R/bin:$PATH" sh "$R/infra/deploy/pull-deploy.sh" > /dev/null 2>&1; rc=$?
 head=$(git -C "$R" rev-parse HEAD)
 if [ "$rc" -eq 0 ] && [ "$(cat "$R/.deploy/current")" = "$NEW" ] && [ "$(cat "$R/.deploy/previous" 2>/dev/null)" = "$OLD" ] \
    && [ "$head" = "$NEW" ] && [ ! -e "$R/.deploy/failed" ] \
-   && grep -q "^docker IMAGE_TAG=$NEW compose .* pull" "$LOG" \
-   && grep -q "^docker IMAGE_TAG=$NEW compose .* up -d --no-build --wait" "$LOG" \
+   && grep -q "^docker IMAGE_TAG=$NEW .* compose .* pull" "$LOG" \
+   && grep -q "^docker IMAGE_TAG=$NEW .* compose .* up -d --no-build --wait" "$LOG" \
    && grep -q "^curl .*https://api.example.duckdns.org/" "$LOG"; then
   ok "새 SHA 면 checkout → pull → up --wait → 공개 URL 확인 후 current/previous 갱신"
 else fail "성공 배포 (rc=$rc head=$head current=$(cat "$R/.deploy/current")): $(cat "$LOG")"; fi
