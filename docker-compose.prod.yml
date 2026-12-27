@@ -2,7 +2,7 @@
 # 서버에서는 직접 부르지 않고 항상 sh infra/deploy/compose.sh <명령> 으로 실행한다. 검사: sh infra/compose_check.sh --prod
 # - 서버는 빌드하지 않는다: build를 지우고 GHCR 이미지를 커밋 SHA 태그로 받는다
 # - 꼭 필요한 값은 ${이름:?}로 둔다: 비어 있으면 기동하지 않는다 (개발용 기본값으로 뜨는 것 방지)
-# - mem_limit 합계는 1.5GiB 이하 (T6의 alloy-agent 64m 포함). 목표치가 아니라 넘으면 안 되는 상한이다
+# - mem_limit 합계는 1632MiB 이하 (T6의 alloy-agent 64m 포함). 목표치가 아니라 넘으면 안 되는 상한이다 (2026-12-27 auth 실측으로 1536MiB에서 올림)
 
 # 앵커는 파일을 넘지 못해 기본 compose의 값을 한 번 더 적는다 (caddy용)
 x-logging: &default-logging
@@ -27,7 +27,8 @@ services:
   auth:
     build: !reset null
     image: ghcr.io/llama-w/tastile-auth:${IMAGE_TAG:?}
-    mem_limit: 128m
+    # 2026-12-27 운영 서버 실측: 시작(alembic + uvicorn) 최대 170MiB, 평소 117MiB. 128m 에서는 시작하다 강제 종료됐다
+    mem_limit: 224m
     environment:
       AUTH_KAKAO_REST_API_KEY: ${KAKAO_REST_API_KEY:?}
       AUTH_KAKAO_CLIENT_SECRET: ${KAKAO_CLIENT_SECRET:?}

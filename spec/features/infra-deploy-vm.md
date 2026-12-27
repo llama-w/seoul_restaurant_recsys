@@ -51,7 +51,7 @@
 | Loki·Grafana·Prometheus·k6 | **운영 서버에 띄우지 않는다** (맥에서 띄운다) | 0 |
 
 - 실측 근거 (2026-12-15, `develop` 00903a7, `--profile app`, 데이터 없음, Windows Docker Desktop): 합계 **872MiB** (place 412, gateway 183, postgres 90, auth 70, recommend 55, worker 47, web 10, redis 4). 34만 곳 적재와 JVM 힙 증가를 더하면 1.3~1.6GB로 예상한다. 그래서 2GB + 스왑 2GB + 컨테이너별 `mem_limit`로 정했다. 1GB는 안 된다
-- `mem_limit`(목표가 아니라 넘으면 안 되는 상한, 2026-12-24 T1에서 정함): place 448m, postgres 256m, gateway·redis 160m, auth·recommend 128m, recommend-worker 96m, caddy 64m, web 32m. 합계 1472MiB이고 T6의 alloy-agent 64m을 더하면 1536MiB(1.5GiB)다. 앱 4개의 값은 실데이터로 재지 않았으므로 T4의 부하 측정에서 조정한다
+- `mem_limit`(목표가 아니라 넘으면 안 되는 상한, 2026-12-24 T1에서 정함): place 448m, postgres 256m, gateway·redis 160m, auth 224m, recommend 128m, recommend-worker 96m, caddy 64m, web 32m. 합계 1568MiB이고 T6의 alloy-agent 64m을 더하면 1632MiB다. (2026-12-27 수정: 운영 서버에서 auth가 시작할 때 최대 170MiB, 평소 117MiB를 써서 128m에서는 강제 종료됐다. auth만 224m으로 올리고 상한 합계도 그만큼 올렸다. 실제 사용량 기준은 아래 인수 조건의 1.5GiB 그대로다) 앱 4개의 값은 실데이터로 재지 않았으므로 T4의 부하 측정에서 조정한다
 - 인수 조건: 부트스트랩 직후와 k6 가벼운 부하(VU 10, 1분) 중 `docker stats` 합계 ≤ 1.5GiB, OOM 재시작 0회. 2GB에서 실패하면 4GB로 올리고 그 측정값을 남긴다. 결과를 "확인 기록"에 남긴다. 기본 개발 compose 값은 바꾸지 않는다 (운영 override에서만)
 
 ### 버린 대안: PaaS (2026-12-08 사용자 질문)
@@ -111,7 +111,7 @@ flowchart LR
 
 ### 1. 서버 준비 (사람이 한 번, README "운영" 절에 절차로)
 - OS: Ubuntu 24.04 LTS x86_64. 설치: Docker Engine + compose 플러그인(v2.24 이상, `!reset` 태그 필요), git, uv, jq
-- SSH: 키 인증만(비밀번호 로그인 끔). 배포용 사용자 `deploy`(docker 그룹, `sudo loginctl enable-linger deploy`: 배포 타이머는 `deploy`의 systemd user 타이머라 로그아웃 뒤에도 돌아야 한다). 클라우드 방화벽은 22·80·443만 허용
+- SSH: 키 인증만(비밀번호 로그인 끔). 배포용 사용자 `deploy`(docker 그룹, `sudo loginctl enable-linger deploy`: 배포 타이머는 `deploy`의 systemd user 타이머라 로그아웃 뒤에도 돌아야 한다). 클라우드 방화벽은 SSH(5822)·80·443만 허용 (2026-12-27 사용자 요청: SSH 를 22 에서 5822 로 옮겼다. 22 는 닫는다)
 - Docker는 `ufw` 규칙을 우회해 공개 포트를 연다. 그래서 공개 여부는 **compose 포트 바인딩**(127.0.0.1)과 **클라우드 방화벽** 두 겹으로 막고, `ufw`에 의존하지 않는다
 - 저장소: `/srv/tastile`에 git clone (compose 파일, `gateway/`, `web/`, `infra/` 설정을 bind mount로 쓰므로 체크아웃이 필요하다). 배포 때는 특정 커밋으로 `checkout --detach`
 - DNS: `api.<도메인>` A 레코드 → 서버 고정 공인 IP
@@ -251,7 +251,7 @@ CI는 이미지를 만들고 "원하는 버전"을 git에 적는 데서 끝난�
 - [ ] Given 운영 서버 When 외부 PC에서 `curl -s "https://api.<도메인>/api/v1/places/recommend?bbox=126.97,37.55,127.00,37.58&limit=10"`를 실행하면 Then 200이고 비로그인 추천이 나오며, 인증서 검증 오류가 없다 (`curl`의 기본 검증, `openssl s_client`로 TLS 1.2 이상)
 - [ ] Given 취향을 고른 실제 로그인 계정 When 같은 경로를 `Authorization: Bearer`로 호출하면 Then 200이고 취향 추천이 나온다 (`strategy` 값은 [place-taste-recommend](place-taste-recommend.md) 기준)
 - [ ] Given 폰 앱이나 브라우저 When 카카오로 로그인하면 Then 운영 주소로 돌아와 로그인된다
-- [ ] Given 운영 서버 When 외부 PC에서 `nc -z -w 3 <서버 IP>` 로 9000, 5432, 6379, 8080, 3000, 3100, 12345를 각각 시도하면 Then 전부 실패하고, 80·443만 성공한다
+- [ ] Given 운영 서버 When 외부 PC에서 `nc -z -w 3 <서버 IP>` 로 22, 9000, 5432, 6379, 8080, 3000, 3100, 12345를 각각 시도하면 Then 전부 실패하고, 80·443만 성공한다 (5822는 운영자 IP에서만 성공)
 - [ ] Given 브라우저 When `https://api.<도메인>/map/`을 열면 Then 네이버 지도가 인증 오류 없이 그려지고 추천 핀이 보인다
 - [ ] Given 맥의 obs와 `tunnel.sh` When 서버에 요청을 보내면 Then 맥 `http://localhost:3000/d/tastile`에서 `env=prod` 로그가 보인다
 - [ ] Given 실데이터가 적재된 서버 When 메모리 예산의 부하(VU 10, 1분)를 주면 Then 합계 1.5GiB 이하, OOM 재시작 0회다
