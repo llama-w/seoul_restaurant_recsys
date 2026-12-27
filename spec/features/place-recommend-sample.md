@@ -34,7 +34,17 @@
 - 부분 인덱스가 쓰이도록 단계 조건은 SQL에 상수로 쓴다 (바인딩 변수로 쓰지 않는다)
 
 ### 첫 요청 준비
-- place가 뜨면(`ApplicationReadyEvent`) 서울 전체 범위로 칸 퍼뜨리기 후보 조회를 한 번 실행한다. 실패해도 서버 시작을 막지 않고 WARN 로그만 남긴다
+- place가 뜨면(`ApplicationReadyEvent`) 서울 전체 범위로 칸 퍼뜨리기 후보 조회를 한 번 실행한다. 별도 데몬 스레드에서 돌려서 DB가 느리거나 멈춰도 서버 시작을 막지 않는다. 실패하면 WARN 로그만 남긴다 (QA 1회차 Important)
+
+### 마이그레이션 시간 (QA 1회차 Important)
+- V14는 생성 컬럼을 붙이며 `restaurant`를 다시 쓴다 (배타 잠금). 로컬에서 344,254행으로 재니 컬럼 3.7초, 인덱스 2개 0.1초였다 (2026-12-27, Mac 에뮬레이션)
+- 운영 place는 배포 때 재시작하므로, Flyway가 도는 몇 초 동안 place 응답이 늦어진다. 다른 서비스는 `restaurant`를 쓰지 않는다
+
+### 로컬 측정 (129,677곳 범위, 같은 SQL 모양)
+| 쿼리 | JIT 켬 | JIT 끔 |
+|---|---|---|
+| 전부 계산 | 380ms | 179ms |
+| 표본 1/16 | 24ms | 15ms |
 
 ## 결정 사항
 | 항목 | 추천 | 버린 대안 |
@@ -52,7 +62,7 @@
 3. Given 모든 단계가 상한 이상, Then `SIXTY_FOURTH`
 4. Given 단계 고르기, Then 상한 아래 단계를 찾으면 그 뒤 단계는 세지 않는다
 5. Given 여러 id, Then Kotlin `sampleBucket(id)`는 `scatterKey(id) / 2^26`이고 0~63이다
-6. Given 준비 실행에서 조회가 예외를 던짐, When 준비, Then 예외가 밖으로 나가지 않는다
+6. Given 준비 실행에서 조회가 예외를 던짐, When 준비, Then 예외가 밖으로 나가지 않는다. Given 조회가 멈춤, Then 준비 시작은 바로 돌아온다
 
 DB (Testcontainers)
 7. Given 여러 id의 가게, Then `sample_bucket` 컬럼 값이 Kotlin `sampleBucket(id)`와 같다
