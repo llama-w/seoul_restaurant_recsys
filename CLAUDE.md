@@ -32,4 +32,4 @@ docker compose --env-file .env.dev up -d
 - Python 서비스는 uv(`uv run pytest`, ruff), place는 Gradle. place와 DB 통합 테스트는 Docker 필요 (Testcontainers)
 
 ## 구조 메모
-- DB는 서비스별 데이터베이스(`auth`, `place`, `rc`)로 분리 (Postgres 인스턴스 1개, 개발용 계정 `postgres/postgres` 공통). 다른 서비스 DB를 직접 조회하지 않는다. 예외: `data/` 오프라인 도구는 시드/평가 데이터 생성을 위해 `place` DB를 읽기 전용으로 조회할 수 있다 (`spec/features/data-sim-load.md`).
+- DB는 서비스별 데이터베이스(`auth`, `place`, `rc`)로 분리 (Postgres 인스턴스 1개, 개발용 계정 `postgres/postgres` 공통). 다른 서비스 DB를 직접 조회하지 않는다. 예외: `data/` 오프라인 도구는 시드/평가 데이터 생성을 위해 `place` DB를 읽기 전용으로 조회할 수 있다 (`spec/features/data-sim-load.md`). 시연용 샘플 콘텐츠 도구(`data/sample_content`)는 `auth`·`place`에 가짜 사용자(`is_synthetic`)와 그 리스트를 쓰고 지울 수 있다 (`spec/features/data-sample-content.md`).
