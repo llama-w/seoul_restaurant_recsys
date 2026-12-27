@@ -358,6 +358,26 @@ class LocationSearchPersistenceAdapterTest {
         assertTrue(adapter.findAreaGroups("교동").isEmpty()) // 단어 가운데("서교동")는 지역 묶음이 아니다 (지금과 같음)
     }
 
+    @Test
+    fun `2자 검색어에 이모지가 있어도 코드 포인트 2개면 2글자 조각으로 찾는다`() {
+        insert("🍜국밥")
+        insert("국🍜")
+
+        assertEquals(listOf("🍜국밥"), adapter.findPlacesByName("🍜국", 10).map { it.name })
+    }
+
+    @Test
+    fun `2자 지역 검색은 시 광역시 읍면 도로명도 지금처럼 낸다`() {
+        insert("A", jibun = "경기도 수원시 팔달구 인계동 1", road = "경기도 수원시 팔달구 효원로 1")
+        insert("B", jibun = "인천광역시 남동구 구월동 1", road = "인천광역시 남동구 인하로 1")
+        insert("C", jibun = "경기도 가평군 가평읍 읍내리 1", road = "경기도 가평군 가평읍 석봉로 1")
+
+        assertTrue(adapter.findAreaGroups("수원").any { it.kind == AreaKind.SI && it.title == "수원시" })
+        assertTrue(adapter.findAreaGroups("남동").any { it.kind == AreaKind.DONG && it.title == "인천 남동구 구월동" })
+        assertTrue(adapter.findAreaGroups("석봉").any { it.kind == AreaKind.ROAD && it.title == "가평군 석봉로" })
+        assertTrue(adapter.findAreaGroups("팔달").any { it.kind == AreaKind.DONG && it.title.startsWith("수원시 팔달구") })
+    }
+
     /** 순차 스캔을 끈 한 연결에서 실행 계획을 읽는다. 작은 테스트 표에서도 인덱스로 풀 수 있는 조건인지 본다. */
     private fun planOf(sql: String): String = dataSource.connection.use { c ->
         c.createStatement().use { st ->
