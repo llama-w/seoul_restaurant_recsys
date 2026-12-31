@@ -13,16 +13,16 @@ Tastile(앱 표시 이름: 맛집기행)은 다녀온 맛집을 일기로 남기
 | 백엔드 | auth(FastAPI), place(Kotlin·Spring Boot·PostGIS), recommend(FastAPI·ALS), gateway(Kong) |
 | 이벤트 | 반영 별점 변경과 회원 탈퇴 이벤트를 Redis Streams로 보낸다 |
 | 클라이언트 | iOS 앱(SwiftUI, 네이버 지도), 웹 지도 페이지(네이버 지도 JS) |
-| 데이터 | 음식점은 공공데이터(소상공인 상가정보)만 쓴다. 가짜 리뷰·가짜 이용자는 넣지 않는다 |
+| 데이터 | 음식점은 공공데이터(소상공인 상가정보)만 쓴다. 가짜 리뷰는 넣지 않는다. 운영의 공개 리스트에는 시연용 합성 데이터가 있다: 가짜 사용자 1,000명, 리스트 2,000개, 좋아요 19,996개 ([출처 리포트](data/sample_content/REPORT.md)). 실제 이용자 수가 아니다 |
 | 검증 | 백엔드는 PR마다 GitHub Actions로 테스트한다. iOS는 로컬 테스트 결과를 PR에 붙인다 |
-| 지금 상태 | v0.4. 백엔드, 관측(Grafana), 부하 테스트(k6), iOS 앱(일기장, 서울 정복판, 맛집 리스트, 지도)이 docker compose로 돈다 |
-| 다음 | 운영 배포(Lightsail, Terraform) → Apple 로그인·앱 안 계정 삭제 → TestFlight → 2027년 1월 App Store |
+| 지금 상태 | v0.4. 백엔드, 관측(Grafana), 부하 테스트(k6), iOS 앱(일기장, 서울 정복판, 맛집 리스트, 지도)을 만들었다. 백엔드는 AWS Lightsail 2GB 서버 1대에서 운영 중이다(Terraform, docker compose). Apple 로그인과 앱 안 계정 삭제도 끝났다 |
+| 다음 | TestFlight → 2027년 1월 App Store |
 
 ## 서비스
 
 | 서비스 | 폴더 | 스택 | 맡은 일 |
 |---|---|---|---|
-| auth | `seoul_restaurant_recsys_auth` | Python, FastAPI | 가입, 로그인(이메일·카카오), JWT 발급, 회원 탈퇴 |
+| auth | `seoul_restaurant_recsys_auth` | Python, FastAPI | 가입, 로그인(이메일·카카오·Apple), JWT 발급, 회원 탈퇴 |
 | place | `seoul_restaurant_recsys_place` | Kotlin, Spring Boot 4.1, PostGIS | 음식점 조회, 지도 영역 검색, 추천 순서, 방문 일기, 즐겨찾기, 공개 맛집 리스트 |
 | recommend | `seoul_restaurant_recsys_rc` | Python, FastAPI, implicit(ALS), Redis | ALS 학습, 후보 재정렬 (선택 엔진) |
 | recommend-worker | `seoul_restaurant_recsys_rc` | Python, Redis Streams | 별점 이벤트를 받아 유저 벡터를 바로 고치고, 탈퇴 이벤트를 받아 데이터를 지운다 |
@@ -46,7 +46,7 @@ Tastile(앱 표시 이름: 맛집기행)은 다녀온 맛집을 일기로 남기
 | 지도 | 화면 안 추천을 핀과 목록으로 보여 준다. 위치 권한은 이 탭을 열 때만 묻는다 | [front-trip-look](spec/features/front-trip-look.md) |
 | 일기장 | 먹 등급, 서울 정복 판(구 → 동), `일기 \| 즐겨찾기`, `+ 일기 쓰기` | [front-visit-diary](spec/features/front-visit-diary.md), [front-conquest-dong](spec/features/front-conquest-dong.md) |
 | 가게 상세·일기 쓰기 | 평점, 메뉴, 주소와 `네이버 지도에서 보기`. 날짜·별점·한 줄로 일기를 쓴다 | [place-visit-diary](spec/features/place-visit-diary.md) |
-| 로그인·온보딩 | 이메일·카카오로 로그인한다. 좋아하는 음식을 고른다 | [front-ios-mvp](spec/features/front-ios-mvp.md) |
+| 로그인·온보딩 | 이메일·카카오·Apple로 로그인한다. 좋아하는 음식을 고른다 | [front-ios-mvp](spec/features/front-ios-mvp.md), [auth-apple-login](spec/features/auth-apple-login.md) |
 
 - **일기**는 같은 가게를 여러 번 쓸 수 있고 항상 비공개다. 가게 평균 별점은 사람마다 가장 최근 방문 1개로 계산한다.
 - **먹 등급**은 다녀온 가게 수로 정한다. 🍼 먹린이(0) → 🍙 먹새내기(1) → 🔥 먹고수(3) → 😋 맛잘알(10) → 👑 먹신(30).
